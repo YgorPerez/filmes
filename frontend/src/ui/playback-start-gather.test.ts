@@ -4,7 +4,10 @@
 // `web-start.test.tsx` and `tv-page/starts.test.ts`.
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { playbackStarts } from '@filmes/finder/playback-start-gather'
-import { movesByItself } from '@filmes/finder/playback-start-watch'
+import {
+  entersMoving,
+  movesByItself,
+} from '@filmes/finder/playback-start-watch'
 import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { startClock } from '@filmes/finder/start-intent'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -441,6 +444,36 @@ it('keeps a parallel candidate distinct from the selected file and records late 
   expect(events.filter((e) => e.type === 'switch')).toHaveLength(1)
   expect(events.slice(-2).map((e) => e.type)).toEqual(['recovered', 'ended'])
 })
+
+it.each([true, false])(
+  'records a copy that takes over already moving when it enters (%s)',
+  async (enters) => {
+    const { starts, video, reports, run } = asked()
+    starts.attempt('one', 'debrid')
+    await video.play()
+    await run(13_000)
+    const next = filmingVideo()
+    await next.video.play()
+    if (enters) entersMoving(next.video)
+    starts.replace()
+    starts.attempt('two', 'link')
+    starts.watch(next.video)
+    await run(1000)
+    starts.left()
+    const events = reports.at(-1)!.timeline!.entries
+    const used = events.filter((e) => ['switch', 'effective'].includes(e.type))
+    expect(used).toMatchObject([
+      { type: 'effective', file: 1 },
+      // An element that still shows the last file says nothing of the next one.
+      ...(enters
+        ? [
+            { type: 'switch', at: 13_000 },
+            { type: 'effective', file: 2, route: 'link', at: 13_000 },
+          ]
+        : []),
+    ])
+  },
+)
 
 it('marks eviction, retains intent and ends a cancelled wait with the same code', () => {
   const { starts, reports } = asked()

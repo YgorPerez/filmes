@@ -164,11 +164,21 @@ export function secondsAhead() {
 }
 export const SHORT_AHEAD = 30
 
-/** Runs `change` as the connection changes; returns how to stop. */
+/** Runs `change` as the device moves to another kind of network, or begins or
+ * stops to save data; returns how to stop. A browser also tells each new
+ * estimate of the speed of the same network, which changes nothing here. */
 export function watchConnection(change: () => void) {
   const connection = connected()
-  connection?.addEventListener?.('change', change)
-  return () => connection?.removeEventListener?.('change', change)
+  const kind = () => `${connection?.type} ${connection?.saveData}`
+  let last = kind()
+  const look = () => {
+    const now = kind()
+    if (now === last) return
+    last = now
+    change()
+  }
+  connection?.addEventListener?.('change', look)
+  return () => connection?.removeEventListener?.('change', look)
 }
 
 /** A player that asks its `config` before each piece holds `secondsAhead` of

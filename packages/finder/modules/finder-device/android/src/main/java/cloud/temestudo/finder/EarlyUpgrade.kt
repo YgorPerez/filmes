@@ -16,6 +16,37 @@ internal const val UPGRADE_STOPPED_MS = 3_000L
 /** Bytes a second a 4K P2P torrent must sustain before taking over from 1080p (16 Mbps, #4051). */
 internal const val UPGRADE_TORRENT_THROUGHPUT = 2_000_000L
 
+/** Media3 estimates bandwidth inside the allowed video group. After a drain,
+ * reopen that group only once delivery has replaced the entire recovery window.
+ * See followEpisode in media-reading.ts for the same rule in hls.js. */
+internal class VariantRecovery {
+    private var delay = 0L
+    private var recovering = false
+    private var since: Long? = null
+    private var reserve = 0L
+
+    fun interrupt() { since = null }
+
+    fun limit(output: Int, lowest: Int, at: Long, ahead: Long, left: Long): Int {
+        if (ahead < UPGRADE_AHEAD_MS && left > UPGRADE_AHEAD_MS) {
+            if (!recovering) delay = minOf(UPGRADE_AHEAD_MS, maxOf(CANDIDATE_HELD_MS, delay * 2))
+            recovering = true
+            interrupt()
+        }
+        if (!recovering) return output
+        if (ahead < UPGRADE_AHEAD_MS) return minOf(lowest, output)
+        val start = since
+        if (start == null || at < start) {
+            since = at
+            reserve = ahead
+        } else if (at - start >= delay && ahead >= reserve) {
+            recovering = false
+            return output
+        }
+        return minOf(lowest, output)
+    }
+}
+
 /** Of what a file needs on average, what the network has to carry for it (#5442). */
 internal const val UPGRADE_SPARE = 1.25
 
@@ -45,8 +76,20 @@ internal fun isHeavyTorrent(file: JSONObject) = file.has("torrent") && !file.opt
 internal fun torrentUpgradeReady(observation: TorrentObservation?) =
     (observation?.throughput ?: 0) >= UPGRADE_TORRENT_THROUGHPUT
 
-/** The highest picture a play is moved to by itself: 1080p on a phone, else the play's [limit]. */
-internal fun upgradeCeiling(device: String, limit: Int) = if (device == "phone") minOf(limit, 1080) else limit
+/** The same fitted picture as playback-lifecycle.ts. A missing size keeps the previous device fallback. */
+internal fun outputResolution(width: Int, height: Int, aspect: Double = 16.0 / 9): Int? {
+    if (width <= 0 || height <= 0) return null
+    val lines = minOf(width / aspect, height.toDouble()) * maxOf(1.0, aspect * 9 / 16)
+    return when {
+        lines <= 480 -> 480
+        lines <= 720 -> 720
+        lines <= 1080 -> 1080
+        else -> 2160
+    }
+}
+
+internal fun upgradeCeiling(device: String, limit: Int, output: Int?) =
+    minOf(limit, output ?: if (device == "phone") 1080 else limit)
 
 /**
  * The files of the resolver's [data] higher than [height], up to [ceiling], the highest first: those with

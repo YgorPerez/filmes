@@ -4,7 +4,7 @@ import type {
   PlayRoute,
 } from './playback-start.ts'
 import { observeConditions } from './playback-conditions.ts'
-import { isMovedByItself } from './playback-start-watch.ts'
+import { enteredMoving, isMovedByItself } from './playback-start-watch.ts'
 import { measuring } from './playback-start-guard.ts'
 import { startClock } from './start-intent.ts'
 
@@ -43,6 +43,8 @@ export function playbackTimeline(origin: number, previous?: PlaybackTimeline) {
   }
 }
 
+const HAVE_FUTURE_DATA = 3
+
 // Only this short-lived map sees the player's keys.
 export function followPlay(record: (event: PlayEvent) => void) {
   const files = new Map<string | number, number>()
@@ -68,6 +70,21 @@ export function followPlay(record: (event: PlayEvent) => void) {
     pending = { file, route: via }
     record({ type: 'requested', at: startClock(), file, route })
   }
+  function plays(at: number) {
+    began = true
+    if (pending) {
+      if (effective !== undefined && effective !== pending.file)
+        record({ type: 'switch', at })
+      effective = pending.file
+      record({ type: 'effective', at, ...pending })
+      pending = undefined
+    }
+    record({
+      type: stalled ? 'recovered' : paused ? 'resumed' : 'playing',
+      at,
+    })
+    stalled = paused = false
+  }
   function attach(video: HTMLVideoElement) {
     if (attached === video) return
     detach()
@@ -78,19 +95,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
       else conditions?.detail()
       switch (event.type) {
         case 'playing':
-          began = true
-          if (pending) {
-            if (effective !== undefined && effective !== pending.file)
-              record({ type: 'switch', at })
-            effective = pending.file
-            record({ type: 'effective', at, ...pending })
-            pending = undefined
-          }
-          record({
-            type: stalled ? 'recovered' : paused ? 'resumed' : 'playing',
-            at,
-          })
-          stalled = paused = false
+          plays(at)
           break
         case 'waiting':
           if (!video.paused && !video.seeking && !stalled && began) {
@@ -128,6 +133,14 @@ export function followPlay(record: (event: PlayEvent) => void) {
     // The TV stage closes the player synchronously in its own ended listener.
     for (const name of names)
       video.addEventListener(name, hear, name === 'ended')
+    if (
+      enteredMoving(video) &&
+      pending &&
+      !video.paused &&
+      !video.ended &&
+      video.readyState >= HAVE_FUTURE_DATA
+    )
+      plays(startClock())
   }
   return {
     candidate,

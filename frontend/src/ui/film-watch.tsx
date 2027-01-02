@@ -6,6 +6,7 @@ import { useWait } from './player-loading'
 import { pacedSave } from './paced-save'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
+import { readAlignment } from './media-alignment'
 import type { Searching } from './player-loading-screen'
 import { onDemand, useArrived } from './ds/on-demand'
 import { whenRests } from './when-rests'
@@ -727,7 +728,11 @@ export function FilmPlayer({
   const viewing = useViewing(props)
   const onTv = useState<BrowserLink>()
   const [fromTv] = useState(() => comingTo(props, onTv[1]))
-  const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
+  const player = usePlayer(
+    { ...props, fromTv, readAlignment },
+    viewing.progress,
+    readSpeech,
+  )
   // An episode's player is there only once she picked it: its page looks.
   useEarlyPlay(
     props.episode ? undefined : props,

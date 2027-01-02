@@ -31,6 +31,13 @@ type Video = HTMLVideoElement & {
   audioTracks?: { length: number; unlisted?: boolean }
 }
 
+const moving = new WeakSet<HTMLVideoElement>()
+/** `video` takes the place of the film already playing: it told its `playing`
+ * before anything here listened. */
+export const entersMoving = (video: HTMLVideoElement) => void moving.add(video)
+/** Said once: the element may open another file later. */
+export const enteredMoving = (video: HTMLVideoElement) => moving.delete(video)
+
 /** Each with what forgets it. */
 const byItself = new WeakMap<HTMLVideoElement, () => void>()
 /** The player, and not her, is about to send `video` elsewhere. It is of the

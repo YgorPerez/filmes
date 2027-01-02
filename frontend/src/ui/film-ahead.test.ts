@@ -265,11 +265,11 @@ test('only the requested episode rendition remains available to the reader', () 
   expect(pinEpisode(engine, 1080, 2160)).toBe(false)
 })
 
-function episodeReader(local: boolean) {
+function episodeReader(local: boolean, first = 0) {
   const video = document.createElement('video')
   let bufferedEnd = 45
   Object.defineProperties(video, {
-    currentTime: { value: 7 },
+    currentTime: { value: 7, writable: true },
     duration: { value: local ? 89.999999 : 90 },
     paused: { value: false },
     readyState: { value: 4 },
@@ -288,8 +288,8 @@ function episodeReader(local: boolean) {
   const engine = {
     media: video,
     levels,
-    firstAutoLevel: 0,
-    currentLevel: 0,
+    firstAutoLevel: first,
+    currentLevel: first,
     autoLevelCapping: -1,
     bandwidthEstimate: local ? 1000 : 5_000_000,
     nextAutoLevel: 0,
@@ -322,8 +322,295 @@ function episodeReader(local: boolean) {
   }
 }
 
+test.each([false, true])(
+  'repeated drains require sustained recovery on the same timeline (local %s)',
+  (local) => {
+    const { engine, video, release, bufferTo } = episodeReader(local)
+    bufferTo(45)
+    for (const seconds of [4, 8, 16]) {
+      expect(engine.autoLevelCapping).toBe(1)
+      engine.currentLevel = 1
+      bufferTo(video.currentTime + 12)
+      expect(engine.autoLevelCapping).toBe(0)
+      engine.currentLevel = 0
+      bufferTo(video.currentTime + 35)
+      for (let i = 0; i < seconds; i++) {
+        release?.loaded()
+        expect(engine.autoLevelCapping).toBe(0)
+        video.currentTime++
+        bufferTo(video.currentTime + 35)
+      }
+    }
+    expect(engine.autoLevelCapping).toBe(1)
+    expect(engine.media).toBe(video)
+    release?.()
+  },
+)
+
+test('a high start can fall and recover only with fresh delivery after a seek', () => {
+  const { engine, video, release, bufferTo } = episodeReader(false, 1)
+  expect(engine.levels.map((l) => l.height)).toEqual([720, 1080])
+  engine.bandwidthEstimate = 900_000
+  bufferTo(45)
+  expect(engine.autoLevelCapping).toBe(0)
+  engine.currentLevel = 0
+  engine.bandwidthEstimate = 5_000_000
+  bufferTo(45)
+  video.dispatchEvent(new Event('seeking'))
+  video.currentTime = 30
+  release?.loaded()
+  video.dispatchEvent(new Event('seeked'))
+  bufferTo(65)
+  video.currentTime += 4
+  bufferTo(65)
+  expect(engine.autoLevelCapping).toBe(0)
+  bufferTo(69)
+  expect(engine.autoLevelCapping).toBe(1)
+  release?.()
+})
+
+test.each(['main', 'audio'])(
+  'a nonfatal Motor %s timeout allows another attempt after recovery',
+  (type) => {
+    const { engine, video, release, bufferTo } = episodeReader(true)
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(1)
+    release?.onError('hlsError', {
+      details: 'fragLoadTimeOut',
+      fatal: false,
+      frag: { type, start: 32, end: 40, level: type === 'audio' ? 2 : 1 },
+    })
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(0)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(1)
+    release?.()
+  },
+)
+
+test('one drain at the lowest level still requires four seconds of delivery', () => {
+  const { engine, video, release, bufferTo } = episodeReader(true)
+  bufferTo(19)
+  bufferTo(19)
+  bufferTo(42)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 4
+  bufferTo(46)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
+test.each([403, 502])(
+  'a failed Motor fragment is reconsidered only after a transient response (%i)',
+  (code) => {
+    const { engine, video, release, bufferTo } = episodeReader(true)
+    bufferTo(45)
+    const failure = {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code },
+      frag: { type: 'main', start: 32, end: 40, level: 1 },
+    }
+    release?.onError('hlsError', failure)
+    expect(engine.nextAutoLevel).toBe(0)
+    bufferTo(45)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(code === 502 ? 1 : 0)
+    release?.()
+  },
+)
+
+test.each(['drain', 'seek', 'replacement'])(
+  'a late UHD refusal applies only to the same playback attempt after %s',
+  (event) => {
+    const reader = episodeReader(true)
+    reader.bufferTo(45)
+    expect(reader.engine.nextAutoLevel).toBe(1)
+    reader.bufferTo(19)
+    expect(reader.engine.nextAutoLevel).toBe(0)
+    if (event === 'seek') {
+      reader.video.dispatchEvent(new Event('seeking'))
+      reader.video.currentTime = 2
+      reader.video.dispatchEvent(new Event('seeked'))
+    }
+    if (event === 'replacement') reader.release?.()
+    const active = event === 'replacement' ? episodeReader(true) : reader
+    reader.release?.onError('hlsError', {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code: 403 },
+      frag: {
+        type: 'main',
+        level: 1,
+        start: 32,
+        end: 40,
+        stats: { loading: { start: 0 } },
+      },
+    })
+    active.bufferTo(45)
+    active.video.currentTime += 4
+    active.bufferTo(49)
+    expect(active.engine.nextAutoLevel).toBe(event === 'drain' ? 0 : 1)
+    active.release?.()
+  },
+)
+
+test.each(['paused', 'resumed'])(
+  'a UHD refusal while %s still belongs to the same scene',
+  (when) => {
+    const { video, engine, bufferTo, release } = episodeReader(true)
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(1)
+    video.dispatchEvent(new Event('pause'))
+    if (when === 'resumed') video.dispatchEvent(new Event('playing'))
+    release?.onError('hlsError', {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code: 403 },
+      frag: {
+        type: 'main',
+        level: 1,
+        start: 32,
+        end: 40,
+        stats: { loading: { start: 0 } },
+      },
+    })
+    if (when === 'paused') video.dispatchEvent(new Event('playing'))
+    bufferTo(45)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(0)
+    release?.()
+  },
+)
+
+test('a pause discards partial recovery and ignores delivery while paused', () => {
+  const { video, engine, bufferTo, release } = episodeReader(true)
+  bufferTo(45)
+  bufferTo(19)
+  bufferTo(42)
+  video.currentTime += 3
+  video.dispatchEvent(new Event('pause'))
+  bufferTo(55)
+  release?.loaded()
+  video.dispatchEvent(new Event('playing'))
+  bufferTo(55)
+  video.currentTime++
+  bufferTo(56)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 3
+  bufferTo(59)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
+test('a delayed response from before a seek cannot lower the new scene', () => {
+  const { video, engine, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  video.dispatchEvent(new Event('seeking'))
+  video.currentTime = 42
+  video.dispatchEvent(new Event('seeked'))
+  bufferTo(80)
+  release?.onError('hlsError', {
+    details: 'fragLoadError',
+    fatal: false,
+    frag: { type: 'main', level: 1, start: 32, end: 40 },
+  })
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
+test('a commentary with the same language cannot authorize adaptation', () => {
+  const { engine, bufferTo } = episodeReader(false)
+  Object.assign(engine.audioTracks[0]!, { name: 'Director commentary' })
+  bufferTo(45)
+  expect(engine.autoLevelCapping).toBe(0)
+})
+
+test('a resize changes future episode fragments without reopening the video', () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+  for (const local of [false, true]) {
+    const { video, engine, bufferTo, release } = episodeReader(local)
+    let width = 640
+    Object.defineProperties(video, {
+      clientWidth: { get: () => width },
+      clientHeight: { value: 1080 },
+    })
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(0)
+    width = 1440
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(1)
+    width = 640
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(0)
+    expect(engine.media).toBe(video)
+    expect(video.currentTime).toBe(7)
+    release?.()
+  }
+})
+
+test.each(['pause', 'seeking'])(
+  'a verified episode follows the output again after %s',
+  (event) => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+    for (const local of [false, true]) {
+      const { video, engine, bufferTo, release } = episodeReader(local)
+      let width = 1920
+      Object.defineProperties(video, {
+        clientWidth: { get: () => width },
+        clientHeight: { value: 1080 },
+      })
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(1)
+      video.dispatchEvent(new Event(event))
+      bufferTo(45)
+      release?.loaded()
+      expect(engine.autoLevelCapping).toBe(0)
+      expect(engine.nextAutoLevel).toBe(0)
+
+      const resume = event === 'pause' ? 'playing' : 'seeked'
+      video.dispatchEvent(new Event(resume))
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(1)
+      expect(engine.nextAutoLevel).toBe(local ? 1 : 0)
+      width = 640
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(0)
+      expect(engine.nextAutoLevel).toBe(0)
+      expect(engine.media).toBe(video)
+      expect(video.currentTime).toBe(7)
+
+      video.dispatchEvent(new Event(event))
+      release?.()
+      width = 1920
+      video.dispatchEvent(new Event(resume))
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(0)
+    }
+  },
+)
+
+test('late Motor callbacks leave a subsequent manual choice alone', () => {
+  const { video, engine, release, bufferTo } = episodeReader(true)
+  video.dispatchEvent(new Event('pause'))
+  release?.()
+  engine.autoLevelCapping = 1
+  engine.nextAutoLevel = 1
+  video.dispatchEvent(new Event('playing'))
+  bufferTo(10)
+  release?.loaded()
+  release?.onError('hlsError', { details: 'fragLoadError', fatal: true })
+  expect(engine.autoLevelCapping).toBe(1)
+  expect(engine.nextAutoLevel).toBe(1)
+})
+
 test('the Motor sustains a covered switch but releases low reserve and incomplete appends', () => {
-  const { engine, release, bufferTo } = episodeReader(true)
+  const { video, engine, release, bufferTo } = episodeReader(true)
   bufferTo(45)
   expect(engine.nextAutoLevel).toBe(1)
   engine.nextAutoLevel = -1
@@ -332,6 +619,9 @@ test('the Motor sustains a covered switch but releases low reserve and incomplet
   bufferTo(26)
   expect(engine.nextAutoLevel).toBe(0)
   expect(engine.autoLevelCapping).toBe(0)
+  bufferTo(41)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 4
   bufferTo(45)
   expect(engine.nextAutoLevel).toBe(1)
   const warning = {
@@ -397,6 +687,50 @@ test.each(['pause', 'seeking', 'error', 'emptied', 'detach', 'local'])(
     release?.()
   },
 )
+
+test('automatic startup fits the video window without overriding a manual pick', () => {
+  for (const picked of [undefined, 2160]) {
+    const levels = [720, 2160].map((height) => ({ height }))
+    const media = document.createElement('video')
+    Object.defineProperties(media, {
+      clientWidth: { value: 960 },
+      clientHeight: { value: 540 },
+    })
+    const engine = {
+      media,
+      levels,
+      firstAutoLevel: 1,
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    expect(pinEpisode(engine, picked, 2160)).toBe(true)
+    expect(levels).toEqual([{ height: picked ?? 720 }])
+  }
+})
+
+test('automatic startup keeps the highest rendition fitting the window and profile', () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+  for (const ceiling of [2160, 720]) {
+    const levels = [360, 720, 1080, 2160].map((height) => ({ height }))
+    const media = document.createElement('video')
+    Object.defineProperties(media, {
+      clientWidth: { value: 1920 },
+      clientHeight: { value: 1080 },
+    })
+    const engine = {
+      media,
+      levels,
+      firstAutoLevel: 3,
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    expect(pinEpisode(engine, undefined, ceiling)).toBe(true)
+    expect(levels).toEqual([{ height: Math.min(1080, ceiling) }])
+  }
+})
 
 test('automatic startup keeps its first rendition', () => {
   const levels = [720, 1080, 2160].map((height) => ({ height }))
