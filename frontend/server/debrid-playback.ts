@@ -4176,7 +4176,7 @@ const MOST_OPENING = 3
 
 /** Whether the file has the height that a play starts at. */
 const isHighIn = (
-  { opensAt }: Pick<RankedCandidates, 'opensAt'>,
+  { opensAt }: { opensAt: number },
   { resolution = 0 }: Candidate,
 ) => resolution >= opensAt
 
