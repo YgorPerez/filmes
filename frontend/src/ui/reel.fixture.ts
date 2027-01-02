@@ -7,6 +7,8 @@ export class Reel {
   end = 0
   /** In seconds. */
   lasts = 5400
+  /** How fast it plays. */
+  speed = 1
   /** How much of the film is heard. */
   heard = 0
   /** For how long it plays before its sound comes. */
@@ -54,7 +56,7 @@ export class Reel {
   goes(plays: boolean) {
     if (this.video.preload !== 'metadata') this.end += this.rate / 2
     if (!plays || this.paused || this.at >= this.end) return
-    this.at = Math.min(this.at + 0.5, this.end)
+    this.at = Math.min(this.at + 0.5 * this.speed, this.end)
     if ((this.mute -= 0.5) < 0) this.heard += 100
     const due = this.frames
     this.frames = []
