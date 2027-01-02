@@ -65,7 +65,7 @@ class FileReferenceTest {
         /** More than one said so: nobody checks it. */
         var settled = false
         internal var file: SubtitleFile? = null
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(listOf(ExternalSubtitle(PT, "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB,
                 raw = "$ORIGIN/api/legendas/${"b".repeat(32)}.vtt".takeIf { moved }, kept = settled, synced = settled)), file)
         val questions = mutableListOf<JSONObject>()

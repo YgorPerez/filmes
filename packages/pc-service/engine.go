@@ -129,6 +129,8 @@ func (e *Engine) environment(port int) []string {
 		// cannot, so the engine drops it a minute after its last reader.
 		"RIVULET_TORRENT_IDLE_TIMEOUT": "60",
 		"RIVULET_LOG_LEVEL":            "warn",
+		// What a source is asked by (naming.patch, #6101).
+		"RIVULET_USER_AGENT": "filmes-motor/" + Version,
 		// An ffmpeg beside the service is the one the engine remuxes with.
 		"PATH": path,
 	}

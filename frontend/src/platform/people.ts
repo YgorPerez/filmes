@@ -1891,6 +1891,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   seen_elsewhere: 'indisponivel',
   playback_off: 'indisponivel',
   playback_terms: 'indisponivel',
+  invalid_progress: 'indisponivel',
+  stale_revisions: 'indisponivel',
   undo_expired: 'indisponivel',
   // Not met on create: taking a Pessoa out.
   is_owner: 'indisponivel',

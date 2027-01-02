@@ -64,6 +64,7 @@ export const video = () =>
 
 export type Answer = {
   status: number
+  proxy?: string
   /** What the answer says of the search. */
   discovery: { directMs?: number }
   url?: string
@@ -132,16 +133,22 @@ export async function casa(
     held,
     key = 'fake-key-direct',
     theirs = [],
+    personal = [],
     probe = video,
   }: {
     files?: [string, TorBoxFile][]
     held?: [string, Listed][]
     key?: string
     theirs?: object[]
+    personal?: object[]
     probe?: Probe
   } = {},
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
   if (files) {
     await saveDebrid(engine, 'torbox', key)
     fakeTorBox(files)
@@ -150,11 +157,16 @@ export async function casa(
   const rd = held && realDebrid(held)
   const others = files || held ? globalThis.fetch : undefined
   const asked: Asked[] = []
+  const personalLookup = vi.fn<() => Response>(() =>
+    Response.json({ streams: personal }),
+  )
   const hooks = { probe }
   vi.stubGlobal(
     'fetch',
     async (input: string | URL, init: RequestInit = {}) => {
       const url = new URL(input)
+      if (url.host === 'personal.example' && url.pathname.includes('/stream/'))
+        return personalLookup()
       if (url.host === 'torrentio.test') {
         const listed = others
           ? ((await (await others(input, init)).json()) as {
@@ -188,19 +200,15 @@ export async function casa(
       ) as object,
       ...((await reply.json()) as object),
     }) as Answer
+  const deviceResponse = (body: object = {}) =>
+    api('resolver', deviceToken, { ...film, ...app, ...stepped, ...body })
   return {
     rd,
     asked,
     hooks,
-    device: async (body: object = {}) =>
-      read(
-        await api('resolver', deviceToken, {
-          ...film,
-          ...app,
-          ...stepped,
-          ...body,
-        }),
-      ),
+    personalLookup,
+    deviceResponse,
+    device: async (body: object = {}) => read(await deviceResponse(body)),
     /** What a Download of the app asks. */
     download: async (body: object = {}) =>
       read(await api('resolver', deviceToken, { ...film, ...body })),

@@ -25,7 +25,11 @@ type grabs struct {
 	fail   bool
 }
 
-func (g *grabs) grab(_ context.Context, input string, at time.Duration, out string) error {
+func (g *grabs) grab(_ context.Context, input string) Frame {
+	return func(at time.Duration, out string) error { return g.write(input, at, out) }
+}
+
+func (g *grabs) write(input string, at time.Duration, out string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.inputs = append(g.inputs, input)
@@ -105,7 +109,7 @@ func TestARealDebridLinkIsReadThroughTheEngine(t *testing.T) {
 	if code, _ := sheetOf(t, g, link, "30"); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
-	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link)
+	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=last"
 	if recorded.inputs[0] != want {
 		t.Fatalf("read %q, want %q", recorded.inputs[0], want)
 	}
@@ -194,8 +198,8 @@ func TestOnlyTheNewestFilesStayCached(t *testing.T) {
 	}
 }
 
-// A real ffmpeg reads a film served over HTTPS, as a Real-Debrid link is,
-// with no network: the bytes come from a local server.
+// A real ffmpeg reads a film behind a link, with no network: a local server
+// gives its bytes in the engine's place.
 func TestFfmpegTakesFramesFromALink(t *testing.T) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -207,17 +211,36 @@ func TestFfmpegTakesFramesFromALink(t *testing.T) {
 	if out, err := encode.CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg cannot encode a test film: %v %s", err, out)
 	}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, film)
 	}))
 	defer server.Close()
-	g, _ := thumbnailGate(t, nil, FFmpegGrab(bin))
-	code, sheet := sheetOf(t, g, server.URL+"/d/X/film.mp4", "25")
+	engine, _ := url.Parse(server.URL)
+	g, _ := thumbnailGate(t, engine, FFmpegGrab(bin))
+	code, sheet := sheetOf(t, g, "https://host.example/d/X/film.mp4", "25")
 	if code != http.StatusOK || len(sheet.Ready) != 2 {
 		t.Fatalf("got %d %+v", code, sheet)
 	}
 	w := request(g, "GET", "/filmes/thumbnails/"+sheet.Key+"/1.jpg", map[string]string{"Origin": site})
 	if !strings.HasPrefix(w.Body.String(), "\xff\xd8") || w.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("frame %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+}
+
+// The engine holds the readers of the very address the player gave it (#5977).
+func TestTheAddressReachesTheEngineAsThePlayerGaveIt(t *testing.T) {
+	engine, _ := url.Parse("http://127.0.0.1:1234")
+	for _, src := range []string{"https://host.example/d/um filme é.mkv", "https://host.example/d/um%20filme.mkv?t=a+b", "HTTPS://Host.example/d/x.mkv"} {
+		input, _, err := asideFile(engine, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("d"); got != src || !u.Query().Has("aside") {
+			t.Errorf("%q reached the engine as %q", src, input)
+		}
 	}
 }

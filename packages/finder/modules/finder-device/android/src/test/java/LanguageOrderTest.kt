@@ -29,9 +29,19 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class LanguageOrderTest {
     @get:Rule val screens = Screens()
+    @org.junit.After fun lets() = goesOn()
+    /** A link that broke: its player asks for nothing, and the film stays where it was. */
+    private fun stands() {
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false, state = Player.STATE_IDLE)
+        PlayerEvents.at = 5_000
+    }
+    private fun goesOn() {
+        PlayerEvents.held = null
+        PlayerEvents.at = null
+    }
     open class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         // One key for every activity of a test: a second play reads what the first saved.
@@ -44,7 +54,7 @@ class LanguageOrderTest {
             answer = done
         }
         val beside = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             beside += JSONObject(body.toString()) to done
         }
         companion object {
@@ -348,7 +358,8 @@ class LanguageOrderTest {
         viewing.reply(nothing)
         viewing.reply(source(1, german, "it").put("sources", JSONArray("[1]")))
         ready()
-        error()
+        PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+        idle()
         val asked = viewing.asked.last()
         assertEquals("""["$german"]""", asked.getJSONArray("failedFiles").toString())
         assertFalse(asked.has("requestedAudio"))
@@ -360,6 +371,55 @@ class LanguageOrderTest {
         viewing.reply(nothing)
         assertEquals(before + 1, viewing.asked.size)
     }
+
+    /** Its link broke: the film has its 2 minutes first, and then the question comes by itself (#6036, #3940). */
+    @Test fun afterTheLinkOfHerLastFileBreaksTheQuestionComesOnceTheTimeIsOver() {
+        for (listed in 1..2) for (searchAsks in listOf(true, false)) for (tv in listOf(false, true)) {
+            val case = "$listed listed, the search asks $searchAsks, tv $tv"
+            val viewing = openOnly("de", "it", tv = tv)
+            viewing.reply(nothing)
+            val files = listOf(german, secondGerman).take(listed).mapIndexed { n, id ->
+                JSONObject().put("next", n + 1).put("fileId", id).put("resolution", 1080).put("audio", JSONArray("[\"it\"]"))
+            }
+            viewing.reply(source(1, german, "it").put("sources", JSONArray((1..listed).toList())).put("sourceDetails", JSONArray(files))
+                .put("remaining", if (searchAsks) 1 else 0))
+            ready()
+            stands()
+            error()
+            for (step in 0 until 8) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null }) {
+                if (viewing.beside.isNotEmpty()) viewing.beside.removeAt(0).second(nothing)
+                else viewing.reply(if (searchAsks) question else nothing)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertEquals(case, "https://fixture.test/1", viewing.player().url)
+            assertNull(case, viewing.button("Coreano (original)"))
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
+            if (viewing.button("Coreano (original)") == null) viewing.reply(question)
+            assertNotNull(case, viewing.button("Coreano (original)"))
+            assertTrue(case, viewing.says("A conexão com a fonte caiu e não voltou. Quer assistir em outro idioma, só neste título?"))
+            assertTrue(case, viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+            goesOn()
+            viewing.button("Coreano (original)")!!.performClick()
+            assertEquals(case, "ko", viewing.asked.last().getString("requestedAudio"))
+            screens.close(viewing)
+        }
+    }
+
+    /** With no other language to offer, the end says what the film did. */
+    @Test fun withNoQuestionToAskTheEndSaysWhyTheFilmStopped() {
+        val viewing = openOnly("de", "it")
+        viewing.reply(nothing)
+        viewing.reply(source(1, german, "it").put("sources", JSONArray("[1]")).put("remaining", 0))
+        ready()
+        stands()
+        error()
+        for (step in 0 until 4) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null }) viewing.reply(nothing)
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
+        for (step in 0 until 3) if (!viewing.says("caiu e não voltou")) viewing.reply(nothing)
+        assertTrue(viewing.says("A conexão com a fonte caiu e não voltou."))
+    }
+    private fun Viewing.says(text: String) = screen().allViews.any { it is android.widget.TextView && it.isShown && text in it.text }
 
     @Test fun theNextEpisodeAsksAgain() {
         val viewing = openOnly("de", more = JSONObject("""{"film":"tt9050701",
@@ -460,6 +520,19 @@ class LanguageOrderTest {
         viewing.reply(source(2, english, "en"))
         ready()
         assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
+    }
+
+    /** #6141: what the country speaks chooses the voice of a file, and nothing else. */
+    @Test fun aGuessedOriginalAsksForNoLanguageAndSetsNoFileAside() {
+        val viewing = open("original")
+        val files = listed(german to "de", english to "en")
+        viewing.reply(source(1, german, "de").put("guessedOriginal", JSONArray("[\"en\"]")).put("sourceDetails", files))
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        assertEquals(emptySet<String>(), viewing.store.setAside.ofAll("tt9000101", listOf("en")))
+        error()
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("original", viewing.asked.last().getString("audio"))
     }
 
     @Test fun withNoFileInTheOriginalLanguageThePlaySaysSoAndGoesOn() {

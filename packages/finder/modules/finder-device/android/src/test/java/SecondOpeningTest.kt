@@ -61,7 +61,7 @@ class SecondOpeningTest {
         }
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
         internal var found = listOf(subtitle('a'), subtitle('b', 1))
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             // Windows does not rename over a file, as Android does: what is found is written anew.
             LastPlays.folder(cacheDir).listFiles().orEmpty().filter { it.name.endsWith(".json") }.forEach { it.delete() }
             return FoundSubtitles(found, SubtitleFile(JSONObject("""{"hash":"8e245d9679d31e12","size":300000,"language":"pt-BR"}"""), 0))

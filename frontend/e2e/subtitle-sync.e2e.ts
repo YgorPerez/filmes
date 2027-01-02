@@ -120,6 +120,48 @@ test('later playback replaces the first correction without a seek', async ({
   await expect.poll(async () => (await showing(video)).start).toBeCloseTo(2, 3)
 })
 
+test('the player renders the corrected line only inside its interval after seeking', async ({
+  page,
+}) => {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const source = (await response.json()) as { next: number }
+    return route.fulfill({
+      response,
+      json: {
+        ...source,
+        sourceDetails: [
+          { next: source.next + 1, inline: 'other' },
+          { next: source.next, inline: 'selected' },
+        ],
+      },
+    })
+  })
+  const asked = page.waitForRequest('**/api/tv/legendas')
+  const video = await motorDialogue(page, 1)
+  expect((await asked).postDataJSON()).toMatchObject({ inline: 'selected' })
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  // Keep the confirmed fit: subsequent scenes supply no new speech sample.
+  await page.route(/filmes\/listen\?/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { audio: 'en', streams: 1, speech: [] },
+    }),
+  )
+  const cue = page.locator('[data-cue]').filter({ hasText: 'Olá' })
+  const seek = (seconds: number) =>
+    video.evaluate((v: HTMLVideoElement, time) => {
+      v.pause()
+      v.currentTime = time
+    }, seconds)
+  await seek(1.5)
+  await expect(cue).toBeVisible()
+  await seek(2.5)
+  await expect(cue).toHaveCount(0)
+  await seek(1.5)
+  await expect(cue).toHaveText('Olá')
+})
+
 test('the listening ends once far parts of the film agree (#5438)', async ({
   page,
 }) => {
@@ -259,6 +301,17 @@ test('embedded dialogue uses observed intervals and retains the manual off choic
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('disabled')
+  await video.evaluate((v: HTMLVideoElement) => {
+    const late = v.addTextTrack('subtitles', 'Outra versão', 'pt-BR')
+    late.addCue(new VTTCue(0, 60, 'Outra fala'))
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) =>
+        Array.from(v.textTracks, (track) => track.mode),
+      ),
+    )
+    .toEqual(['disabled', 'disabled'])
 })
 
 test('turning captions off rejects a pending correction', async ({ page }) => {
@@ -495,7 +548,10 @@ async function playDialogue(
         remux: false,
         sourceDetails: undefined,
         fileLines,
-        ...(download && { download, audio: ['en'] }),
+        // The replacement clip has English dialogue, unlike the fixture film.
+        originalAudio: ['en'],
+        audio: ['en'],
+        ...(download && { download }),
       },
     })
   })
@@ -1252,4 +1308,21 @@ test('G and H move the subtitle half a second, and its buttons are only in Legen
   await snap(page, info, 'subtitle-keys', video.locator('..'))
   await page.keyboard.press('g')
   await expect.poll(start).toBeCloseTo(before, 3)
+})
+
+test('says that the subtitle that is on is still loading, over a film that goes on', async ({
+  page,
+}, info) => {
+  const video = await motorDialogue(page, 1)
+  const player = page.locator('[data-switch-notice]').locator('..')
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await snap(page, info, 'subtitle-late-before', player)
+  await video.evaluate((v: HTMLVideoElement) =>
+    v.dispatchEvent(new CustomEvent('subtitle-late', { detail: 'http_504' })),
+  )
+  await expect(page.locator('[data-switch-notice]')).toHaveText(
+    'A legenda ainda está carregando',
+  )
+  await snap(page, info, 'subtitle-late-after', player)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
 })

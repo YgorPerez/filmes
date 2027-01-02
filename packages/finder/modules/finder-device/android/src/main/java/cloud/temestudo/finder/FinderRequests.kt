@@ -216,7 +216,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
 
-    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
+    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): Pair<Int, String> {
         if (grant != null) return grant.ask(action, JSONObject(body ?: "{}")).also { trace?.received(it.first, null) }
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
@@ -225,7 +225,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             store.lockProfiles()
         }
         val bearer = bearer(token, castProof)
-        val response = send(action, token, bearer, body, trace)
+        val response = send(action, token, bearer, body, trace, cancel = cancel)
         val (status, data) = response
         if (status !in 200..299) return response
         if (action == "perfis") {
@@ -327,7 +327,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return call.execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"), it.header("Finder-Discovery"))
             store.revokeIfRejected(token, it.code)
-            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
+            val readable = it.isSuccessful || (action == "posicao" && it.code == 400) || (it.code == 409 && action == "sincronizar") ||
                 (it.code in setOf(403, 429) && action == "desbloquear") ||
                 // Why a Continuar no app is refused (#2571): the right profile can still take it.
                 (it.code in setOf(403, 404, 409) && action == "retomar")
@@ -355,7 +355,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
+    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null) =
+        post("resolver", token, body, trace, cancel)
 
     /** Has the server look at the files a play of [body] would try (#5015), until it is done or [cancel]. */
     fun lookAhead(token: String, body: JSONObject, cancel: RaceCancel) =
@@ -363,22 +364,37 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
 
-    /** The external subtitles of a file (#1942); never long enough to hold the film back. */
-    /** Only a Finder subtitle URL, as checked by ExternalSubtitle.list. */
-    fun webVtt(url: String, cancel: RaceCancel): ByteArray = brief.newCall(Request.Builder().url(url).build())
-        .also { cancel.onCancel(it::cancel) }.execute().use {
-        if (!it.isSuccessful) throw Refusal(it.code)
-        val source = it.body!!.source()
-        require(!source.request(8L * 1024 * 1024 + 1))
-        source.readByteArray()
+    private val privateSubtitle = Regex(Regex.escape(ORIGIN) + "/api/legendas/i-[a-f0-9]{32}[.]vtt")
+    private val sidecars by lazy { brief.newBuilder().followRedirects(false).build() }
+
+    /** The private file needs the same pairing and PIN proofs as its listing.
+     * Keep those off public files, redirects and persisted subtitle addresses. */
+    fun webVtt(url: String, cancel: RaceCancel): ByteArray {
+        val request = Request.Builder().url(url)
+        if (privateSubtitle.matches(url)) {
+            val token = store.deviceToken() ?: throw Refusal(401)
+            request.header("Authorization", "Bearer " + bearer(token, castProof))
+        }
+        return sidecars.newCall(request.build()).also { cancel.onCancel(it::cancel) }.execute().use {
+            if (!it.isSuccessful) throw Refusal(it.code)
+            val source = it.body!!.source()
+            require(!source.request(8L * 1024 * 1024 + 1))
+            source.readByteArray()
+        }
     }
 
-    fun subtitles(token: String, body: JSONObject) = post("legendas", token, body)
+    fun subtitles(token: String, body: JSONObject, cancel: RaceCancel? = null) =
+        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true), cancel = cancel)
 
-    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
-        val (status, source) = request(action, token, body.toString(), trace)
+    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): JSONObject {
+        val (status, source) = request(action, token, body.toString(), trace, cancel)
         if (action == "resolver" && status !in 200..299)
             throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
+        if (action == "posicao" && status == 400) {
+            val reason = runCatching { JSONObject(source).optString("reason") }.getOrNull()
+            throw Refusal(status, reason?.takeIf { it in setOf("invalid_target", "invalid_viewers",
+                "invalid_checkpoint", "invalid_revisions", "invalid_progress", "stale_revisions", "invalid_selection") })
+        }
         if (status !in 200..299) throw Refusal(status)
         return JSONObject(source)
     }

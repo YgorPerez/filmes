@@ -111,17 +111,26 @@ it('says every codec the rule for these files knows by name, when the browser de
   })
 })
 
-it('beside a Motor that converts, a Chromium is asked about no container', async () => {
+it('beside a Motor that converts, a Chromium says apart that it opens an MKV (#6014)', async () => {
   localStorage.setItem('finder-motor-remux', '1')
-  const src = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set')
+  const src = vi
+    .spyOn(HTMLMediaElement.prototype, 'src', 'set')
+    .mockImplementation(function (this: HTMLMediaElement) {
+      queueMicrotask(() => this.dispatchEvent(new Event('loadeddata')))
+    })
   onTestFinished(() => src.mockRestore())
   Object.assign(navigator, {
     userAgentData: { brands: [{ brand: 'Chromium' }] },
   })
   onTestFinished(() => void Reflect.deleteProperty(navigator, 'userAgentData'))
   await open()
-  expect(resolved()[0]).toMatchObject({ remux: true })
-  expect(src).not.toHaveBeenCalled()
+  const { remux, capabilities } = resolved()[0]!
+  expect(remux).toBe(true)
+  expect(capabilities).toMatchObject({ opensMkv: true })
+  // The order of the files goes by these.
+  expect(
+    (capabilities as { nativeContainers: string[] }).nativeContainers,
+  ).not.toContain('mkv')
 })
 
 it('when it fails to play, the usual next source follows, and it is not tried again', async () => {

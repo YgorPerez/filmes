@@ -162,11 +162,23 @@ it('keeps discovery under the private start without inventing playback evidence'
         headers: {
           'Finder-Discovery': JSON.stringify({
             mapped: 1,
+            // Missing file names and unknown episode identities share this count.
             conflicts: 2,
             empty: 1,
             failed: 3,
             opened: 'https://private',
-            dialogue: 'private',
+            dialogue: 'private'.repeat(80),
+            providers: [
+              {
+                slot: 1,
+                variant: 'mapped',
+                evaluation: { wrongLanguage: 2, link: 'private' },
+                raw: 513,
+                omittedRows: 1,
+                name: 'private',
+              },
+              { slot: 2, state: 'disabled', raw: -1 },
+            ],
           }),
         },
       },
@@ -182,11 +194,32 @@ it('keeps discovery under the private start without inventing playback evidence'
     },
     steps: expect.arrayContaining([
       expect.objectContaining({
-        discovery: { mapped: 1, conflicts: 2, empty: 1, failed: 3 },
+        discovery: {
+          mapped: 1,
+          conflicts: 2,
+          empty: 1,
+          failed: 3,
+          providers: [
+            { slot: 1, variant: 'mapped', raw: 513, omittedRows: 1 },
+            { slot: 2, state: 'disabled' },
+          ],
+        },
       }),
     ]),
   })
   expect(JSON.stringify(reports)).not.toContain('private')
+  const summary = screen.getByText('Detalhes da busca')
+  expect(summary.closest('details')?.open).toBe(false)
+  expect(summary.closest('details')?.textContent).toContain(
+    'Episódio não confirmado',
+  )
+  expect(summary.closest('details')?.textContent).not.toContain(
+    'Outro episódio',
+  )
+  expect(summary.closest('details')?.textContent).toContain(
+    'Sem o áudio pedido',
+  )
+  expect(summary.closest('details')?.textContent).not.toContain('private')
 })
 
 it('keeps the words of a lost connection, whatever the calendar says', async () => {
@@ -194,6 +227,7 @@ it('keeps the words of a lost connection, whatever the calendar says', async () 
     throw new TypeError('offline')
   })
   expect(said).toContain('A conexão com o Finder caiu')
+  expect(screen.queryByText('Detalhes da busca')).toBeNull()
   expect(reports).toHaveLength(1)
 })
 
@@ -1431,6 +1465,197 @@ it('plays the original track of a file with a dub, not the one the file starts (
   await act(async () => detach?.())
 })
 
+const episodeStart = {
+  ...film,
+  episode: { episodeId: 'tt9050713', season: 2, episode: 1, code: 'T2E1' },
+}
+
+function episodeSource() {
+  return Response.json({
+    url: 'https://fixture.test/movie.mp4',
+    next: 1,
+    sources: [1],
+  })
+}
+
+function episodeVideo() {
+  const video = document.createElement('video')
+  const play = vi.spyOn(video, 'play').mockResolvedValue(undefined)
+  let time = 0
+  const seek = vi.fn<(at: number) => void>((at) => {
+    time = at
+  })
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    duration: { value: 6000 },
+    currentTime: { get: () => time, set: seek },
+  })
+  return { video, seek, play }
+}
+
+it('waits for the episode checkpoint after resolution and seeks only to a different position', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('fetch', async (path: string) => {
+    const resolving = path.endsWith('resolver')
+    await new Promise((done) => setTimeout(done, resolving ? 1000 : 1500))
+    return resolving
+      ? episodeSource()
+      : Response.json({ position: 45000, revisions: [1] })
+  })
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  let opening!: ReturnType<typeof result.current.play>
+  await act(async () => {
+    opening = result.current.play(0)
+    await vi.advanceTimersByTimeAsync(2499)
+  })
+  expect(result.current.source).toBeUndefined()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1)
+  })
+  expect(result.current.source?.next).toBe(1)
+  await opening
+  const { video, seek, play } = episodeVideo()
+  await act(async () => {
+    const detach = result.current.attach(video)
+    onTestFinished(() => detach?.())
+  })
+  await act(async () => {
+    result.current.loaded(video, video.currentTime)
+    result.current.loaded(video, video.currentTime)
+  })
+  expect(seek.mock.calls).toEqual([[45]])
+  expect(play).toHaveBeenCalled()
+})
+
+async function changedDuringResolution(change: 'saved' | 'removed') {
+  const source = Promise.withResolvers<Response>()
+  const stale = Promise.withResolvers<Response>()
+  let changed = false
+  const viewers: string[][] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('resolver')) return source.promise
+    if (!path.endsWith('posicao')) return Response.json({})
+    if (typeof init.body !== 'string') throw new Error('Missing position body')
+    const body = JSON.parse(init.body) as { attendees: string[] }
+    viewers.push(body.attendees)
+    if (!changed) return stale.promise
+    return change === 'removed'
+      ? Response.json({ error: 'left' }, { status: 401 })
+      : Response.json({ position: 0, revisions: [1, 2] })
+  })
+  const shared = {
+    session: 'evening',
+    viewers: [
+      { person: 'bruno', name: 'Bruno' },
+      { person: 'ana', name: 'Ana' },
+    ],
+  }
+  const { result } = renderHook(() =>
+    usePlayer({ ...episodeStart, shared }, () => {}),
+  )
+  let opening!: ReturnType<typeof result.current.play>
+  await act(async () => {
+    opening = result.current.play(0)
+  })
+  await act(async () => {
+    changed = true
+    source.resolve(episodeSource())
+  })
+  await act(async () => {
+    stale.resolve(Response.json({ position: 9000, revisions: [1, 1] }))
+    await opening
+  })
+  expect(viewers).toEqual([['bruno', 'ana']])
+  return result
+}
+
+it('refuses playback when a participant was removed during resolution', async () => {
+  const result = await changedDuringResolution('removed')
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.refused).toBe(true)
+})
+
+it('uses the newer checkpoint and preserves the first manual seek', async () => {
+  const result = await changedDuringResolution('saved')
+  expect(result.current.source?.next).toBe(1)
+  const { video, seek } = episodeVideo()
+  await act(async () => {
+    const detach = result.current.attach(video)
+    onTestFinished(() => detach?.())
+  })
+  await act(async () => {
+    result.current.loaded(video)
+    video.currentTime = 32
+    result.current.seeking(video)
+    result.current.seeked(video)
+  })
+  expect(seek.mock.calls).toEqual([[32]])
+})
+
+it('keeps the episode hidden when its checkpoint fails', async () => {
+  vi.stubGlobal('fetch', async (path: string) =>
+    path.endsWith('resolver')
+      ? episodeSource()
+      : Response.json({}, { status: 503 }),
+  )
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.position).toBe(true)
+})
+
+function pendingPosition() {
+  const position = Promise.withResolvers<Response>()
+  let signal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('resolver')) return episodeSource()
+    if (!path.endsWith('posicao')) return Response.json({})
+    signal = init.signal
+    return position.promise
+  })
+  return { position, aborted: () => signal?.aborted }
+}
+
+it('cancels the position read when a supplied file replaces the episode', async () => {
+  const { position, aborted } = pendingPosition()
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(aborted()).toBe(false)
+  await act(async () => result.current.supply('blob:fixture'))
+  expect(aborted()).toBe(true)
+  await act(async () => {
+    position.resolve(Response.json({ position: 88000, revisions: [1] }))
+  })
+  expect(result.current.source?.url).toBe('blob:fixture')
+})
+
+it('discards a late checkpoint when the same viewers change sessions', async () => {
+  const { position, aborted } = pendingPosition()
+  const { result, rerender } = renderHook(
+    (session: string) =>
+      usePlayer(
+        {
+          ...episodeStart,
+          shared: { session, viewers: [{ person: 'bruno', name: 'Bruno' }] },
+        },
+        () => {},
+      ),
+    { initialProps: 'first' },
+  )
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(aborted()).toBe(false)
+  rerender('second')
+  expect(aborted()).toBe(true)
+  await act(async () => {
+    position.resolve(Response.json({ position: 88000, revisions: [1] }))
+  })
+  expect(result.current.source).toBeUndefined()
+})
+
 /** A film that plays, whose position saves answer `save`. */
 async function savesWith(save: () => Response, shared: boolean) {
   let writes = 0
@@ -1518,6 +1743,49 @@ it.each([
   expect(result.current.failure).toBeUndefined()
   await act(async () => detach?.())
 })
+
+it.each(['en', null])(
+  'keeps a manual subtitle choice (%s) across replacement before first motion',
+  async (choice) => {
+    vi.stubGlobal('fetch', async (path: string) =>
+      path.endsWith('resolver')
+        ? episodeSource()
+        : Response.json({ position: 0, revisions: [0] }),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    async function attach() {
+      const video = document.createElement('video')
+      const tracks = ['en', 'pt-BR'].map((language) => ({
+        language,
+        kind: 'subtitles',
+        mode: 'disabled',
+      }))
+      const text = Object.assign(new EventTarget(), tracks, { length: 2 })
+      Object.defineProperties(video, {
+        textTracks: { value: text },
+        readyState: { value: 4 },
+      })
+      let detach: (() => void) | undefined
+      await act(async () => {
+        detach = result.current.attach(video)
+      })
+      return { tracks, text, detach }
+    }
+    const first = await attach()
+    expect(first.tracks.map((t) => t.mode)).toEqual(['disabled', 'showing'])
+    for (const track of first.tracks)
+      track.mode = track.language === choice ? 'showing' : 'disabled'
+    first.text.dispatchEvent(new Event('change'))
+    await act(async () => first.detach?.())
+    const next = await attach()
+    expect(next.tracks.map((t) => t.mode)).toEqual([
+      choice ? 'showing' : 'disabled',
+      'disabled',
+    ])
+    await act(async () => next.detach?.())
+  },
+)
 
 it.each(['showing', 'disabled'])(
   'hands off the current external subtitle choice (%s)',
@@ -2275,3 +2543,206 @@ it.each(['download', 'empty', 'renderer', 'missing'])(
     await act(async () => detach?.())
   },
 )
+
+/** The `file`th file the server gives, with another after the first if there are
+ * `two`. */
+const nextFile = (file: number, two: boolean) =>
+  Response.json({
+    url: 'https://fixture.test/movie-' + file + '.mp4',
+    fileId: (file === 1 ? 'b' : 'c').repeat(64),
+    fileLines: 'e'.repeat(32),
+    next: file,
+    sources: two ? [1, 2] : [1],
+    remaining: two && file === 1 ? 1 : 0,
+  })
+
+/** A film whose subtitle search answers as `search` says, and the video of
+ * each time it is put on screen. */
+async function searchedFilm(
+  search: (
+    signal: AbortSignal,
+    turn: number,
+    initial: boolean,
+  ) => Promise<Response>,
+  align?: () => Response,
+) {
+  let searches = 0
+  let file = 0
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path.endsWith('resolver')) return nextFile(++file, Boolean(align))
+    if (path.endsWith('legendas')) {
+      if (typeof init?.body !== 'string') throw new Error('Expected JSON')
+      const body = JSON.parse(init.body) as {
+        initialSubtitles?: boolean
+        alignment?: object
+      }
+      if (body.alignment && align) return align()
+      return search(init.signal!, ++searches, body.initialSubtitles === true)
+    }
+    return Response.json({ position: 0, revisions: [0] })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  return {
+    async changeFile() {
+      await act(() => result.current.play(1, true))
+      return result.current.source?.fileId
+    },
+    sync: () => result.current.subtitleSync,
+    searches: () => searches,
+    async show() {
+      const video = document.createElement('video')
+      Object.defineProperties(video, {
+        textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+        readyState: { value: 4 },
+        currentTime: { value: 0, writable: true },
+      })
+      await act(async () => {
+        result.current.attach(video)
+        result.current.loaded(video)
+      })
+      return video
+    },
+  }
+}
+
+it('asks for the subtitles again when another element takes the film before they came (#6039)', async () => {
+  const film = await searchedFilm((signal, turn) =>
+    turn > 1
+      ? Promise.resolve(
+          Response.json({
+            subtitles: [
+              { language: 'pt-BR', match: 'hash', url: '/api/legendas/a.vtt' },
+            ],
+          }),
+        )
+      : new Promise((_, reject) =>
+          signal.addEventListener('abort', () =>
+            reject(signal.reason as Error),
+          ),
+        ),
+  )
+  await film.show()
+  expect(film.searches()).toBe(1)
+  const video = await film.show()
+  expect(video.querySelectorAll('track')).toHaveLength(1)
+  expect(film.searches()).toBe(2)
+})
+
+it('keeps a search that found no subtitles, whatever element plays the film (#6039)', async () => {
+  const film = await searchedFilm(async () => Response.json({ subtitles: [] }))
+  await film.show()
+  const video = await film.show()
+  expect(film.searches()).toBe(1)
+  expect(video.querySelectorAll('track')).toHaveLength(0)
+})
+
+it('keeps the current cue correction when more subtitles arrive but drops it for another file', async () => {
+  const later = Promise.withResolvers<Response>()
+  const first = {
+    language: 'pt-BR',
+    match: 'imdb',
+    url: '/api/legendas/' + 'a'.repeat(32) + '.vtt',
+  }
+  const align = vi
+    .fn<() => Response>(() => Response.json({ answer: 'unsure' }))
+    .mockReturnValueOnce(
+      Response.json({
+        answer: 'fitted',
+        alignment: { ratio: 1, offset: -3000 },
+      }),
+    )
+  const playing = await searchedFilm(async (_, turn) => {
+    if (turn === 1) return Response.json({ subtitles: [first], more: true })
+    if (turn === 2) return later.promise
+    return Response.json({ subtitles: [] })
+  }, align)
+  const video = await playing.show()
+  const cue = { startTime: 10, endTime: 12, text: 'Hello' }
+  const track = Object.assign(new EventTarget(), {
+    id: 'finder-imdb-0',
+    kind: 'subtitles',
+    mode: 'showing',
+    language: 'pt-BR',
+    label: 'PT',
+    cues: [cue],
+  })
+  Object.assign(video.textTracks, { 0: track, length: 1 })
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 60 },
+  })
+  Object.defineProperty(video, 'duration', { value: 120 })
+  const connection = Object.getOwnPropertyDescriptor(navigator, 'connection')
+  Object.defineProperty(navigator, 'connection', {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { saveData: true }),
+  })
+  onTestFinished(() => {
+    if (connection) Object.defineProperty(navigator, 'connection', connection)
+    else Reflect.deleteProperty(navigator, 'connection')
+  })
+  await act(async () => {
+    video.textTracks.dispatchEvent(new Event('change'))
+  })
+  expect(playing.sync().state(track.id)).toBe('synced')
+  expect(cue.startTime).toBe(7)
+  await act(async () =>
+    later.resolve(
+      Response.json({ subtitles: [{ ...first, url: '/api/legendas/b.vtt' }] }),
+    ),
+  )
+  expect(cue).toMatchObject({ startTime: 7, endTime: 9 })
+  expect(align).toHaveBeenCalledTimes(1)
+  expect(await playing.changeFile()).toBe('c'.repeat(64))
+  expect(cue).toMatchObject({ startTime: 10, endTime: 12 })
+})
+
+it('appends later subtitle files without replacing a selected track or duplicating its raw file', async () => {
+  const later = Promise.withResolvers<Response>()
+  const first = { language: 'pt-BR', match: 'imdb', url: '/api/legendas/a.vtt' }
+  const second = {
+    ...first,
+    url: '/api/legendas/b.vtt',
+    raw: '/api/legendas/raw-b.vtt',
+    synced: true,
+  }
+  const playing = await searchedFilm(async (_, _turn, initial) =>
+    initial ? Response.json({ subtitles: [first], more: true }) : later.promise,
+  )
+  const video = await playing.show()
+  const selected = video.querySelector('track')
+  expect(selected).toBeTruthy()
+  expect(playing.searches()).toBe(2)
+  await act(async () =>
+    later.resolve(
+      Response.json({
+        subtitles: [
+          { ...first, raw: first.url, url: '/api/legendas/aligned.vtt' },
+          second,
+        ],
+      }),
+    ),
+  )
+  const tracks = video.querySelectorAll('track')
+  expect(tracks).toHaveLength(2)
+  expect(tracks[0]).toBe(selected)
+  const id = 'finder-imdb-1'
+  expect(tracks[1]?.id).toBe(id)
+  expect(playing.sync().subtitle(id)).toEqual(second)
+  act(() => playing.sync().undo(id))
+  expect(tracks[1]?.getAttribute('src')).toBe(second.raw)
+
+  const reopened = await searchedFilm(async (_, _turn, initial) =>
+    Response.json(
+      initial
+        ? { subtitles: [first], more: true }
+        : { subtitles: [first, second] },
+    ),
+  )
+  const again = await reopened.show()
+  const track = again.querySelector(`track#${id}`)
+  expect(track?.getAttribute('src')).toBe(second.raw)
+  expect(reopened.sync().state(id)).toBe('raw')
+  act(() => reopened.sync().again(id, 42))
+  expect(track?.getAttribute('src')).toBe(second.url + '?desde=42')
+})

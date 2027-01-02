@@ -5,7 +5,7 @@
 // link. A failure proves nothing against the file: one whose listing names a
 // language plays all the same, and one that names none (#3778) waits behind the
 // files that may have hers.
-import type { DebridClient } from './debrid-client'
+import { noSource, type DebridClient } from './debrid-client'
 import type { Read } from './debrid-files'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
@@ -25,11 +25,12 @@ import {
   yieldsUnread,
 } from './heard-audio'
 import { learnTracks } from './learn-tracks'
+import { observeCandidate } from './playback-stages'
 import { definiteFile, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { LookVerdict } from './side-search'
 import type { SourceKind } from './source-kind'
-import type { UnstatedSearch } from './unstated-search'
+import { isLower, needsProof, type UnstatedSearch } from './unstated-search'
 
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
@@ -42,6 +43,7 @@ const NO_LANGUAGE = 'no language'
 /** What is read here of a file of a play, link or not. */
 type Listed = StatedRelease & {
   kind?: SourceKind
+  episodeCode?: string
   hash: string
   unplayable?: true
   unshown?: true
@@ -59,6 +61,9 @@ type Listed = StatedRelease & {
 }
 
 type Asked = AskedAudio & {
+  /** "Só estes". */
+  onlyAudio?: boolean
+  exactQuality?: number
   verifyOriginal?: boolean
   /** She picked the file by hand. */
   manual?: boolean
@@ -123,12 +128,14 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   readonly #languages: readonly string[] | undefined
   #files: readonly F[]
   #reads = 0
+  /** Those of them that opened, and whose tracks did not come in time. */
+  readonly #lateTracks = new Set<F>()
   /** The search was over when the list was last arranged. */
   #arrangedOver = false
 
   /** `search`: how far the play looks for her language in unstated files. */
   constructor(
-    files: readonly F[],
+    private readonly ranked: readonly F[],
     private readonly asked: Asked,
     private readonly search: UnstatedSearch,
     private readonly video?: {
@@ -139,7 +146,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       held: (file: F) => boolean
     },
   ) {
-    this.#files = files
+    this.#files = ranked
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
     this.#recallUnread()
     this.#recallTracks()
@@ -148,8 +155,15 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** The files that this play opened before, and nobody could tell. */
   #recallUnread() {
     for (const file of this.#files)
-      if (this.search.unread.has(playbackFile(file)) && this.#toRead(file))
+      if (this.search.unread.has(playbackFile(file)) && this.#toRead(file)) {
         this.#unread.set(file, undefined)
+        this.#recallLate(file)
+      }
+  }
+
+  /** The play knows that the tracks of the file did not come in time. */
+  #recallLate(file: F) {
+    if (this.search.late.has(playbackFile(file))) this.#lateTracks.add(file)
   }
 
   /** What the tracks that were read, by any play, say of the files. */
@@ -157,8 +171,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const unsure = this.#files.filter((f) => this.#doubts(f) || this.#claims(f))
     for (const [file, tracks] of tracksByFile(unsure)) {
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
-      else if (this.#proves(tracks)) this.#proven.add(file)
-      else if (yieldsUnread(file, this.asked)) this.#unread.set(file, undefined)
+      else if (this.#proves(tracks)) {
+        // A known language does not establish that this episode link still opens.
+        if (!file.episodeCode || !this.asked.verifyOriginal)
+          this.#proven.add(file)
+      } else if (yieldsUnread(file, this.asked))
+        this.#unread.set(file, undefined)
     }
   }
 
@@ -314,16 +332,23 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const kept =
       this.asked.requestedAudio === undefined
         ? files
-        : files.filter(
-            (file) =>
-              !(
-                this.asked.verifyOriginal &&
-                (this.#unread.has(file) || this.#late(file))
-              ) &&
-              !lacks(file) &&
-              !this.#forPeers.has(file) &&
-              !this.missed(file),
-          )
+        : files.filter((file) => {
+            if (
+              this.asked.verifyOriginal &&
+              (this.#unread.has(file) || this.#late(file))
+            ) {
+              observeCandidate(file, 'missedInspection')
+              return false
+            }
+            if (lacks(file)) {
+              observeCandidate(file, 'wrongLanguage')
+              return false
+            }
+            if (this.#forPeers.has(file)) return false
+            if (!this.missed(file)) return true
+            observeCandidate(file, 'missedInspection')
+            return false
+          })
     const sunk = sink(
       kept,
       kept.findLastIndex((file) => this.#mayHave(file)) + 1,
@@ -332,19 +357,55 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const end = sunk.findLastIndex((file) => this.#unread.has(file)) + 1
     const ordered = sink(sunk, end, lacks)
     const late = sink(ordered, ordered.length, (file) => this.missed(file))
-    this.#files = this.#foundFirst(
-      sink(late, late.length, (file) => !this.#shows(file)),
+    this.#files = this.#lateBeforeLower(
+      this.#foundFirst(sink(late, late.length, (file) => !this.#shows(file))),
     )
     return [...this.#files]
   }
 
+  /** `files` with each that opened and whose tracks were late before the first one
+   * of a lower picture, though that one proves her language (#6081): as a link
+   * (`unreadBefore` in `direct-probe.ts`). One that was read and names none, or
+   * that nobody can read, stays behind. */
+  #lateBeforeLower(files: readonly F[]) {
+    const ordered = [...files]
+    for (const file of files.filter((one) => this.playsLate(one))) {
+      const at = ordered.findIndex((one) => this.goesLate(file, one))
+      const from = ordered.indexOf(file)
+      if (at < 0 || at > from) continue
+      ordered.splice(from, 1)
+      ordered.splice(at, 0, file)
+    }
+    return ordered
+  }
+
+  /** Whether the file may play with nobody knowing its language, for it opened and
+   * its tracks were only late. */
+  playsLate(file: F) {
+    return this.#lateTracks.has(file)
+  }
+
+  /** Whether the file would play before `other` if its tracks were late: a lower
+   * one that the play has after it, for one that is ready may rank before a better
+   * one that is not. None does where only proof will do. */
+  goesLate(file: F, other: F) {
+    return (
+      !needsProof(this.asked) &&
+      isLower(other, file, this.asked) &&
+      this.ranked.indexOf(file) < this.ranked.indexOf(other)
+    )
+  }
+
   /** The file that the search beside the play found, before the first one that
-   * is not known to have her language (#5012): not before her last file. */
+   * is not known to have her language (#5012), or that the play has after it: not
+   * before her last file. */
   #foundFirst(files: readonly F[]) {
     const found = this.#foundIn(files)
     if (!found) return files
     const rest = files.filter((file) => file !== found)
-    const at = rest.findIndex((file) => !this.#leads(file))
+    const isAfter = (file: F) =>
+      this.ranked.indexOf(file) > this.ranked.indexOf(found)
+    const at = rest.findIndex((file) => !this.#leads(file) || isAfter(file))
     return at < 0
       ? [...rest, found]
       : [...rest.slice(0, at), found, ...rest.slice(at)]
@@ -353,7 +414,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** The file among `files` that the search has open, when it serves this
    * request: another one may have asked for another language. */
   #foundIn(files: readonly F[]) {
-    const found = this.search.beside()?.found
+    const found = this.search.beside()?.foundFor(this.search)
     const file = found && files.find((one) => playbackFile(one) === found.id)
     return file && this.verdict(file, found.read) === 'proven'
       ? file
@@ -401,7 +462,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     else if (this.settled(file)) return
     else if (verdict === 'proven') this.#proven.add(file)
     else if (verdict === 'lacks') this.#behind.set(file, undefined)
-    else this.#unread.set(file, undefined)
+    else {
+      this.#unread.set(file, undefined)
+      this.#recallLate(file)
+    }
   }
 
   /** Whether the file has its place in the list by what is known of its
@@ -497,11 +561,16 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   /** Leaves an unstated file behind; the log says why, and of no file. */
-  leave(file: F, why: string, opened?: O) {
+  leave(file: F, why: string, opened?: O, late?: boolean) {
+    observeCandidate(file, 'missedInspection')
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
     if (why !== NO_LANGUAGE) this.asked.ahead?.giveUp(`tracks ${why}`)
     if (opened) this.search.unread.add(playbackFile(file))
+    if (late) {
+      this.search.late.add(playbackFile(file))
+      this.#lateTracks.add(file)
+    }
     return new ReconsiderFile<F>('unproven')
   }
 
@@ -573,36 +642,48 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   async #readTracks(
+    file: F,
     fileIds: readonly string[] | undefined,
     url: string,
     { download, client }: O,
-    signal: AbortSignal,
+    { signal, request }: { signal: AbortSignal; request: AbortSignal },
   ) {
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
-      { fileIds, url, download },
+      { fileIds, url, download, requireRead: file.episodeCode !== undefined },
       client,
       AbortSignal.any([limit, signal]),
     )
-    signal.throwIfAborted()
+    request.throwIfAborted()
     if (!tracks && limit.aborted)
       console.warn('Finder resolver debrid tracks timeout')
-    return tracks
+    if (tracks === null) throw noSource()
+    return { tracks, late: !tracks && (limit.aborted || signal.aborted) }
   }
 
   /** Use one bounded read for both language and delivery. A file alone on one key
    * keeps the existing asynchronous browser check. */
-  async check(file: F, opened: O, signal: AbortSignal) {
+  async check(
+    file: F,
+    opened: O,
+    signals: { signal: AbortSignal; request: AbortSignal },
+  ) {
     const fileIds = definiteFile(file, opened)
     const language = this.#reading(file)
     const checkVideo = this.#readingVideo(file, fileIds !== undefined)
     if (!opened.url || !(language || checkVideo)) return
     opened.checkedTracks = true
     this.#tried(file)
-    const tracks = await this.#readTracks(fileIds, opened.url, opened, signal)
+    const { tracks, late } = await this.#readTracks(
+      file,
+      fileIds,
+      opened.url,
+      opened,
+      signals,
+    )
     const shown = this.#learnPicture(file, tracks)
     if (fileIds) this.#checkCodecs(file, tracks, opened.client)
-    if (language) this.#checkLanguage(file, opened, tracks)
+    if (language) this.#checkLanguage(file, opened, tracks, late)
     if (!shown) this.#leaveDark(file, opened)
     if (!language && checkVideo)
       this.#deferForKnownVideo(file, opened, tracks !== undefined)
@@ -615,14 +696,20 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     throw new ReconsiderFile<F>('no decoder')
   }
 
-  #checkLanguage(file: F, opened: O, tracks: FileTracks | undefined) {
+  #checkLanguage(
+    file: F,
+    opened: O,
+    tracks: FileTracks | undefined,
+    late: boolean,
+  ) {
     if (lacksAudio(tracks, this.#languages)) {
+      observeCandidate(file, 'wrongLanguage')
       console.info('Finder resolver debrid tracks other language')
       this.#behind.set(file, opened)
       throw new ReconsiderFile<F>('other language')
     }
     if (this.#proves(tracks)) this.#proven.add(file)
     else if (this.asked.verifyOriginal || this.#givesWay(file))
-      throw this.leave(file, tracks ? NO_LANGUAGE : 'unread', opened)
+      throw this.leave(file, tracks ? NO_LANGUAGE : 'unread', opened, late)
   }
 }

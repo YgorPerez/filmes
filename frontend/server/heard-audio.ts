@@ -97,6 +97,7 @@ function namesNothing({
 type Told = {
   audio: string[]
   assumedEnglish?: boolean
+  ambiguousAudio?: boolean
   audioClaims?: Stream['audioClaims']
   heard?: string[]
   unstatedAudio?: true
@@ -115,10 +116,11 @@ function playbackCodecs<S extends StatedRelease>(
     : read
 }
 
-// A duplicate with no definite language still warrants inspection for the
-// original, even when another listing names only a dub.
+// MULTI can omit the original, even when the only named language is a dub.
+// Keep the listing intact and inspect only on routes that can read tracks.
 function needsInspection(stream: Told, silent: boolean, asked: Asked) {
   if (silent && !stream.audio.length) return true
+  if (asked.verifyOriginal && stream.ambiguousAudio) return true
   return (
     asked.verifyOriginal &&
     stream.audioClaims?.some(

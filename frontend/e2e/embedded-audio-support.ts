@@ -28,14 +28,25 @@ export async function saveNothing(page: Page, position: number) {
 const clipUrl = (file: string) =>
   new URL(file, `http://localhost:${GOOGLE_PORT}/`).href
 
-/** Each episode, by its id, plays its file, which the page may read. */
-export async function serveEpisodes(page: Page, files: Record<string, string>) {
+/** Each episode, by its id, plays its file, which the page may read. With
+ * `release`, the IntroDB markers are of a file that lasts that many seconds:
+ * the player ignores those of any other length. */
+export async function serveEpisodes(
+  page: Page,
+  files: Record<string, string>,
+  release?: number,
+) {
   await saveNothing(page, 0)
   await page.route('**/api/tv/resolver', async (route) => {
     const { episodeId } = route.request().postDataJSON() as {
       episodeId: string
     }
-    const original = (await (await route.fetch()).json()) as object
+    const original = (await (await route.fetch()).json()) as {
+      markers?: Record<string, { source?: string; duration?: number }>
+    }
+    if (release)
+      for (const marker of Object.values(original.markers ?? {}))
+        if (marker.source === 'introdb') marker.duration = release
     const file = files[episodeId]!
     await route.fulfill({
       json: {

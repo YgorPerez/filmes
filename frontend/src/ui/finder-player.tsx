@@ -1,3 +1,4 @@
+import { isAside } from '@filmes/finder/audio-role'
 import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
@@ -148,15 +149,30 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
-import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import {
+  fragmentLoading,
+  pinEpisode,
+  followEpisode,
+} from '@filmes/finder/media-reading'
+import {
+  guardPlaylist,
+  tellSpareNetwork,
+  raceEpisode,
+  usePlaylistRef,
+} from './episode-loader'
+import { keepSubtitles, SUBTITLE_LATE } from './subtitle-loader'
+import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
+import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
+import { unheardOn } from '@filmes/finder/unheard-voices'
 import { voiceName } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
+import { changeStream } from './embedded-file'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
@@ -171,6 +187,7 @@ import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
+import { usePlaylistVoices, useStartInVoice } from './playlist-voice'
 import { KeyList } from './finder-player-keys'
 import {
   keyName,
@@ -273,12 +290,15 @@ function useStyledChoice(
   video: HTMLVideoElement | null,
   source: Source,
   profile: FinderPlayerProps['profile'],
+  byHand: PlayerControls['styledChosen'],
 ) {
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
   const [chosen, setChosen] = useState<number | null>(null)
   function choose(index: number | null) {
-    select(index === null ? null : (tracks?.[index] ?? null))
+    const track = index === null ? undefined : tracks?.[index]
+    byHand(track?.url)
+    select(track ?? null)
   }
   useEffect(() => {
     if (manual !== undefined || !video || !tracks?.length) return
@@ -353,6 +373,7 @@ type FileAudio = Pick<Voices, 'tracks' | 'on' | 'heard'> & { playing?: string }
 function browserAudio(
   { options, value: on }: NonNullable<AudioOptions>,
   listed: ListedAudio,
+  unheard: ReadonlySet<string>,
 ): FileAudio {
   const tracks = options.map(({ value }, index) => {
     const track = listed.find((t) => t.id === value)
@@ -361,6 +382,7 @@ function browserAudio(
       position: index + 1,
       language: track?.language,
       label: track?.label,
+      unheard: unheard.has(value),
     }
   })
   const playing = tracks.find(({ value }) => value === on)
@@ -371,8 +393,10 @@ function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
+  unheard: ReadonlySet<string>,
 ): FileAudio {
-  if (audio && audio.options.length > 1) return browserAudio(audio, listed)
+  if (audio && audio.options.length > 1)
+    return browserAudio(audio, listed, unheard)
   if (!listsEmbedded(embedded))
     return { tracks: [], heard: listed[0]?.language }
   const { tracks, switching, playing } = embedded
@@ -456,7 +480,7 @@ function useAudioGroup(
   useEffect(() => {
     if (!native) request()
   }, [native, request])
-  const file = fileAudio(audio, listed, embedded)
+  const file = fileAudio(audio, listed, embedded, unheardOn(video))
   const { selectedLanguage } = player
   const voices = voiceLines({
     ...file,
@@ -484,6 +508,19 @@ function useAudioGroup(
       versions: line.versions.map(told),
     })),
     empty: '',
+    confirm(value) {
+      if (embedded.switching !== undefined || isSearch(value)) return
+      const on = file.tracks.find((track) => track.value === value)
+      const language = on ? on.language : file.heard
+      if (!language) {
+        const hint = !on && audioHint(source)
+        if (hint) player.audioChosen(hint, undefined, 'hint')
+        return
+      }
+      if (on && isAside(on))
+        player.audioChosen(language, undefined, undefined, true)
+      else player.audioChosen(language)
+    },
     choose(value) {
       const other = lines.find((line) => line.value === value)
       // No other file says it: the search goes on from the one that plays.
@@ -1220,6 +1257,7 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
+        reasons={source.supplied ? undefined : player.searchReasons()}
         playing={nowPlaying(
           source,
           audioList(profile),
@@ -1884,12 +1922,124 @@ function Shortcuts({ floats }: { floats: boolean }) {
 /** What an element that plays says, unless only its sound does: the film then
  * begins with `useDrawnStart`. */
 const begins =
-  (recovered: (picture: boolean) => void) =>
+  ({
+    recovered,
+    playingVideo,
+  }: Pick<PlayerControls, 'recovered' | 'playingVideo'>) =>
   ({ currentTarget: video }: { currentTarget: HTMLVideoElement }) => {
     const drawing = drawingOf(video)
-    if (drawing?.state !== 'starting')
-      recovered(Boolean(drawing ?? video.videoWidth))
+    if (!drawing) playingVideo(video)
+    else if (drawing.state !== 'starting') recovered(true)
   }
+
+function holdEpisode(
+  media: HlsJsAdapter,
+  opening: {
+    picked?: number
+    ceiling: number
+    episode: string
+    originals: string[]
+    remux: boolean
+    prepare?: Source['prepareEpisode']
+  },
+) {
+  let cancel: (() => void) | undefined
+  let prepare = opening.prepare
+  const loading = () => {
+    cancel?.()
+    const engine = media.engine
+    if (!engine) return
+    // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
+    // the playlist loader starts fragments, including for preview videos.
+    const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
+    const loaded = 'hlsFragLoaded' as Parameters<typeof engine.on>[0]
+    const error = 'hlsError' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsError'
+    >
+    let stop: ReturnType<typeof followEpisode>
+    let proof:
+      | import('@filmes/finder/media-reading').EpisodeRendition[]
+      | undefined
+    const detach =
+      prepare && !engine.url && opening.picked === undefined
+        ? raceEpisode(engine, prepare, (grant) => {
+            proof = grant.episodeRenditions
+            engine.startLevel = 0
+            engine.autoLevelCapping = 0
+          })
+        : undefined
+    prepare = undefined
+    const pin = () => {
+      const video = engine.media
+      if (!video || media.engine !== engine) return
+      if (opening.picked === undefined && proof?.length) {
+        stop = followEpisode(
+          engine,
+          opening.episode,
+          opening.originals,
+          proof,
+          opening.ceiling,
+        )
+        if (stop) {
+          engine.on(error, stop.onError)
+          engine.on(loaded, stop.loaded)
+          return
+        }
+      }
+      if (pinEpisode(engine, opening.picked, opening.ceiling)) return
+      engine.detachMedia()
+      video.dispatchEvent(new Event('error'))
+    }
+    const fragment = 'hlsFragLoading' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsFragLoading'
+    >
+    const requested = (
+      _: typeof fragment,
+      { frag }: { frag: Parameters<typeof fragmentLoading>[1] },
+    ) => {
+      if (engine.media instanceof HTMLVideoElement && media.engine === engine)
+        fragmentLoading(engine.media, frag)
+    }
+    const policy = engine.config.fragLoadPolicy
+    const restore = () => {
+      engine.off(fragment, requested)
+      engine.config.fragLoadPolicy = policy
+      media.removeEventListener('loadedmetadata', restore)
+    }
+    if (opening.remux) {
+      engine.on(fragment, requested)
+      // Its subtitles come after the first segment, however long that takes.
+      engine.config.fragLoadPolicy = {
+        default: {
+          ...policy.default,
+          maxTimeToFirstByteMs: EPISODE_METADATA_MS,
+        },
+      }
+      media.addEventListener('loadedmetadata', restore)
+    }
+    engine.once(parsed, pin)
+    cancel = () => {
+      if (opening.remux) restore()
+      detach?.()
+      engine.off(parsed, pin)
+      if (stop) {
+        engine.off(error, stop.onError)
+        engine.off(loaded, stop.loaded)
+      }
+      stop?.()
+    }
+  }
+  media.addEventListener('loadstart', loading)
+  // The adapter can dispatch loadstart before React hands us its ref.
+  // A master already in flight must never race the next fragment.
+  if (opening.remux && media.engine) loading()
+  return () => {
+    media.removeEventListener('loadstart', loading)
+    cancel?.()
+  }
+}
 
 function Media({
   source,
@@ -1898,7 +2048,7 @@ function Media({
   details,
   picture,
   styledLanguage,
-  attach,
+  attach: attachPlayer,
 }: Pick<Props, 'source' | 'player' | 'episode' | 'details'> & {
   picture: string
   styledLanguage?: string
@@ -1908,39 +2058,73 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  const { attach, tellVoice } = usePlaylistVoices(attachPlayer, hls)
   // hls.js loads the playlist itself, after the element is in the page, and
   // holds less when the browser's buffer is full. Another `engine` here would
   // open the film again: `holdsWithNetwork` changes the one that plays.
   const playlist = useMemo(
     () => ({
       src: source.url,
-      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+      engine: {
+        hlsJs: {
+          maxBufferLength: secondsAhead(),
+          // Video.js otherwise rewrites autoLevelCapping on every resize,
+          // even after a pause or seek cancelled the episode upgrade.
+          ...(source.prepareEpisode && {
+            capLevelToPlayerSize: false,
+          }),
+        },
+      },
     }),
-    [source.url],
+    [source.url, source.prepareEpisode],
   )
   /** hls.js of this element, which reads the playlist for it. */
-  const reader = useRef<Parameters<typeof holdsWithNetwork>[0]>(null)
-  const readerRef = useCallback((media: typeof reader.current) => {
-    reader.current = media
-    return holdsWithNetwork(media)
-  }, [])
-  const playlistRef = useCallback(
-    (video: HTMLVideoElement | null) => {
-      const over =
-        video &&
-        readBy(
-          video,
-          playlistReading(video, () => reader.current),
-        )
-      const detach = attach(video)
+  const reader = useRef<HlsJsAdapter | null>(null)
+  // A quality pick mounts a second Media. Never reconfigure the one still
+  // playing when the pick changes, fails or is cancelled.
+  const [opening] = useState(
+    () =>
+      episode && {
+        episode: episode.episodeId,
+        remux: source.container === 'remux',
+        prepare: source.manual ? undefined : source.prepareEpisode,
+        originals: source.originalAudio ?? [],
+        picked: source.manual ? undefined : player.pickedQuality,
+        ceiling: player.ceiling,
+      },
+  )
+  const { segments } = player
+  const remux = source.container === 'remux'
+  const readerRef = useCallback(
+    (media: typeof reader.current) => {
+      reader.current = media
+      if (!media) return
+      const stop = holdsWithNetwork(media)
+      const quiet = tellSpareNetwork(media)
+      // First: `holdEpisode` lends its loader to the first playlist.
+      const unguard = remux ? guardPlaylist(media, segments) : undefined
+      const kept = keepSubtitles(media)
+      const release = opening && holdEpisode(media, opening)
+      // Video.js applies the source prop during render and queues a load
+      // even if React discards that render. Only the attached adapter
+      // should open the playlist, after its load listeners are installed.
+      media.source = playlist
       return () => {
-        over?.()
-        detach?.()
+        release?.()
+        unguard?.()
+        kept()
+        quiet()
+        stop?.()
+        reader.current = null
       }
     },
-    [attach],
+    [opening, playlist, remux, segments],
   )
+  const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source
+  useStartInVoice(tellVoice, reader, (tracks) =>
+    player.playlistVoice(source.fileId, tracks),
+  )
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
   const committed = useCommittedSource(
@@ -1959,6 +2143,7 @@ function Media({
     others,
     player.note,
     Boolean(source.converted || source.selfSufficient),
+    source.nativePlayback,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -1995,11 +2180,20 @@ function Media({
         }: {
           currentTarget: HTMLVideoElement
         }) => player.loaded(video, video.currentTime),
-        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-          player.track(event.currentTarget),
+        onDurationChange: (event: { currentTarget: HTMLVideoElement }) =>
+          player.durationChanged(event.currentTarget),
+        onResize: ({ currentTarget }: { currentTarget: HTMLVideoElement }) =>
+          player.resized(currentTarget),
+        onTimeUpdate: ({
+          currentTarget,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => {
+          player.track(currentTarget)
+        },
         onPlay: (event: { currentTarget: HTMLVideoElement }) =>
           player.started(event.currentTarget),
-        onPlaying: begins(player.recovered),
+        onPlaying: begins(player),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
         onSeeked: (event: { currentTarget: HTMLVideoElement }) =>
@@ -2008,11 +2202,13 @@ function Media({
           player.end(event.currentTarget),
         onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
           player.seeking(event.currentTarget),
-        onError: () => void player.play(source.next, true),
+        onError: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+          void player.mediaFailed(currentTarget, source.next)
+        },
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} source={playlist} mediaRef={readerRef} />
+      <HlsJsVideo {...props} mediaRef={readerRef} />
     </Suspense>
   ) : (
     <Video {...props} />
@@ -2035,12 +2231,37 @@ function useCommittedSource(
   others: OtherReaders,
   note: PlayerControls['note'],
   unreadable: boolean,
+  nativePlayback?: string,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
       const file = { url, fileId, scope, torrent, unreadable, note }
+      if (nativePlayback && !fileStart) {
+        // Only this element uses the playback view. A failed local read
+        // gets one retry on the original before normal source recovery.
+        const fallback = (event: Event) => {
+          if (video.src !== nativePlayback) return
+          event.stopImmediatePropagation()
+          note({
+            step: 'link',
+            reason: 'motor_read',
+            status: video.error?.code,
+          })
+          video.removeAttribute('crossorigin')
+          changeStream(video, url)
+        }
+        video.addEventListener('error', fallback, true)
+        if (!video.hasAttribute('src')) {
+          video.crossOrigin = 'anonymous'
+          video.src = nativePlayback
+        }
+        return () => {
+          video.removeEventListener('error', fallback, true)
+          attached?.()
+        }
+      }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
         const stop = afterWorker(file, () => video.setAttribute('src', url))
@@ -2060,7 +2281,18 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart, others, note, unreadable],
+    [
+      attach,
+      url,
+      fileId,
+      scope,
+      torrent,
+      fileStart,
+      others,
+      note,
+      unreadable,
+      nativePlayback,
+    ],
   )
 }
 
@@ -2150,7 +2382,7 @@ function catchUp(
   player: PlayerControls,
   next: number,
 ) {
-  if (video.error) void player.play(next, true)
+  if (video.error) void player.mediaFailed(video, next)
   else if (video.readyState >= HTMLMediaElement.HAVE_METADATA)
     player.loaded(video)
 }
@@ -2159,8 +2391,8 @@ function catchUp(
 function useVideo(player: PlayerControls, source: Source) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const { attach } = player
-  // A promoted preview already has metadata. Its ref runs before passive
-  // effects, when the previous render still owns the outgoing player.
+  // A promoted preview already has metadata. Its previous render still
+  // belongs to the old play, so catch up with the newly committed player.
   const attached = useRef<HTMLVideoElement | null>(null)
   useLayoutEffect(() => {
     const element = attached.current
@@ -2339,11 +2571,16 @@ function TimedOffers({
   ended,
   overlay,
   gapRequest,
-}: Pick<Props, 'source' | 'markers' | 'profile' | 'ended' | 'overlay'> &
+  episode,
+}: Pick<
+  Props,
+  'source' | 'markers' | 'profile' | 'ended' | 'overlay' | 'episode'
+> &
   Pick<PanelProps, 'video'> & { gapRequest: number }) {
   return (
     <OverPicture
       video={video}
+      runtime={episode?.runtime}
       markers={markers ?? source.markers}
       autoSkip={profile.autoSkip}
       ended={ended || gapRequest > 0}
@@ -2521,7 +2758,13 @@ function Skin(
   const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const styled = useStyledChoice(props, video, source, props.profile)
+  const styled = useStyledChoice(
+    props,
+    video,
+    source,
+    props.profile,
+    player.styledChosen,
+  )
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const asking = askingOver(player.askedFirst, {
@@ -2537,6 +2780,7 @@ function Skin(
     pick: preview ? undefined : player.pick,
     subtitle: player.subtitleSync.notice,
   })
+  useLateSubtitle(video, notice.tell)
   const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
     preview ? null : video,
@@ -2565,6 +2809,7 @@ function Skin(
           className={asking.frameClass}
         >
           <Media
+            key={props.episode?.episodeId}
             {...props}
             picture={picture.value}
             styledLanguage={language}
@@ -2685,6 +2930,18 @@ function useSwitchNotice(
   }, [said, loading])
   const tell = useCallback((text: string) => say({ text }), [])
   return { text: loading ? null : saidNow(said, source, told), tell }
+}
+
+/** Says that the subtitle that is on has no text yet for what plays (#5982). */
+function useLateSubtitle(
+  video: HTMLVideoElement | null,
+  tell: PanelProps['tell'],
+) {
+  useEffect(() => {
+    const late = () => tell('A legenda ainda está carregando')
+    video?.addEventListener(SUBTITLE_LATE, late)
+    return () => video?.removeEventListener(SUBTITLE_LATE, late)
+  }, [video, tell])
 }
 
 /** A list fetched again moves the file's number, not the file. */

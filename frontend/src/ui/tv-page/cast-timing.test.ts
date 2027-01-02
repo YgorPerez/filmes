@@ -101,6 +101,7 @@ function controlledVideo(
 }
 
 function copyHeight(alternative: string, next: number) {
+  if (alternative === 'uhd' && next === 1) return 2160
   if (alternative === 'limited') return 720
   if (alternative === 'limited-over' && next === 1) return 720
   if (alternative === 'lower' && next === 2) return 720
@@ -139,7 +140,12 @@ function grant(alternative: string, place?: object) {
         playbackProfile: {
           preferredAudioLanguage: 'original',
           fallbackAudioLanguage: 'en',
-          maxResolution: alternative.startsWith('limited') ? 720 : 1080,
+          maxResolution:
+            alternative === 'uhd'
+              ? 2160
+              : alternative.startsWith('limited')
+                ? 720
+                : 1080,
           subtitleLanguage: 'pt-BR',
           subtitleFallbacks: [],
         },
@@ -499,7 +505,7 @@ test('a film resumes with the grant without a second round trip for its place', 
   expect(writes).toEqual([expect.stringContaining('"revisions":[7]')])
 })
 
-test('direct resume separates the existing canplay report from motion and sound', async () => {
+test('direct resume credits the first moving picture after canplay and before sound', async () => {
   const { connectionMs, timing, video, frame, link } = await baseline()
   expect(connectionMs).toBe(100)
   await advance(270)
@@ -518,7 +524,6 @@ test('direct resume separates the existing canplay report from motion and sound'
       seeking: 230,
       seeked: 250,
       canplay: 260,
-      firstFrame: 60,
       playing: 270,
       motion: null,
       audio: null,
@@ -528,9 +533,15 @@ test('direct resume separates the existing canplay report from motion and sound'
   await advance(40)
   frame(60)
   expect(timing.copies[0]?.motion).toBeNull()
+  expect(timing.copies[0]?.firstFrame).toBeUndefined()
   await advance(40)
   frame(60.04)
-  expect(timing.copies[0]).toMatchObject({ motion: 350, audio: null })
+  await advance(0)
+  expect(timing.copies[0]).toMatchObject({
+    firstFrame: 150,
+    motion: 350,
+    audio: null,
+  })
   await advance(10)
   timing.audio()
   expect(timing.copies[0]?.audio).toBe(360)
@@ -571,7 +582,6 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
       seeking: 2480,
       seeked: 2500,
       canplay: 2510,
-      firstFrame: 60,
       playing: 2520,
       motion: null,
       audio: null,
@@ -582,7 +592,11 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   frame(60.04)
   await advance(10)
   timing.audio()
-  expect(timing.copies[1]).toMatchObject({ motion: 2560, audio: 2570 })
+  expect(timing.copies[1]).toMatchObject({
+    firstFrame: 110,
+    motion: 2560,
+    audio: 2570,
+  })
 })
 
 test('a rejected voice leaves the next direct copy a turn before conversion times out', async () => {
@@ -622,8 +636,12 @@ test.each(['foreign', 'ambiguous', 'limited-over', 'same-file', 'camera'])(
 )
 
 test('the receiver counts every wait without rounding to the next sample', async () => {
-  const { video, probes, resolving } = await baseline(false, 'stops')
+  const { video, frame, probes, resolving } = await baseline(false, 'stops')
   await advance(1500)
+  // A picture that never moved is left as one without a first frame (#5770).
+  frame(60)
+  await advance(40)
+  frame(60.04)
   for (let i = 0; i < 32; i++) {
     expect(probes).toHaveLength(0)
     Object.defineProperty(video, 'readyState', { value: 2 })
@@ -859,6 +877,7 @@ test.each([6000, 17_000])(
       probes,
       video,
       link,
+      frame,
       resolving,
       writes,
       pieces,
@@ -874,8 +893,17 @@ test.each([6000, 17_000])(
     expect(winner.currentTime).toBe(60)
     expect(timing.copies[1]).toMatchObject({
       open: 2450,
-      firstFrame: delay,
+      canplay: 2450 + delay,
       playing: 2460 + delay,
+    })
+    expect(timing.copies[1]?.firstFrame).toBeUndefined()
+    frame(60)
+    await advance(40)
+    frame(60.04)
+    await advance(0)
+    expect(timing.copies[1]).toMatchObject({
+      firstFrame: delay + 50,
+      motion: 2500 + delay,
     })
     expect(pieces[0]?.aborted).toBe(true)
     video.dispatchEvent(new Event('ended'))
@@ -929,16 +957,16 @@ test.each(['no_source', 'file_restricted', 'preparing'])(
   },
 )
 
-function browserStage(delay: number) {
+function browserStage(delay: number, episode = false, alternative = 'direct') {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
-  const { video } = controlledVideo()
+  const { video, frame } = controlledVideo()
   const screen = document.createElement('div')
   screen.append(video)
   const timing = receiverTiming(
     video,
     document.createElement('span'),
-    receiverRequests(true, 'direct', resolving, [], []),
+    receiverRequests(true, alternative, resolving, [], []),
   )
   installProbe('direct', probes, (element) => {
     controlledVideo(delay, element)
@@ -973,14 +1001,19 @@ function browserStage(delay: number) {
     id: 'tv',
     remotes: [{ id: 'bb', name: 'Phone', connected: true }],
   })
-  const step = tv.receive({
-    type: 'title',
+  const title = {
+    type: 'title' as const,
     film: 'tt9000101',
     chooser: 'bruno',
     controller: 'bb',
-  })
+  }
+  const step = tv.receive(
+    episode
+      ? { ...title, episodeId: 'tt9000601', season: 1, episode: 1 }
+      : title,
+  )
   if (step.act) stage.act(step.act)
-  return { resolving, probes, timing, screen, stage, keys }
+  return { resolving, probes, timing, screen, stage, keys, video, frame }
 }
 
 test.each([6000, 17_000])(
@@ -1141,4 +1174,65 @@ test('Cast retries only during missing dialogue and exhausts without a new pictu
   expect(link.state().frame).toMatchObject({ selectedSubtitles: 0 })
   expect(video.src).toBe(source)
   expect(video.paused).toBe(false)
+})
+
+test('the TV browser prepares exactly one alternative three seconds from the episode command', async () => {
+  const { resolving, stage, keys, timing } = browserStage(60, true)
+  await advance(2999)
+  expect(resolving).toHaveLength(1)
+  await advance(1)
+  expect(resolving).toHaveLength(2)
+  await advance(270)
+  expect(timing.copies[1]).toMatchObject({ playing: 3270 })
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('ready HD survives UHD canplay without motion until eight seconds', async () => {
+  const { stage, keys, video, screen, probes } = browserStage(60, true, 'uhd')
+  await advance(6400)
+  expect(probes).toHaveLength(1)
+  expect(screen.firstChild).toBe(video)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.dispatchEvent(new Event('canplay'))
+  await advance(1599)
+  expect(screen.firstChild).toBe(video)
+  await advance(1)
+  expect(screen.firstChild).toBe(probes[0])
+  keys.to(undefined)
+  await stage.close()
+})
+
+async function waitingForUhdMotion() {
+  const browser = browserStage(60, true, 'uhd')
+  await advance(4000)
+  browser.video.dispatchEvent(new Event('loadedmetadata'))
+  browser.video.dispatchEvent(new Event('canplay'))
+  await advance(20)
+  return browser
+}
+
+test('moving UHD releases the held TV copy', async () => {
+  const { stage, keys, video, screen, probes, frame, resolving } =
+    await waitingForUhdMotion()
+  frame(60)
+  frame(60.04)
+  expect(probes[0]!.hasAttribute('src')).toBe(false)
+  await advance(4000)
+  expect(screen.firstChild).toBe(video)
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a UHD decoder failure immediately promotes the held TV copy', async () => {
+  const { stage, keys, video, screen, probes, resolving } =
+    await waitingForUhdMotion()
+  video.setAttribute('src', 'blob:film')
+  video.dispatchEvent(new Event('error'))
+  await advance(20)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
 })

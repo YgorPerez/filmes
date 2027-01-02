@@ -215,22 +215,51 @@ test('the steps that the players write are all known', async () => {
     'frontend/src/ui/finder-player.tsx',
     'packages/finder/modules/finder-device/android/src/main/*.kt',
   )
-  const steps = [...new Set(players.matchAll(/['"]([a-z_]+)['"]/g))]
-  expect(steps.length).toBeGreaterThan(8)
+  const written = players.matchAll(/['"]([a-z_]+)['"]/g)
+  // The site's line to the Motor (motor-tvs.ts) too.
+  const steps = [
+    ...new Set([...written].map(([, step]) => step!)),
+    'motor_tvs',
+    'motor_ask',
+  ]
+  expect(steps.length).toBeGreaterThan(10)
   const { report } = await evidenceOf(
     {
       ...REAL,
-      steps: [
-        ...steps.map(([, step]) => ({ step: step! })),
-        // The site's line to the Motor (motor-tvs.ts).
-        { step: 'motor_tvs' },
-        { step: 'motor_ask' },
-      ],
+      steps: steps.map((step) => ({ step })),
     },
     git,
     'HEAD',
   )
-  expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+  // Whole: a report keeps only its last 40 steps, so more than that would
+  // leave the first ones unread (#5802).
+  expect(report.steps!.map(({ step }) => step)).toEqual(steps)
+})
+
+test.each([
+  ['better', 'too_large'],
+  ['better', 'media_too_far'],
+  ['picture', 'missed_quality'],
+  ['episode_remux', 'episode_unavailable'],
+])('a step keeps why it happened: %s %s (#5802)', async (step, reason) => {
+  const steps = [{ step, reason }]
+  const { report } = await evidenceOf({ ...REAL, steps }, git, 'HEAD')
+  expect(report.steps).toMatchObject(steps)
+})
+
+test('first-frame timeouts keep only known delivery paths', async () => {
+  const paths = ['direct', 'proxy', 'conversion', 'remux', 'unknown']
+  const timeout = (format: string) => ({
+    step: 'first_frame',
+    reason: 'timeout',
+    format,
+  })
+  const { report } = await evidenceOf(
+    { ...REAL, steps: [...paths, 'private'].map(timeout) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps).toMatchObject([...paths, 'other'].map(timeout))
 })
 
 test('why a file was left before its picture is known (#5013)', async () => {

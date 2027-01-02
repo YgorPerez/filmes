@@ -3,7 +3,10 @@
 // its own (#4029).
 
 import { pictureHeight } from '@filmes/finder/player-pick'
-import { movesByItself } from '@filmes/finder/playback-start-watch'
+import {
+  movesByItself,
+  watchFirstMotion,
+} from '@filmes/finder/playback-start-watch'
 import {
   applyDelay,
   betweenLines,
@@ -40,6 +43,8 @@ export type Player = {
     film?: Film,
     limit?: number,
   ) => Promise<string | undefined>
+  /** The browser can distinguish a prepared file from a moving picture. */
+  confirm?: (outcome: (reason?: string) => void) => void
   /** The `<video>` on now, for whoever looks at how the film arrives. */
   video?: () => HTMLVideoElement
   /** Adopt a paused file without loading it again. */
@@ -96,6 +101,21 @@ export class VideoPlayer implements Player {
   /** Where the subtitles go, drawn by the page. */
   private readonly _line: HTMLElement
   private _opening: ((reason?: string) => void) | undefined
+  private _motion?: () => void
+  private _outcome?: (reason?: string) => void
+  private _moving = false
+
+  confirm(outcome: (reason?: string) => void) {
+    if (this._moving) outcome()
+    else this._outcome = outcome
+  }
+
+  private _confirm(reason?: string) {
+    this._moving = !reason
+    this._outcome?.(reason)
+    this._outcome = undefined
+  }
+
   private _stall: ReturnType<typeof setTimeout> | undefined
   private _track: HTMLTrackElement | undefined
   private _pending: HTMLTrackElement | undefined
@@ -218,6 +238,9 @@ export class VideoPlayer implements Player {
     this._fails(videoFailure(this._video.error?.code ?? 0))
   }
   private _fails(failed: string) {
+    this._confirm(failed)
+    this._motion?.()
+    this._motion = undefined
     this._leaveFilm()
     if (this._opening) this._opening(failed)
     else this.heard({ failed })
@@ -229,6 +252,10 @@ export class VideoPlayer implements Player {
   }
 
   private _reset() {
+    this._moving = false
+    this._outcome = undefined
+    this._motion?.()
+    this._motion = undefined
     this._quiet()
     this._moves()
     this._opening?.('media_error')
@@ -266,6 +293,19 @@ export class VideoPlayer implements Player {
   }
   async play(): ReturnType<Player['play']> {
     this._paused = false
+    const video = this._video
+    this._motion ??= watchFirstMotion(
+      video,
+      () => this._confirm(),
+      (at) => {
+        this._moves()
+        if (video.currentTime !== at) {
+          movesByItself(video)
+          video.currentTime = at
+        }
+        this._fails('media_first_frame')
+      },
+    )
     try {
       await this._video.play()
       return true

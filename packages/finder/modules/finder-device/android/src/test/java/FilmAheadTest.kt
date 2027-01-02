@@ -74,6 +74,36 @@ class FilmAheadTest {
             ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(transport) })
     }
 
+    @Test fun losingATorrentInterruptsTheSubtitleHashInsideTheCachedRead() {
+        val reads = RaceCancel()
+        fun candidate(cancel: RaceCancel) = VideoCache.phone(app, film.url, "viewer/film", 128L * MB, torrent = true, reads = cancel)
+        val video = candidate(reads)
+        val first = CountDownLatch(1)
+        val observed = VideoCache.Phone(DataSource.Factory {
+            val source = video.createDataSource()
+            object : DataSource by source {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                    source.read(buffer, offset, length).also { if (it > 0) first.countDown() }
+            }
+        }, length = video.length)
+        film.holdBody = true
+        val client = okhttp3.OkHttpClient()
+        val pending = CompletableFuture.supplyAsync {
+            runCatching { fileHash(client, film.url, observed, reads = reads) }.exceptionOrNull()
+        }
+        assertTrue(first.await(5, TimeUnit.SECONDS))
+        reads.cancel()
+        assertTrue(pending.get(3, TimeUnit.SECONDS) is IOException)
+        assertEquals(listOf(0L), film.asked.toList())
+        film.holdBody = false
+        val winner = candidate(RaceCancel())
+        val hash = fileHash(client, film.url, winner)
+        assertEquals(FilmServer.SIZE.toLong(), hash.second)
+        val fetched = film.asked.toList()
+        assertEquals(hash, fileHash(client, film.url, winner))
+        assertEquals(fetched, film.asked.toList())
+    }
+
     private fun video() = VideoCache.phone(app, film.url, "viewer/film", 128L * MB, torrent = true)
 
     /** The film opens, paused, on a device whose apps get [heap] MB. */
@@ -459,6 +489,7 @@ private class FilmServer : AutoCloseable {
     /** Where each request began. */
     val asked = CopyOnWriteArrayList<Long>()
     @Volatile var slow = false
+    @Volatile var holdBody = false
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val url = "http://127.0.0.1:${server.localPort}/${"a".repeat(40)}/2"
     /** A subtitle on the same server. */
@@ -483,6 +514,10 @@ private class FilmServer : AutoCloseable {
         while (true) {
             val line = request.readLine() ?: return
             if (line.isEmpty()) break
+            if (line.startsWith("HEAD ")) {
+                socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: $SIZE\r\nConnection: close\r\n\r\n".toByteArray())
+                return
+            }
             if (line.startsWith("GET /pt.vtt")) return caption(socket)
             if (line.startsWith("Range:", true)) from = line.substringAfter("bytes=").substringBefore('-').toInt()
         }
@@ -490,6 +525,12 @@ private class FilmServer : AutoCloseable {
         val out: OutputStream = socket.getOutputStream()
         out.write(("HTTP/1.1 206 Partial Content\r\nContent-Length: ${SIZE - from}\r\n" +
             "Content-Range: bytes $from-${SIZE - 1}/$SIZE\r\nConnection: close\r\n\r\n").toByteArray())
+        if (holdBody) {
+            out.write(part(from, 1))
+            out.flush()
+            request.read()
+            return
+        }
         for (at in from until SIZE step PIECE) {
             if (slow) Thread.sleep(40)
             out.write(part(at, minOf(PIECE, SIZE - at)))

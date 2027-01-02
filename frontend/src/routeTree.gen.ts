@@ -107,6 +107,7 @@ import { Route as OwnerVocePerfilRouteImport } from './routes/_owner/voce_.perfi
 import { Route as OwnerVoceSobreRouteImport } from './routes/_owner/voce_.sobre'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
+import { Route as ApiLegendasIChar123idChar125DotvttRouteImport } from './routes/api/legendas/i-{$id}[.]vtt'
 import { Route as ApiPessoalActionRouteImport } from './routes/api/pessoal/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as ApiVideoTokenRouteImport } from './routes/api/video/$token'
@@ -647,6 +648,12 @@ const ApiLegendasFileRoute = ApiLegendasFileRouteImport.update({
   path: '/api/legendas/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLegendasIChar123idChar125DotvttRoute =
+  ApiLegendasIChar123idChar125DotvttRouteImport.update({
+    id: '/api/legendas/i-{$id}.vtt',
+    path: '/api/legendas/i-{$id}.vtt',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPessoalActionRoute = ApiPessoalActionRouteImport.update({
   id: '/api/pessoal/$action',
   path: '/api/pessoal/$action',
@@ -979,6 +986,7 @@ export interface FileRoutesByFullPath {
   '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/legendas/i-{$id}.vtt': typeof ApiLegendasIChar123idChar125DotvttRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/api/video/$token': typeof ApiVideoTokenRoute
@@ -1121,6 +1129,7 @@ export interface FileRoutesByTo {
   '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/legendas/i-{$id}.vtt': typeof ApiLegendasIChar123idChar125DotvttRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/api/video/$token': typeof ApiVideoTokenRoute
@@ -1266,6 +1275,7 @@ export interface FileRoutesById {
   '/_owner/voce_/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/legendas/i-{$id}.vtt': typeof ApiLegendasIChar123idChar125DotvttRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/api/video/$token': typeof ApiVideoTokenRoute
@@ -1411,6 +1421,7 @@ export interface FileRouteTypes {
     | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
+    | '/api/legendas/i-{$id}.vtt'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
     | '/api/video/$token'
@@ -1553,6 +1564,7 @@ export interface FileRouteTypes {
     | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
+    | '/api/legendas/i-{$id}.vtt'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
     | '/api/video/$token'
@@ -1697,6 +1709,7 @@ export interface FileRouteTypes {
     | '/_owner/voce_/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
+    | '/api/legendas/i-{$id}.vtt'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
     | '/api/video/$token'
@@ -1811,6 +1824,7 @@ export interface RootRouteChildren {
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiLegendasFileRoute: typeof ApiLegendasFileRoute
+  ApiLegendasIChar123idChar125DotvttRoute: typeof ApiLegendasIChar123idChar125DotvttRoute
   ApiPessoalActionRoute: typeof ApiPessoalActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
   ApiVideoTokenRoute: typeof ApiVideoTokenRoute
@@ -2526,6 +2540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLegendasFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/legendas/i-{$id}.vtt': {
+      id: '/api/legendas/i-{$id}.vtt'
+      path: '/api/legendas/i-{$id}.vtt'
+      fullPath: '/api/legendas/i-{$id}.vtt'
+      preLoaderRoute: typeof ApiLegendasIChar123idChar125DotvttRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/pessoal/$action': {
       id: '/api/pessoal/$action'
       path: '/api/pessoal/$action'
@@ -3045,6 +3066,8 @@ const rootRouteChildren: RootRouteChildren = {
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,
   ApiLegendasFileRoute: ApiLegendasFileRoute,
+  ApiLegendasIChar123idChar125DotvttRoute:
+    ApiLegendasIChar123idChar125DotvttRoute,
   ApiPessoalActionRoute: ApiPessoalActionRoute,
   ApiTvActionRoute: ApiTvActionRoute,
   ApiVideoTokenRoute: ApiVideoTokenRoute,

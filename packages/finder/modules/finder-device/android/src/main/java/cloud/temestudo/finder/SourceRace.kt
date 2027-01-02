@@ -57,6 +57,10 @@ internal class SourceRace<C, T>(
     private val left: (candidate: C, why: Throwable, since: Long) -> Unit = { _, _, _ -> },
     private val clock: () -> Long = { 0L },
     /** It was getting ready before this race began: it goes on at once, whatever its place. */
+    private val episodeTap: Long? = null,
+    private val uhd: (C) -> Boolean = { false },
+    /** Sample the current decoder before handing a stalled episode to a ready alternative. */
+    private val checkOpening: (() -> Unit)? = null,
     private val underWay: (C) -> Boolean = { false },
     /** More than the network carries: ready, it gives [GRACE_MS] to a better one that is not and is getting ready (#5593). */
     private val heavy: (C) -> Boolean = { false },
@@ -110,7 +114,28 @@ internal class SourceRace<C, T>(
         if (!spare(candidates[i])) left(candidates[i], why, since)
     }
 
-    fun start() {
+    private var challenger: Any? = null
+    private var slots = 1
+    private var openingPaused = false
+    private var switched = false
+
+    /** A confirmed replay already owns the decoder and must not call finished a second time. */
+    fun adopt(candidate: C, value: T) {
+        states[candidates.indexOf(candidate)] = State.Playing(RaceCancel(), value)
+        start()
+    }
+
+    fun start(resolved: C? = null) {
+        if (episodeTap != null && candidates.isNotEmpty()) {
+            val remaining = episodeTap + StallWatch.TROUBLE_MS - clock()
+            if (remaining <= 0) slots = 2
+            else challenger = timers.schedule(remaining) {
+                challenger = null
+                slots = 2
+                if (!paused) launch()
+            }
+        }
+        if (resolved != null) startPreparing(candidates.indexOf(resolved))
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
     }
 
@@ -137,6 +162,8 @@ internal class SourceRace<C, T>(
             return
         }
         done = true
+        timer?.let(timers::cancel)
+        challenger?.let(timers::cancel)
         states.forEachIndexed { i, state ->
             if (state !is State.Playing) {
                 stopOf(state)?.cancel()
@@ -167,6 +194,7 @@ internal class SourceRace<C, T>(
         if (done || from < 0) return false
         val left = states[from] as State.Playing<T>
         val next = states[i] as State.Ready<T>
+        switched = true
         states[from] = State.Ready(left.stop, left.value)
         states[i] = State.Playing(next.stop, next.value)
         return true
@@ -178,11 +206,45 @@ internal class SourceRace<C, T>(
             release(i)
             states[i] = State.Failed
         }
+        if (openingEpisode && !openingPaused) launch()
+    }
+
+    /** Late lists share the tap that started this race until playback advances or the race ends. */
+    val activeEpisodeTap get() = episodeTap?.takeUnless { done }
+    val openingEpisode get() = activeEpisodeTap != null && playing
+
+    /** The decoder has actually advanced, so startup no longer owns a backup. */
+    fun confirmed() {
+        if (openingEpisode) cancel(AnotherFileWon())
+    }
+
+    /** A first frame can be ready before the playback position advances. */
+    fun observeOpening(active: Boolean, readyFrame: Boolean, moving: Boolean, position: Int?, initial: Int): Boolean {
+        if (!openingEpisode) return false
+        if (moving && position != null && position > initial) {
+            confirmed()
+            return false
+        }
+        val resumed = openingPaused && active
+        openingPaused = !active
+        if (resumed) launch()
+        return active && readyFrame
+    }
+
+    /** Buffer growth can delay a stall, never the deadline measured from the episode tap. */
+    fun mayReplaceOpening(still: Long): Boolean {
+        if (episodeTap == null || !playing || !ready) return false
+        if (clock() - episodeTap >= SlowStartWatch.SLOW_START_MS) return true
+        // READY with a frozen position resets the buffering watch on every tick. Until the first
+        // handoff, the original tap still measures the wait for motion.
+        if (still < StallWatch.TROUBLE_MS && (switched || clock() - episodeTap < StallWatch.TROUBLE_MS)) return false
+        return states.indices.none { states[it] is State.Playing && uhd(candidates[it]) } ||
+            states.indices.any { states[it] is State.Ready && uhd(candidates[it]) }
     }
 
     /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
     fun settle() {
-        if (!playing) return
+        if (!playing || episodeTap != null) return
         hurried = false
         // It plays on: one that stopped before may be tried twice again.
         secondRound = false
@@ -207,6 +269,7 @@ internal class SourceRace<C, T>(
     fun hurry() {
         if (!playing || hurried) return
         hurried = true
+        if (episodeTap != null) slots = 2
         launch()
     }
 
@@ -226,6 +289,9 @@ internal class SourceRace<C, T>(
         hurried = false
         val i = states.indexOfFirst { it is State.Playing }
         stopOf(states[i])?.cancel()
+        switched = true
+        timer?.let(timers::cancel)
+        timer = null
         // It waited for a better one once already.
         graceOver = true
         heavyWaited = false
@@ -235,8 +301,8 @@ internal class SourceRace<C, T>(
         return true
     }
 
-    /** Over, or waiting to see whether the winner plays: nothing starts and nobody is told. */
-    private val paused get() = done || (playing && !hurried)
+    /** Until motion, an automatic episode still fills its two slots unless the player is paused. */
+    private val paused get() = done || (playing && (if (episodeTap != null) openingPaused else !hurried))
 
     /** Closes what [i] has open; it may start again. */
     private fun release(i: Int) {
@@ -272,8 +338,9 @@ internal class SourceRace<C, T>(
         else -> null
     }
 
-    /** Starts [i], the others still beside it; a torrent not yet preparing lets its connections go. */
+    /** An episode keeps its one challenger, including a torrent still checking for peers. */
     private fun play(i: Int, won: State.Ready<T>) {
+        openingPaused = false
         timer?.let(timers::cancel)
         timer = null
         heavyTimer?.let(timers::cancel)
@@ -281,11 +348,13 @@ internal class SourceRace<C, T>(
         states[i] = State.Playing(won.stop, won.value)
         began -= i
         states.forEachIndexed { other, state ->
-            if (state is State.Checking || state is State.Checked) release(other)
+            if (episodeTap == null && (state is State.Checking || state is State.Checked)) release(other)
         }
         val beside = states.count { it is State.Ready || it is State.Preparing }
         quiet.filter { it != i }.take((beside - BESIDE).coerceAtLeast(0)).forEach(::release)
         watches.keys.toList().forEach(::unwatch)
+        // A challenger may already be ready when UHD takes the decoder and ends the initial wait.
+        scheduleOpeningCheck()
         finished(Result.success(candidates[i] to won.value))
     }
 
@@ -293,6 +362,7 @@ internal class SourceRace<C, T>(
         val ready = winner?.let { states[it] } as? State.Ready<T>
         if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
+        challenger?.let(timers::cancel)
         timer?.let(timers::cancel)
         heavyTimer?.let(timers::cancel)
         watches.keys.toList().forEach(::unwatch)
@@ -318,14 +388,16 @@ internal class SourceRace<C, T>(
             if (done || answered || stop.cancelled) return
             answered = true
             limit?.let(timers::cancel)
-            if (result.isSuccess) states[i] = State.Checked(stop)
-            else {
+            if (result.isSuccess) {
+                states[i] = State.Checked(stop)
+            } else {
                 stop.cancel()
                 lose(i, result.exceptionOrNull()!!, silent = !secondRound)
             }
             if (!paused) launch()
         }
         limit = timers.schedule(CHECK_MS) { answer(Result.failure(NobodyAnswered())) }
+        stop.onCancel { timers.cancel(limit) }
         check!!.run(candidates[i], stop, ::answer)
     }
 
@@ -334,7 +406,7 @@ internal class SourceRace<C, T>(
         states[i] = State.Preparing(stop)
         began.getOrPut(i, clock)
         var answered = false
-        if (checked(i)) watch(i)
+        if (checked(i) && episodeTap == null) watch(i)
         prepare(candidates[i], stop) { result ->
             if (done || answered || stop.cancelled) return@prepare
             answered = true
@@ -357,10 +429,10 @@ internal class SourceRace<C, T>(
             states[i] = State.Failed
             return decide()
         }
-        states[i] = if (silent) State.Silent else State.Failed
+        states[i] = if (silent && episodeTap == null) State.Silent else State.Failed
         if (!done && !playing && fatal(error)) return finish(null, error)
         lastError = error
-        if (!silent) failed(candidates[i], error)
+        if (!silent || episodeTap != null) failed(candidates[i], error)
         attempted += i
         tried(attempted.size)
         decide()
@@ -392,13 +464,40 @@ internal class SourceRace<C, T>(
     // Counted again before each start: one that answers at once may have started others.
     private fun launch() {
         while (!paused) {
+            if (episodeTap != null) {
+                val passed = states.indexOfFirst { it is State.Checked }
+                if (passed >= 0) {
+                    startPreparing(passed)
+                    continue
+                }
+                if (states.count { stopOf(it) != null } >= slots) break
+                val idle = states.indices.filter { states[it] == State.Idle }
+                val next = idle.firstOrNull { uhd(candidates[it]) } ?: idle.firstOrNull() ?: break
+                if (checked(next)) startCheck(next) else startPreparing(next)
+                continue
+            }
             val preparing = nextToPrepare(true) ?: nextToPrepare(false)
             if (preparing != null) startPreparing(preparing) else startCheck(nextToCheck() ?: break)
         }
     }
 
+    /** Observe the decoder at the tap deadline or on a later answer, outside the prepare callback. */
+    private fun scheduleOpeningCheck() {
+        if (episodeTap == null || !ready || timer != null || checkOpening == null) return
+        val left = episodeTap + SlowStartWatch.SLOW_START_MS - clock()
+        timer = timers.schedule(left.coerceAtLeast(0)) {
+            timer = null
+            if (openingEpisode && ready) checkOpening()
+        }
+    }
+
     private fun decide() {
-        if (done || playing) return
+        if (done) return
+        if (playing) return scheduleOpeningCheck()
+        if (episodeTap != null) {
+            val ready = states.indices.filter { states[it] is State.Ready }
+            if (ready.isNotEmpty()) return decideEpisode(ready, episodeTap + SlowStartWatch.SLOW_START_MS - clock())
+        }
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
         val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) }
             ?: spoken.firstOrNull { !heavy(candidates[it]) } ?: spoken.firstOrNull()
@@ -422,12 +521,28 @@ internal class SourceRace<C, T>(
         waiting(candidates[ready])
     }
 
+    /** UHD goes first, but not one the network does not carry ([heavy]) before a lighter file. [left]: until the deadline of the tap. */
+    private fun decideEpisode(ready: List<Int>, left: Long) {
+        val light = ready.filterNot { heavy(candidates[it]) }
+        val best = (light.ifEmpty { ready }).let { files -> files.firstOrNull { uhd(candidates[it]) } ?: files.first() }
+        if (left <= 0 || uhd(candidates[best]) && !givesWay(best)) return finish(best, null)
+        // A heavy UHD takes the place of an HD as heavy, and of no lighter one.
+        val awaitsUhd = !uhd(candidates[best]) && states.indices.any {
+            states[it] != State.Failed && uhd(candidates[it]) && (light.isEmpty() || !heavy(candidates[it]))
+        }
+        if (awaitsUhd) {
+            if (timer != null) return
+            timer = timers.schedule(left) { decide() }
+            waiting(candidates[best])
+        } else if (givesWay(best)) waitLighter(best, minOf(GRACE_MS, left)) else finish(best, null)
+    }
+
     private fun givesWay(i: Int) = !heavyWaited && heavy(candidates[i]) &&
         (0 until i).any { states[it] is State.Preparing && wanted(candidates[it]) && !heavy(candidates[it]) }
 
-    private fun waitLighter(i: Int) {
+    private fun waitLighter(i: Int, ms: Long = GRACE_MS) {
         if (heavyTimer != null) return
-        heavyTimer = timers.schedule(GRACE_MS) {
+        heavyTimer = timers.schedule(ms) {
             heavyTimer = null
             heavyWaited = true
             decide()
@@ -461,6 +576,15 @@ internal class RaceCancel {
     @Volatile var cancelled = false
         private set
     private val listeners = mutableListOf<() -> Unit>()
+
+    fun checkActive() {
+        if (cancelled) throw java.io.InterruptedIOException("Playback cancelled")
+    }
+
+    /** Long plays open many ranges. Release each listener when its call closes. */
+    fun forget(run: () -> Unit) {
+        synchronized(this) { listeners.remove(run) }
+    }
 
     fun onCancel(run: () -> Unit) {
         val now = synchronized(this) { cancelled.also { if (!it) listeners += run } }
@@ -545,6 +669,15 @@ internal fun isUnshown(file: JSONObject) = file.optBoolean("unshown")
 internal fun namesNone(file: JSONObject) =
     file.optJSONArray("audio").let { audio -> (0 until (audio?.length() ?: 0)).none { namesLanguage(audio!!.optString(it)) } }
 
+/** The same of a file of the list or of an answer that brings its list (#6061): what the server only assumed or guessed says
+ * nothing. The web's `statesNone`. */
+internal fun statesNone(file: JSONObject): Boolean {
+    val said = playingDetail(file.optJSONArray("sourceDetails"), file.optInt("next"))
+    val audio = file.optJSONArray("audio").strings() + said.audio
+    return audio.none(::namesLanguage) || file.optBoolean("assumedAudio") || said.assumedAudio ||
+        (file.optBoolean("ambiguousAudio") || said.ambiguousAudio) && audio.all { language(it) == language("en") }
+}
+
 /** Whether the server can read the languages of [file], which names none, before it plays (#3778). */
 internal fun isUnread(file: JSONObject) = !file.has("torrent") && namesNone(file)
 
@@ -601,4 +734,17 @@ internal const val DEBRID_ASKED = 6
 internal fun speaksLanguage(audio: JSONArray?, tag: String): Boolean {
     val wanted = language(tag)
     return audio != null && wanted.isNotEmpty() && (0 until audio.length()).any { language(audio.optString(it)) == wanted }
+}
+
+/** A manual pick exhausts its tier before moving on. */
+internal fun raceTier(files: List<JSONObject>, asked: AskedQuality?, episodeTap: Long?): List<JSONObject> {
+    if (asked == null) return files
+    if (episodeTap != null && asked.picked == 2160 && !asked.anyAudio) {
+        // Keep lower tiers in the same language. SourceRace holds HD until the tap deadline.
+        val details = SourceDetail.list(JSONArray(files))
+        val eligible = details.filter { asked.speaks(it) }.map { it.next }.toSet()
+        if (eligible.isNotEmpty()) return files.filter { it.optInt("next") in eligible }
+    }
+    val tier = fallbackTiers(SourceDetail.list(JSONArray(files)), asked).firstOrNull().orEmpty().map { it.next }.toSet()
+    return files.filter { it.optInt("next") in tier }
 }

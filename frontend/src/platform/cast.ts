@@ -5,8 +5,8 @@
 // and its Pessoa is in the Casa. This is the only file that reads the cookie and the table. Server only.
 import { type OpenedProfile, PIN_PROOF_MS } from '@filmes/engine'
 import { randomBytes } from 'node:crypto'
-import type { PlaybackPreferences } from '@filmes/finder/settings'
 import type { TvTitle } from '@filmes/finder/live'
+import { bindCastVideo } from '../../server/video-proxy'
 import { CAST_RECEIVER } from '#/content/cast'
 import { firstCastRequest, playId } from '#/ui/tv-page/request'
 import {
@@ -23,6 +23,7 @@ import {
   currentProfile,
   type Owner,
 } from './owners'
+import { castCasas, type CastCasas } from './cast-casas'
 import { isFromPage, pageAnswer, pageCookie, refused } from './page-cookie'
 import type { HandedProfile } from './profile-session'
 import { serverFailed } from './server-failures'
@@ -79,27 +80,6 @@ const found = (read: (db: AuthDatabase) => Row) =>
 
 const COOKIE = pageCookie('cast', GRANT_MS / 1000)
 const secret = () => randomBytes(32).toString('base64url')
-
-/** The Casa as the receiver needs it, for the Pessoa who asks; `out` when she
- * is in none by that name, and `unavailable` when nobody could say. */
-export type CastCasas = (
-  household: string,
-  person: string,
-) => Promise<
-  | {
-      membership: string
-      casa: {
-        playback: boolean
-        playbackTerms?: { pending: readonly string[] }
-        profiles: readonly {
-          person: string
-          playbackProfile: PlaybackPreferences
-        }[]
-      }
-    }
-  | 'out'
-  | 'unavailable'
->
 
 type Grant = HandedProfile & {
   household: string
@@ -312,6 +292,13 @@ async function castFile(grant: Grant, answer: Response) {
   if (answer.status !== 200) return answer
   const file = (await answer.clone().json()) as Body
   const { url } = file
+  const site = serverEnv().APP_ORIGIN
+  if (site && typeof url === 'string' && url.startsWith(site + '/api/video/'))
+    bindCastVideo(
+      url.slice(site.length),
+      grant.opened.person,
+      castViewer(grant),
+    )
   if (
     typeof url !== 'string' ||
     !/^https:\/\/[a-z0-9.-]+\.download\.real-debrid\.com\/d\//i.test(url)
@@ -578,6 +565,17 @@ const held = (token: string) =>
       )
       .get(tokenHash(token), Date.now()),
   )
+
+const castViewer = (grant: Grant) => 'cast:' + grant.code
+
+export async function castVideoViewer(request: Request, origin: string) {
+  const token = COOKIE.read(request, origin)
+  const grant = token && held(token)
+  if (!grant) return
+  const live = await standing(grant, castCasas)
+  if (!(live instanceof Response) && mayPlay(live.casa, live.owner))
+    return castViewer(grant)
+}
 
 type Site = {
   casas: CastCasas

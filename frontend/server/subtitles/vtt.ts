@@ -44,3 +44,52 @@ export function toVtt(file: string): string | null {
     .filter((c) => c !== null)
   return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null
 }
+
+const VTT_TIME = /(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3}/
+const VTT_TIMING = new RegExp(
+  '^(' +
+    VTT_TIME.source +
+    ')[ \\t]+-->[ \\t]+(' +
+    VTT_TIME.source +
+    ')(?:[ \\t]|$)',
+)
+
+const seconds = (time: string) =>
+  time.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+
+function inlineCue(block: string) {
+  const lines = block.split('\n')
+  const first = lines[0]!
+  if (/^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(first)) return null
+  // A cue may have one identifier before its timing.
+  const at = first.includes('-->') ? 0 : 1
+  const timing = VTT_TIMING.exec(lines[at] ?? '')
+  if (!timing || seconds(timing[2]!) <= seconds(timing[1]!)) return null
+  // Rebuild from dialogue only. Headers, identifiers, settings, styles,
+  // comments and voice labels can contain provider credentials.
+  const text = lines
+    .slice(at + 1)
+    .join('\n')
+    .trimEnd()
+    .replace(/<(?!\/?(?:i|b|u)>)[^<>]*>/gi, '')
+    .split('\n')
+    .filter((line) => line.replace(/<[^<>]*>/g, '').trim())
+  if (!text.length) return null
+  return { timing: timing[1] + ' --> ' + timing[2], text: text.join('\n') }
+}
+
+/** Inline tracks must have a playable cue before we list them. */
+export function inlineVtt(file: string, sensitive: (text: string) => boolean) {
+  const vtt = toVtt(file)
+  if (!vtt || !/^WEBVTT(?:[ \t]|\n)/.test(vtt)) return { reason: 'malformed' }
+  const blocks = vtt.split(/\n{2,}/)
+  const cues = blocks
+    .slice(1)
+    .map(inlineCue)
+    .filter((cue) => cue !== null)
+  if (!cues.length) return { reason: 'malformed' }
+  if (sensitive(cues.map((cue) => cue.text).join('\n')))
+    return { reason: 'sensitive' }
+  const body = cues.map((cue) => cue.timing + '\n' + cue.text).join('\n\n')
+  return { vtt: 'WEBVTT\n\n' + body + '\n' }
+}

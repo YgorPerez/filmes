@@ -8,6 +8,7 @@ import {
   motorInstallers,
   offersMotor,
   openLocal,
+  nativeMatroska,
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
@@ -63,6 +64,18 @@ await test('the site finds the Motor on the loopback, and Stremio only without i
     }).fetcher,
   )
   assert.deepEqual(found, motor)
+  found = await findLocalService(
+    loopback({
+      'http://127.0.0.1:11471/filmes': () =>
+        json({
+          service: 'filmes-motor',
+          ready: true,
+          remux: true,
+          episodes: true,
+        }),
+    }).fetcher,
+  )
+  assert.deepEqual(found, { ...motor, episodes: true })
 
   // The Motor still starting its engine is not ready; Stremio's service is.
   found = await findLocalService(
@@ -408,4 +421,36 @@ await test('a Motor without ffmpeg, an older one or Stremio’s service reads no
     remux: false,
   }
   assert.equal(await audioFingerprint(stremio, src, fetcher), null)
+})
+
+await test('only a capable Motor can grant a native view and cancelled plays cannot use it', async () => {
+  const path = motor.base + 'filmes/matroska'
+  const media = 'https://example.invalid/show.mkv'
+  const grant = 'A'.repeat(26)
+  const stop = new AbortController()
+  const capable = { ...motor, matroska: true as const }
+  const reasons: string[] = []
+  const open = (service: LocalService, fetcher: typeof fetch) =>
+    nativeMatroska(
+      service,
+      media,
+      stop.signal,
+      (reason) => reasons.push(reason),
+      fetcher,
+    )
+  const { fetcher, calls } = loopback({ [path]: () => new Response(grant) })
+  assert.equal(await open(motor, fetcher), undefined)
+  assert.equal(calls.length, 0)
+  assert.equal(await open(capable, fetcher), path + '/' + grant)
+  assert.equal(calls[0]?.body, JSON.stringify({ url: media }))
+  assert.equal(await open(capable, async () => new Response('bad')), undefined)
+  assert.equal(await open(capable, async () => json({}, 422)), undefined)
+  assert.deepEqual(reasons, ['motor_invalid', 'motor_refused'])
+  await assert.rejects(
+    open(capable, async () => {
+      stop.abort()
+      return new Response(grant)
+    }),
+    { name: 'AbortError' },
+  )
 })

@@ -3,7 +3,11 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { closeFileTracks, knownTracks } from '../../server/file-tracks'
+import {
+  closeFileTracks,
+  knownTracks,
+  recordTracks,
+} from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
@@ -73,11 +77,12 @@ async function casa(fixture: Fixture, files: [string, Listed][]) {
   })
   const app = async (body: object = german) =>
     read(await api('resolver', deviceToken, { ...film, ...body }))
-  const page = async (body: object = german) =>
+  const page = async (body: object = german, signal?: AbortSignal) =>
     read(
       await tvRequest(
         new Request(`${tvOrigin}/api/tv/resolver`, {
           method: 'POST',
+          signal,
           headers: { origin: tvOrigin },
           body: JSON.stringify({ ...film, browser: true, ...body }),
         }),
@@ -291,4 +296,130 @@ test('a browser must select the original instead of natively starting the first 
     status: 200,
     remux: true,
   })
+})
+
+const onlyOriginal = {
+  step: true,
+  failedFiles: [],
+  audio: 'original',
+  acceptedAudio: ['original'],
+  film: 'tt9000201',
+}
+
+test('a late original behind a MULTI hint plays without Portuguese subtitles', async () => {
+  const { app, page, rd } = await casa(useFixture(), [
+    ['a', { name: 'English', language: 'ger' }],
+    ['b', { name: 'German MULTI', language: 'eng', quality: '720p' }],
+  ])
+  for (const play of [app, page])
+    expect(await play(onlyOriginal)).toMatchObject({
+      status: 200,
+      url: linkOf('b'),
+      audio: ['en'],
+    })
+  expect(rd.reads.toSorted()).toEqual(['a', 'b'])
+})
+
+test.each(['ger', undefined])(
+  'a MULTI file with %s audio never starts or offers a switch in original only',
+  async (language) => {
+    const { app, rd } = await casa(useFixture(), [
+      ['a', { name: 'German MULTI', language }],
+    ])
+    for (const askOnly of [false, true]) {
+      const result = await app({ ...onlyOriginal, askOnly })
+      expect(result).toMatchObject({ status: 404 })
+      expect(result).not.toHaveProperty('asks')
+      expect(result).not.toHaveProperty('url')
+    }
+    expect(rd.reads).toEqual(['a'])
+  },
+)
+
+test('cancelling during silent inspection cannot return the original', async () => {
+  const { page, rd } = await casa(useFixture(), [
+    ['f', { name: 'German MULTI', language: 'eng' }],
+  ])
+  const viewer = new AbortController()
+  rd.hooks.set('read', () => viewer.abort())
+  const request = { ...onlyOriginal, ...receiver(['mp4']) }
+  const answer = await page(request, viewer.signal)
+  expect(rd.reads).toEqual(['f'])
+  expect(answer).not.toHaveProperty('url')
+  expect(answer).not.toHaveProperty('asks')
+})
+
+const besideMotor = {
+  browser: undefined,
+  motor: true,
+  remux: true,
+  torrents: true,
+  capabilities: {
+    video: ['H.264'],
+    audio: ['AC-3', 'E-AC-3', 'DTS'],
+    nativeContainers: ['mp4', 'webm'],
+    opensMkv: true,
+    extension: false,
+    skipUnplayable: true,
+  },
+}
+
+test('beside the Motor, a file is converted until its tracks are known, and then plays as it is (#6014)', async () => {
+  const { page } = await casa(useFixture(), mislabelled.slice(1))
+  const motor = { ...german, ...besideMotor }
+  const first = await page(motor)
+  expect(first).toMatchObject({ url: linkOf('b'), remux: true })
+  expect(first).not.toHaveProperty('selfSufficient')
+  await vi.waitFor(() => expect(known('b')).toBeDefined())
+  const next = await page(motor)
+  expect(next).toMatchObject({ url: linkOf('b'), selfSufficient: true })
+  expect(next).not.toHaveProperty('remux')
+  // A page from before says nothing of it, and is converted for as before.
+  const { opensMkv: _, ...older } = motor.capabilities
+  expect(await page({ ...motor, capabilities: older })).toMatchObject({
+    remux: true,
+  })
+})
+
+test('two implicit MKV defaults leave the original to the Motor (#6014)', async () => {
+  const { page } = await casa(useFixture(), [
+    ['b', { name: 'English MULTI', language: 'eng', second: 'ces' }],
+  ])
+  const answer = await page({ ...onlyOriginal, ...besideMotor })
+  expect(known('b')?.audio).toMatchObject([
+    { language: 'en', default: true },
+    { language: 'cs', default: true },
+  ])
+  expect(answer).toMatchObject({
+    url: linkOf('b'),
+    originalAudio: ['en'],
+    remux: true,
+  })
+  expect(answer).not.toHaveProperty('selfSufficient')
+})
+
+test('unknown provider defaults leave English and Czech to the Motor (#6014)', async () => {
+  const { page, rd } = await casa(useFixture(), [
+    ['b', { name: 'English MULTI', language: 'eng', second: 'ces' }],
+  ])
+  rd.hooks.set('read', () => new Response(null, { status: 503 }))
+  recordTracks(idOf('b'), {
+    source: 'provider',
+    video: { codec: 'h264', width: 1920, height: 1080 },
+    audio: ['en', 'cs'].map((language) => ({
+      language,
+      codec: 'aac',
+      channels: 2,
+      role: null,
+      default: null,
+    })),
+  })
+  const answer = await page({ ...onlyOriginal, ...besideMotor })
+  expect(known('b')?.source).toBe('provider')
+  expect(answer).toMatchObject({
+    url: linkOf('b'),
+    originalAudio: ['en'],
+    remux: true,
+  })
+  expect(answer).not.toHaveProperty('selfSufficient')
 })

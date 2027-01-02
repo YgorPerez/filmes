@@ -20,6 +20,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +37,19 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
+    @Test fun aPrivateVideoProvesOnlyTheFinderPathForThisDevice() {
+        val path = "/api/video/" + "a".repeat(43)
+        val source = JSONObject().put("url", ORIGIN + path)
+        assertEquals(mapOf("X-Finder-Video" to "lhnuokX648DN9BcbnS16A0hRs73DpgnRO7EPVA+gRYk="),
+            linkHeaders(source, "paired"))
+        assertEquals(mapOf("X-Finder-Video" to "XyZddAenA7b/pYQhRPibJ5UfD421XJZM8/PkgPDwezY="),
+            linkHeaders(source.put("url", ORIGIN + path + ".m3u8"), "paired"))
+        assertNull(linkHeaders(source.put("url", "https://other.example$path"), "paired"))
+        assertNull(linkHeaders(source.put("url", "$ORIGIN/api/tv/resolver"), "paired"))
+    }
+
     @get:Rule val screens = Screens()
+    @After fun itsOwnClock() { PlayerEvents.at = null }
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
         finishEpisode()
@@ -204,12 +217,19 @@ class SourceTest {
 
     class Phone : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+        internal val readsByUrl = mutableMapOf<String, RaceCancel>()
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
+            if (reads != null) readsByUrl[url] = reads
+            return FoundSubtitles(emptyList())
+        }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
-            FinderStore(this) { key }.also { it.pair("fixture") }
+            FinderStore(this) { key }.also {
+                it.pair("fixture")
+                if (intent.getBooleanExtra("savedUhd", false)) it.qualities.keep("home", "bruno", "tt9050701", 2160)
+                if (intent.getBooleanExtra("remembered", false)) it.saveLastFile("bruno", "tt9050713", "1".repeat(64), intent.getBooleanExtra("picked", false))
+            }
         }
         var network: okhttp3.OkHttpClient? = null
         var playable = true
@@ -223,6 +243,7 @@ class SourceTest {
         override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
         var positionDown = false
+        var saveEpisode: ((JSONObject) -> String)? = null
         var savedPosition = 0
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
@@ -237,13 +258,15 @@ class SourceTest {
                 if (!body.has("start")) posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
-                val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
+                val output = if (action == "posicao" && body.has("revisions") && saveEpisode != null)
+                    requireNotNull(saveEpisode)(body)
+                else if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
                 else if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"converterMs":1900,"directMs":4800,"opened":"private","dialogue":"private","providers":[${List(12) { """{"slot":$it,"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"listWaitMs":3300,"converterMs":1900,"directMs":4800,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1,"evaluation":{"missedInspection":1,"wrongLanguage":"private"}},${List(11) { """{"slot":${it + 2},"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
@@ -251,8 +274,12 @@ class SourceTest {
         }
         lateinit var answer: (JSONObject?) -> Unit
         /** The alternatives' resolver requests after a failure (#2588), each answered by hand. */
+        internal val cancellations = mutableListOf<RaceCancel?>()
+        var alternativeAt = 0L
         val alternatives = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
+            alternativeAt = android.os.SystemClock.uptimeMillis()
+            cancellations += cancel
             alternatives += body to done
         }
         var resolutions = 0
@@ -299,6 +326,248 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeStartsHdChallengerWithoutResolvingTheLeaderAgain() = directEpisode(listOf(1080, 720, 480))
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeWaitsEightSecondsForRememberedAutomaticUhd() = directEpisode(listOf(2160, 720), Direct.REMEMBERED)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeAdoptsConfirmedCachedLinkWithoutReopeningIt() = directEpisode(listOf(2160, 720), Direct.CACHED)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeRefillsAfterRefusal() = directEpisode(listOf(1080, 720, 480), Direct.REFUSED)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeCancelsThePendingResolverOnExit() = directEpisode(listOf(2160, 720), Direct.EXIT)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeKeepsAPickedFileAlone() = directEpisode(listOf(2160, 720), Direct.PICKED)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeKeepsASingleSourceAlone() = directEpisode(listOf(1080))
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeRejectsDubAndImmediatelyRequestsNextOriginal() = directEpisode(listOf(1080, 720, 480), Direct.DUB)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeCancelsOnlyAfterThePositionAdvances() = directEpisode(listOf(2160, 720), Direct.MOTION)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeDoesNotWaitForUhdWhenHdIsReadyButFrozen() = directEpisode(listOf(1080, 720, 480), Direct.FROZEN)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeFrozenAfterRefusal() = directEpisode(listOf(1080, 720, 480), Direct.FROZEN_REFUSAL)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeCachedLateList() = directEpisode(listOf(2160, 720), Direct.LATE)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeSavedUhdReadyStillAdmitsLateHd() = directEpisode(listOf(2160, 720), Direct.LATE_READY)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeSavedUhdMotionEndsStartupBeforeLateHd() = directEpisode(listOf(2160, 720), Direct.LATE_MOVING)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseHdAt3140WinsAtEightSeconds() = directEpisode(listOf(2160, 720), Direct.DEADLINE)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseHdAt9455WinsImmediately() = directEpisode(listOf(2160, 720), Direct.AFTER)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseMotionJustBeforeDeadlineKeepsTheLeader() = directEpisode(listOf(2160, 720), Direct.ADVANCED)
+
+    private enum class Direct {
+        DEADLINE, AFTER, ADVANCED,
+        COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN, FROZEN_REFUSAL, LATE, LATE_READY, LATE_MOVING
+    }
+
+    private fun readyWithOriginalAudio() {
+        PlayerEvents.held = PlayerEvents.Held(0)
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("en").build()
+        val video = Format.Builder().setSampleMimeType("video/avc").setWidth(3840).setHeight(2160).build()
+        val tracks = Tracks(listOf(video, audio).map {
+            Tracks.Group(TrackGroup(it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        })
+        PlayerEvents.tracks = mapOf("https://fixture.test/1" to tracks)
+        PlayerEvents.listener.onTracksChanged(tracks)
+        ready()
+        assertTrue(player.isPlaying)
+    }
+
+    private fun directEpisode(heights: List<Int>, scenario: Direct = Direct.COLD) {
+        val savedUhd = scenario == Direct.LATE_READY || scenario == Direct.LATE_MOVING
+        intent.putExtra("savedUhd", savedUhd)
+        val late = scenario == Direct.LATE || savedUhd
+        val cached = scenario == Direct.CACHED || late
+        val remembered = cached || scenario == Direct.REMEMBERED || scenario == Direct.PICKED
+        intent.putExtra("remembered", remembered).putExtra("picked", scenario == Direct.PICKED)
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"bruno","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"original","audioLanguages":["original"],"onlyAudioLanguages":true,
+            "subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val english = org.json.JSONArray().put("en")
+        fun detail(n: Int) = JSONObject().put("next", n).put("fileId", n.toString().repeat(64))
+            .put("resolution", heights[n - 1]).put("audio", english)
+        val numbers = (1..heights.size).toList()
+        val details = org.json.JSONArray(numbers.map(::detail))
+        fun answer(n: Int) = detail(n).put("url", "https://fixture.test/$n").put("sources", org.json.JSONArray(numbers))
+            .put("remaining", heights.size - n).put("originalAudio", english).put("sourceDetails", details)
+        if (cached) {
+            val app = org.robolectric.RuntimeEnvironment.getApplication()
+            val profile = JSONObject(intent.getStringExtra("viewing")!!).getJSONObject("playbackProfile")
+            val key = LastPlays.key("fixture", "bruno", "home", org.json.JSONArray().put("bruno"),
+                "tt9050701", "tt9050713", profile, 2160)
+            val plays = LastPlays(LastPlays.folder(app.cacheDir))
+            val initial = answer(1)
+            if (late) initial.put("sources", org.json.JSONArray().put(1)).put("remaining", 0)
+                .put("sourceDetails", org.json.JSONArray().put(detail(1))).put("more", true)
+            plays.save(key, initial)
+            plays.moved(key, 0, 0, null)
+            intent.putExtra("post", true).putExtra("source", initial.toString())
+        }
+        assertEquals(remembered, phone.request.has("preferredFile"))
+        assertEquals(scenario == Direct.PICKED, phone.request.optBoolean("pickedFile"))
+        val start = android.os.SystemClock.uptimeMillis()
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        PlayerEvents.at = 0L
+        try {
+            val opened = if (cached) player else null
+            if (cached) phone.worker.runAll() else phone.answer(answer(1))
+            if (scenario == Direct.FROZEN || scenario == Direct.FROZEN_REFUSAL) {
+                PlayerEvents.held = PlayerEvents.Held(0)
+                ready()
+            }
+            idleUntil(start + 2800)
+            if (cached) assertSame(opened, player)
+            assertEquals("https://fixture.test/1", player.url)
+            if (late) {
+                val list = phone.alternatives.single()
+                assertTrue(list.first.getBoolean("list"))
+                if (savedUhd) {
+                    assertEquals(2160, phone.request.getInt("exactQuality"))
+                    readyWithOriginalAudio()
+                    if (scenario == Direct.LATE_MOVING) PlayerEvents.at = 500L
+                }
+                idleUntil(start + 4200)
+                assertEquals(1, phone.alternatives.size)
+                list.second(JSONObject().put("sources", org.json.JSONArray(numbers)).put("sourceDetails", details))
+                if (scenario == Direct.LATE_MOVING) {
+                    assertEquals(1, phone.alternatives.size)
+                    assertSame(opened, player)
+                    return
+                }
+                assertEquals(2, phone.alternatives.size)
+                val backup = phone.alternatives.last()
+                assertEquals("2".repeat(64), backup.first.getString("expectedFile"))
+                // A stale second callback must not add another route after the handoff.
+                list.second(JSONObject().put("sources", org.json.JSONArray("[1,2,3]"))
+                    .put("sourceDetails", org.json.JSONArray().put(detail(2).put("next", 3).put("fileId", "3".repeat(64)))))
+                backup.second(answer(2))
+                idleUntil(start + 7500)
+                assertSame(opened, player)
+                idleUntil(start + 8500)
+                assertEquals("https://fixture.test/2", player.url)
+                assertEquals(2, phone.alternatives.size)
+                assertEquals(1, phone.resolutions)
+                return
+            }
+            assertTrue(phone.alternatives.isEmpty())
+            if (heights.size == 1 || scenario == Direct.PICKED) {
+                idleUntil(start + 8500)
+                assertTrue(phone.alternatives.isEmpty())
+                assertEquals(1, phone.resolutions)
+                return
+            }
+            if (scenario in setOf(Direct.DEADLINE, Direct.AFTER, Direct.ADVANCED)) {
+                idleUntil(start + 3050)
+                // The challenger timer fires exactly 3000 ms after the tap, before the control tick shifts.
+                val tap = phone.alternativeAt - 3000
+                val challenger = phone.alternatives.single()
+                val at = if (scenario == Direct.AFTER) 9455L else 3140L
+                fun shiftControlTick() {
+                    // Delay the 5000 ms control refresh until 5398. Subsequent ticks miss the deadline.
+                    idleUntil(tap + 4900)
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(498))
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                if (at > 8000) shiftControlTick()
+                idleUntil(tap + at)
+                assertEquals("https://fixture.test/1", player.url)
+                challenger.second(answer(2))
+                if (at < 8000) {
+                    shiftControlTick()
+                    if (scenario == Direct.ADVANCED) readyWithOriginalAudio()
+                    idleUntil(tap + 7999)
+                    assertEquals("https://fixture.test/1", player.url)
+                    if (scenario == Direct.ADVANCED) {
+                        PlayerEvents.at = 500L
+                        idleUntil(tap + 8000)
+                        shadowOf(Looper.getMainLooper()).idle()
+                        assertEquals("https://fixture.test/1", player.url)
+                        assertTrue(phone.cancellations.single()!!.cancelled)
+                        return
+                    }
+                    idleUntil(tap + 8000)
+                }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("https://fixture.test/2", player.url)
+                assertTrue(phone.readsByUrl.getValue("https://fixture.test/1").cancelled)
+                return
+            }
+            idleUntil(start + 3200)
+            assertEquals(listOf("2".repeat(64)), phone.alternatives.map { it.first.getString("expectedFile") })
+            if (scenario == Direct.MOTION) {
+                readyWithOriginalAudio()
+                idleUntil(start + 4000)
+                val cancel = phone.cancellations.single()!!
+                assertFalse(cancel.cancelled)
+                PlayerEvents.at = 500L
+                idleUntil(start + 4700)
+                assertTrue(cancel.cancelled)
+                phone.alternatives.single().second(answer(2))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("https://fixture.test/1", player.url)
+                assertEquals(1, phone.resolutions)
+                return
+            }
+            if (scenario == Direct.EXIT) {
+                phone.finish()
+                assertTrue(phone.cancellations.single()!!.cancelled)
+                phone.alternatives.single().second(answer(2))
+                assertEquals(1, phone.resolutions)
+                return
+            }
+            val refuse = scenario in setOf(Direct.REFUSED, Direct.DUB, Direct.FROZEN_REFUSAL)
+            if (refuse) {
+                val wrong = if (scenario == Direct.DUB) answer(2).put("audio", org.json.JSONArray().put("pt"))
+                    else JSONObject().put("error", "no_source")
+                val rejected = phone.alternatives.single().second
+                rejected(wrong)
+                if (scenario == Direct.FROZEN_REFUSAL) rejected(answer(2))
+                assertEquals(listOf("2".repeat(64), "3".repeat(64)), phone.alternatives.map { it.first.getString("expectedFile") })
+            }
+            val next = if (refuse) 3 else 2
+            phone.alternatives.last().second(answer(next))
+            if (heights.first() == 2160) {
+                idleUntil(start + 7500)
+                assertEquals("https://fixture.test/1", player.url)
+            }
+            idleUntil(start + if (heights.first() == 2160) 8500 else 4000)
+            assertEquals("https://fixture.test/$next", player.url)
+            assertEquals(1, phone.resolutions)
+            val winner = phone.readsByUrl.getValue("https://fixture.test/$next")
+            assertTrue(phone.readsByUrl.getValue("https://fixture.test/1").cancelled)
+            assertFalse(winner.cancelled)
+            phone.finish()
+            assertTrue(winner.cancelled)
+        } finally {
+            PlayerEvents.held = null
+            PlayerEvents.at = null
+            PlayerEvents.tracks = emptyMap()
+        }
+    }
+
     private fun openOriginal() {
         intent.putExtra("post", true)
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
@@ -310,6 +579,128 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         phone.intent.removeExtra("post")
         assertTrue(phone.request.getBoolean("verifiesOriginal"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun pendingOriginalSelectionKeepsJapaneseHdThroughTheStallCheck() = pendingOriginal(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun pendingOriginalSelectionDropsADubAndRefillsWithJapaneseHd() = pendingOriginal(true)
+
+    private fun pendingOriginal(dubFirst: Boolean) {
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"bruno","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"original","audioLanguages":["original"],"onlyAudioLanguages":true,
+            "subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val japanese = org.json.JSONArray().put("ja")
+        fun detail(n: Int) = JSONObject().put("next", n).put("fileId", n.toString().repeat(64))
+            .put("resolution", if (n == 1) 2160 else 1080).put("audio", japanese)
+        val details = org.json.JSONArray((1..3).map(::detail))
+        fun listed(data: JSONObject) = data.put("sources", org.json.JSONArray("[1,2,3]"))
+            .put("originalAudio", japanese).put("sourceDetails", details)
+        fun answer(n: Int) = listed(detail(n)).put("url", "https://fixture.test/$n")
+        val start = android.os.SystemClock.uptimeMillis()
+        phone.answer(listed(JSONObject().put("advance", JSONObject().put("fileId", "a".repeat(64))
+            .put("next", 4).put("reason", "no_source").put("remaining", 3))))
+        idleUntil(start + 1000)
+        assertEquals(1, phone.alternatives.size)
+        phone.alternatives.single().second(answer(1).put("audio", org.json.JSONArray().put("pt").put("ja")))
+        shadowOf(Looper.getMainLooper()).idle()
+        val group = TrackGroup(*listOf("pt", "ja").map {
+            Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()
+        }.toTypedArray())
+        val dub = Tracks(listOf(Tracks.Group(group, false, IntArray(2) { C.FORMAT_HANDLED }, booleanArrayOf(true, false))))
+        PlayerEvents.held = PlayerEvents.Held(0)
+        PlayerEvents.tracks = mapOf("https://fixture.test/1" to dub)
+        try {
+            PlayerEvents.listener.onTracksChanged(dub)
+            ready()
+            assertFalse(player.playWhenReady)
+            assertEquals(listOf(1), player.trackSelectionParameters.overrides[group]?.trackIndices)
+            idleUntil(start + 3500)
+            assertEquals(2, phone.alternatives.size)
+            if (dubFirst) {
+                // The resolver's fresh answer contradicts the listing.
+                phone.alternatives[1].second(answer(2).put("audio", org.json.JSONArray().put("pt")))
+                idleUntil(start + 4500)
+                assertEquals(3, phone.alternatives.size)
+            }
+            val hd = if (dubFirst) 3 else 2
+            phone.alternatives[hd - 1].second(answer(hd))
+            idleUntil(start + 7500)
+            assertEquals(hd, phone.alternatives.size)
+            assertEquals("https://fixture.test/1", player.url)
+            assertFalse(player.playWhenReady)
+            idleUntil(start + 8500)
+            assertEquals("https://fixture.test/$hd", player.url)
+            assertFalse(player.playWhenReady)
+            PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(group.getFormat(1)), false,
+                intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+            assertTrue(player.playWhenReady)
+        } finally {
+            PlayerEvents.held = null
+            PlayerEvents.tracks = emptyMap()
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun originalHoldKeepsTheChallengerWithoutPlayingTheDub() {
+        openOriginal()
+        PlayerEvents.held = PlayerEvents.Held(0)
+        try {
+            ready()
+            val playback = openedPlayback!!
+            val live = LivePlayer(player, "fixture", 1, playback = playback)
+            val clock = SourceRaceTest.Clock()
+            val pending = mutableMapOf<String, (Result<String>) -> Unit>()
+            var winner = ""
+            val race = SourceRace<String, String>(listOf("UHD", "refused", "HD"), { file, _, done -> pending[file] = done },
+                { _, _ -> true }, clock, finished = { winner = it.getOrThrow().first },
+                clock = { clock.now }, episodeTap = 0L, keepsOthers = true, uhd = { it == "UHD" })
+            race.start()
+            clock.advance(1000)
+            pending.getValue("UHD")(Result.success("UHD"))
+            fun observe() = race.observePlayer(player, playback, false, live, 42000)
+            PlayerEvents.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            assertFalse(player.playWhenReady)
+            observe()
+            clock.advance(2000)
+            assertEquals(listOf("UHD", "refused"), pending.keys.toList())
+            pending.getValue("refused")(Result.failure(AlternativeFailure("no_source")))
+            pending.getValue("HD")(Result.success("HD"))
+            clock.advance(5000)
+            live.pause()
+            assertFalse(observe())
+            live.start()
+            assertFalse(player.playWhenReady)
+            assertTrue(observe() && race.mayReplaceOpening(0))
+            playback.remember(live)
+            assertTrue(playback.playWhenReady)
+            race.lost(Exception("stalled"))
+            assertEquals("HD", winner)
+            assertFalse(player.playWhenReady)
+        } finally {
+            PlayerEvents.held = null
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun originalHoldRemembersPauseAndResumeWithoutStartingUnverifiedAudio() {
+        openOriginal()
+        val playback = openedPlayback!!
+        val live = LivePlayer(player, "fixture", 1, playback = playback)
+        live.pause()
+        assertFalse(playback.playWhenReady)
+        live.start()
+        assertTrue(playback.playWhenReady)
+        assertFalse(player.playWhenReady)
+        live.pause()
+        val original = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("ja").build()
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(original), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        assertFalse(player.playWhenReady)
+        live.start()
+        assertTrue(player.playWhenReady)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -500,10 +891,13 @@ class SourceTest {
         return card.contentDescription.toString().substringBefore(",")
     }
 
-    private fun error(events: Player.Listener = PlayerEvents.listener) {
-        events.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+    private fun error(events: Player.Listener = PlayerEvents.listener, code: Int = PlaybackException.ERROR_CODE_IO_UNSPECIFIED) {
+        events.onPlayerError(PlaybackException("unplayable", null, code))
         shadowOf(Looper.getMainLooper()).idle()
     }
+
+    /** This device does not play it: the film does not come back to that file, as it does after a link that broke (#6036). */
+    private fun unplayable() = error(code = PlaybackException.ERROR_CODE_DECODING_FAILED)
 
     /** The server asks with a 404 (#3940): the question reaches the screen from the answer as it comes over HTTP. */
     @Test fun theServersQuestionReachesTheScreen() {
@@ -859,6 +1253,46 @@ class SourceTest {
     private fun assertNoCode(texts: List<String>) =
         assertFalse(texts.toString(), texts.any { "HTTP" in it || "Detalhes:" in it || Regex("[a-z]+_[a-z]+") in it })
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsAfterFailure() {
+        val texts = failedResolution {
+            putExtra("status", 404).putExtra("source", """{"error":"no_source"}""")
+        }
+        assertFalse("Episódio não confirmado" in texts)
+        shownButton("Detalhes da busca").performClick()
+        val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        // A conflict can mean the file lacks enough information to identify the episode.
+        assertTrue(shown.toString(), "Episódio não confirmado" in shown)
+        assertFalse("Outro episódio" in shown)
+        assertTrue("Idioma do áudio incerto" in shown)
+        assertFalse("Sem o áudio pedido" in shown)
+        assertFalse(shown.toString().contains("private"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsWhilePlaying() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        bar("Detalhes").performClick()
+        shownButton("Detalhes da busca").performClick()
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsOpenWithTheRemote() {
+        television()
+        failedResolution {
+            putExtra("status", 404).putExtra("source", """{"error":"no_source"}""")
+        }
+        val button = shownButton("Detalhes da busca")
+        assertTrue(button.requestFocus())
+        press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
+    }
+
     /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
     private fun failedResolution(answer: Intent.() -> Unit): List<String> {
         intent.putExtra("post", true).answer()
@@ -916,7 +1350,7 @@ class SourceTest {
         ready()
         player.seekTo(13000)
         phone.intent.putExtra("status", 502).putExtra("source", "<html>").putExtra("reason", "provider_unavailable")
-        error()
+        unplayable()
         settle()
         assertEquals(2, phone.posts.count { it.first == "resolver" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
@@ -989,9 +1423,15 @@ class SourceTest {
         val discovery = phone.trace.steps().getJSONObject(0).getJSONObject("discovery")
         assertEquals(2, discovery.getInt("failed"))
         assertEquals(1, discovery.getInt("conflicts"))
+        val provider = discovery.getJSONArray("providers").getJSONObject(0)
+        assertEquals("mapped", provider.getString("variant"))
+        assertEquals(513, provider.getInt("raw"))
+        assertEquals(1, provider.getInt("omittedRows"))
+        assertFalse(provider.has("matched"))
+        assertEquals(3300, discovery.getInt("listWaitMs"))
         assertEquals(1900, discovery.getInt("converterMs"))
         assertEquals(4800, discovery.getInt("directMs"))
-        assertEquals(4, discovery.length())
+        assertEquals(6, discovery.length())
         assertFalse(entry.toString().contains("private"))
         phone.finish()
     }
@@ -1237,6 +1677,8 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun thePauseScreenAndTheSidePanelKeepTheMovie() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
+        // Its sound's clock, read late by a busy machine, is at the end of the film: that is over, and not paused.
+        PlayerEvents.at = 13_000
         start()
         fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         player.playWhenReady = false
@@ -1668,22 +2110,42 @@ class SourceTest {
     @Test fun floatingActionsControlTheActiveEpisodeAcrossQualityChanges() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        fun episodeFile(n: Int, height: Int) = source(n).put("resolution", height)
+            .put("originalAudio", org.json.JSONArray().put("pt")).put("audio", org.json.JSONArray().put("pt"))
+        intent.putExtra("post", true).putExtra("source", episodeFile(1, 1080).toString())
         openEpisode()
-        fun prepare(n: Int, height: Int): Player {
-            phone.answer(source(n).put("resolution", height))
-            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
-            return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
-        }
-        val first = prepare(1, 1080)
-        pickQuality("720p")
-        phone.answer(source(2).put("resolution", 720))
-        takes()
+        settle()
+        phone.intent.putExtra("post", false)
         ready()
+        val first = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        pickQuality("720p")
+        val next = episodeFile(2, 720)
+        fun selected(format: Format) = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        PlayerEvents.tracks = mapOf(next.getString("url") to Tracks(listOf(
+            selected(Format.Builder().setSampleMimeType("video/avc").setWidth(1280).setHeight(720).build()),
+            selected(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("pt").build())
+        )))
+        try {
+            phone.answer(next)
+            takes()
+            ready()
+        } finally {
+            PlayerEvents.tracks = emptyMap()
+        }
         val current = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)
         bar("Opções").performClick()
         screen.allViews.single { it.isShown && it.tag == "menu:Janela flutuante" }.performClick()
+        val writes = mutableListOf<JSONObject>()
+        phone.saveEpisode = { body ->
+            writes.add(body)
+            if (writes.size == 1) throw java.io.IOException()
+            val revisions = if (body.getInt("position") == 13000) "[3,6]" else "[4,7]"
+            JSONObject().put("position", body.getInt("position")).put("revisions", org.json.JSONArray(revisions)).toString()
+        }
+        current.seekTo(13000)
+        controller.pause()
         phone.onPictureInPictureModeChanged(true, phone.resources.configuration)
         for (playing in listOf(true, false)) {
             phone.params.actions.single().actionIntent.send()
@@ -1691,7 +2153,14 @@ class SourceTest {
             assertEquals(playing, current.playWhenReady)
         }
         phone.onPictureInPictureModeChanged(false, phone.resources.configuration)
+        controller.resume()
+        current.seekTo(21000)
         phone.finish()
+        controller.pause().stop()
+        phone.worker.runAll()
+        assertEquals(listOf(13000, 13000, 21000), writes.map { it.getInt("position") })
+        assertEquals(writes.first().getString("checkpoint"), writes[1].getString("checkpoint"))
+        assertEquals("[3,6]", writes.last().getJSONArray("revisions").toString())
     }
 
     // Paused: a playing fixture moves the position these compare.
@@ -2272,15 +2741,27 @@ class SourceTest {
         assertEquals(17000L, player.currentPosition)
     }
 
+    private fun startWithSubtitles() {
+        val viewing = JSONObject(intent.getStringExtra("viewing")!!)
+        intent.putExtra("viewing", viewing.put("playbackProfile", JSONObject()
+            .put("subtitleLanguage", "pt-BR").put("subtitlesOnlyWhenAudioDiffers", true)
+            .put("subtitleSize", "medium").put("subtitleStyle", "white")).toString())
+        start()
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
-        start()
+        startWithSubtitles()
         switch()
         pauseAtSeventeenSeconds()
         phone.answer(source(2))
         takes()
         ready()
+        val original = phone.readsByUrl.getValue("https://fixture.test/1")
+        val replacement = phone.readsByUrl.getValue("https://fixture.test/2")
         error()
+        assertFalse(original.cancelled)
+        assertTrue(replacement.cancelled)
         assertEquals("https://fixture.test/1", player.url)
         assertFalse(player.playWhenReady)
         assertEquals(17000L, player.currentPosition)
@@ -2294,16 +2775,25 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun tvKeepsTheRenderedManualChoice() = manualChoice(true)
 
-    private fun manualChoice(tv: Boolean) {
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun manualSwitchKeepsTheWinnerWithTheSameUrl() = manualChoice(false, 1)
+
+    private fun manualChoice(tv: Boolean, link: Int = 2) {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        start()
+        startWithSubtitles()
         switch()
         assertTrue(phone.request.getBoolean("manual"))
-        phone.answer(source(2).put("sources", org.json.JSONArray("[1,2,3]")))
+        val original = phone.readsByUrl.getValue("https://fixture.test/1")
+        phone.answer(source(2).put("url", "https://fixture.test/$link").put("sources", org.json.JSONArray("[1,2,3]")))
         takes()
         ready()
+        val winner = phone.readsByUrl.getValue("https://fixture.test/$link")
+        assertNotSame(original, winner)
+        assertFalse(original.cancelled)
         PlayerEvents.listener.onRenderedFirstFrame()
-        error()
+        assertTrue(original.cancelled)
+        assertFalse(winner.cancelled)
+        unplayable()
         assertEquals(2, phone.resolutions)
         shownButton("Trocar fonte")
     }
@@ -2344,7 +2834,7 @@ class SourceTest {
         phone.answer(source(2).put("fileId", "broken").put("linkId", "opaque").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
         ready()
         player.seekTo(13000)
-        error()
+        unplayable()
         assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
         phone.answer(JSONObject("""{"error":"provider_unavailable","status":502,"failures":{"dead":"no_source"}}"""))
         shownButton("Tentar novamente").performClick()
@@ -2383,12 +2873,12 @@ class SourceTest {
             })
         }
         start()
-        error()
+        unplayable()
         if (exhausted) phone.answer(JSONObject("""{"error":"no_source"}"""))
         else {
             phone.answer(source(2))
             ready()
-            error()
+            unplayable()
             shownButton("Abrir no VLC").performClick()
             assertEquals("https://fixture.test/2", shadowOf(app).nextStartedActivity.dataString)
         }
@@ -2406,7 +2896,7 @@ class SourceTest {
         phone.answer(source(n))
         ready()
         assertEquals(13000L, player.currentPosition)
-        error()
+        unplayable()
         assertEquals(3, phone.resolutions)
     }
 
@@ -2497,7 +2987,7 @@ class SourceTest {
             .put("sourceDetails", org.json.JSONArray((1..files).map { JSONObject().put("next", it).put("fileId", "file-$it") }))
         phone.answer(answer(1, 2))
         ready()
-        error()
+        unplayable()
         phone.answer(JSONObject("""{"error":"no_source"}"""))
         shownButton("Trocar fonte").performClick()
         sourceCards().single { it.contentDescription.startsWith("Fonte 2") }.performClick()
@@ -2519,6 +3009,8 @@ class SourceTest {
     @Test fun aChosenSourceThatStopsWithNoneLeftSaysSo() {
         chosenSourceStalls(files = 2)
         assertTrue(phone.request.getBoolean("manual"))
+        // Its own place first, for 2 minutes (#6036).
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("parou de avançar") })
     }
 
@@ -2633,7 +3125,7 @@ class SourceTest {
         val details = org.json.JSONArray((1..3).map { JSONObject().put("next", it).put("fileId", file(it)) })
         phone.answer(source(1).put("fileId", file(1)).put("sources", org.json.JSONArray("[1,2,3]")).put("sourceDetails", details))
         ready()
-        error()
+        unplayable()
         assertEquals(2, phone.alternatives.size)
         phone.alternatives[0].second(JSONObject("""{"error":"invalid_key","status":403}"""))
         shadowOf(Looper.getMainLooper()).idle()

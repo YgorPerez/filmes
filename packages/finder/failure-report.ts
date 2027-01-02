@@ -93,8 +93,9 @@ type FailedPlay = {
    * (Real-Debrid's gave no film, and she is asked what to do),
    * `media_silent`, `seek_elsewhere`, `wrong_audio`, `wrong_subtitle`
    * (#2926), `media_paused`, `picture_stutter`, `missed_quality`,
-   * `missed_audio` (#4057), `slow_start` (#4420); or `reported`, when she said
-   * so and nothing had failed (#2928). `status`: the HTTP one that came with
+   * `missed_audio` (#4057), `slow_start` (#4420), `original_unknown` (nobody
+   * knows the title's own language, #6130); or `reported`, when she said so
+   * and nothing had failed (#2928). `status`: the HTTP one that came with
    * it. */
   status?: number
   /** How long the play waited before its first frame or before she left, in

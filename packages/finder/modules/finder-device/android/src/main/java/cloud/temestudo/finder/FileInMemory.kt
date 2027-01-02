@@ -604,7 +604,7 @@ internal class KeptPeriod(val real: MediaPeriod, private val backstage: Backstag
     private var waits = false
     /** A decoder took some of what is held. */
     private var taken = false
-    private val behind get() = backstage?.live == false
+    private val behind get() = backstage?.holds == true
 
     private fun begin(at: Long) = real.prepare(object : MediaPeriod.Callback {
         override fun onPrepared(period: MediaPeriod) {

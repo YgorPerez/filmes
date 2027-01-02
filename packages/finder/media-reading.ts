@@ -2,18 +2,50 @@
 // another film has it wait (#5001). The browser reads a plain address by
 // itself; a stream the page builds and a playlist each say their own way.
 
+import { isShortEpisode } from '@filmes/engine/episode-duration'
+import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
 import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
+  firstFragmentAt?: number
+  /** The segments the Motor is making or bringing, by the kind of each. */
+  asked?: Map<string, object>
+  /** Only a closed media playlist knows its full length. */
+  playlistDuration?: () => number | undefined
   /** It holds all it may, and reads no more for now. */
   rests: () => boolean
   /** Reads no more while `on`. */
   hold: (on: boolean) => void
 }
 const readings = new WeakMap<HTMLVideoElement, Reading>()
+
+/** An open playlist only describes a window, even if that window is long.
+ * A closed rendition knows its duration before the element catches up. */
+export function episodeSeconds(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+) {
+  const playlist = runtime && readings.get(video)?.playlistDuration
+  return playlist ? playlist() : video.duration
+}
+
+/** An early end can prove a short play, never a complete open playlist. */
+export function episodeLength(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+  ended = video.ended,
+) {
+  if (!runtime) return
+  const seconds = episodeSeconds(video, runtime)
+  if (seconds === undefined) {
+    if (ended && isShortEpisode(video.duration * 1000, runtime)) return 'short'
+    return 'pending'
+  }
+  if (isShortEpisode(seconds * 1000, runtime)) return 'short'
+}
 
 const heldBack = new WeakSet<HTMLVideoElement>()
 const deliveries = new WeakMap<HTMLVideoElement, Delivery | null>()
@@ -98,6 +130,45 @@ const native = (element: HTMLVideoElement): Reading => ({
 const readingOf = (element: HTMLVideoElement) =>
   readings.get(element) ?? native(element)
 
+/** Only the first main media request proves the playlist opened. An init
+ * segment, a subtitle or another attempt cannot buy more startup time. */
+export function fragmentLoading(
+  element: HTMLVideoElement,
+  fragment: { type: string; sn: number | 'initSegment' },
+) {
+  const reading = readings.get(element)
+  if (reading && fragment.type === 'main' && typeof fragment.sn === 'number')
+    reading.firstFragmentAt ??= performance.now()
+}
+
+export const firstFragmentAt = (element: HTMLVideoElement) =>
+  readings.get(element)?.firstFragmentAt
+
+/** The reader of `element` asked the Motor for a segment of this `kind`. One
+ * that fails stays asked while hls.js asks for it again. Gives how to say that
+ * it came, or that nobody wants it any more. */
+export function askSegment(element: HTMLVideoElement, kind: string) {
+  const reading = readings.get(element)
+  if (!reading) return
+  const asked = (reading.asked ??= new Map())
+  const request = {}
+  asked.set(kind, request)
+  return () => {
+    if (asked.get(kind) === request) asked.delete(kind)
+  }
+}
+
+/** No segment comes any more: hls.js gave up. */
+export const forgetSegments = (element: HTMLVideoElement) =>
+  readings.get(element)?.asked?.clear()
+
+/** Whether the film stands with nothing ahead of it and the Motor owes the
+ * segment that goes there. It is slow then, and not stuck: the Motor answers
+ * once it gives up (#6022). */
+export const awaitsSegment = (element: HTMLVideoElement) =>
+  Boolean(readings.get(element)?.asked?.size) &&
+  heldTo(element) - element.currentTime * 1000 < 1000
+
 /** Whether the browser reads the file by itself, from its own address. */
 export const readsAlone = (element: HTMLVideoElement, url: string) =>
   !readings.has(element) &&
@@ -114,7 +185,7 @@ export function holdReading(element: HTMLVideoElement, on: boolean) {
 }
 
 /** Where the film that `element` holds around its place ends, in ms. */
-export const heldTo = (element: HTMLVideoElement) =>
+export const heldTo = (element: HTMLMediaElement) =>
   heldUntil(element.buffered, element.currentTime) * 1000
 
 /** What a file's buffer may lack of its end, in ms. */
@@ -138,8 +209,255 @@ export function lookAt(
   }
 }
 
-type Playlist = {
+/** A master has no proof that two renditions carry the same episode cut,
+ * dialogue and cues at the handoff. Keep just the startup rendition before
+ * hls.js starts loading. Even error recovery cannot switch to another cut. */
+export function pinEpisode(
+  engine: {
+    levels: readonly { height: number }[]
+    firstAutoLevel: number
+    removeLevel(index: number): void
+  },
+  picked: number | undefined,
+  ceiling: number,
+) {
+  const { levels } = engine
+  // A direct media playlist (the Motor's remux) has no variant heights.
+  if (levels.length === 1 && !levels[0]!.height) return true
+  const first =
+    picked === undefined
+      ? engine.firstAutoLevel
+      : levels.findIndex((level) => level.height === picked)
+  let keep = first
+  if (!levels[first]?.height || levels[first]!.height > ceiling) {
+    if (picked !== undefined) return false
+    keep = levels.findIndex(
+      (level) => level.height > 0 && level.height <= ceiling,
+    )
+    if (keep < 0) return false
+  }
+  for (let index = levels.length - 1; index >= 0; index--)
+    if (index !== keep) engine.removeLevel(index)
+  return true
+}
+
+/** Resolver evidence for a complete VOD rendition. The timeline identifies
+ * the source clock, edits the full ordered cut list. Never infer either from
+ * durations, filenames, group labels or nominal fragment start times. */
+export type EpisodeRendition = {
+  local?: boolean
+  uri: string
+  episode: string
+  duration: number
+  timeline: string
+  edits: string
+  audio: string
+  subtitles: string | null
+}
+
+type EpisodeEngine = {
+  media: HTMLMediaElement | null
+  firstAutoLevel: number
+  currentLevel: number
+  autoLevelCapping: number
+  nextAutoLevel?: number
+  bandwidthEstimate: number
+  audioTrack: number
+  audioTracks: readonly { groupId: string; url: string; lang?: string }[]
+  levels: readonly {
+    uri: string
+    height: number
+    bitrate: number
+    videoCodec?: string
+    audioGroups?: (string | undefined)[]
+    subtitleGroups?: (string | undefined)[]
+  }[]
+  removeLevel(index: number): void
+}
+
+/** Only widen the reader's choice for future fragments. No seek, flush,
+ * replacement element, or change to an external cue track. */
+export function followEpisode(
+  engine: EpisodeEngine,
+  episode: string,
+  originals: readonly string[],
+  proof: readonly EpisodeRendition[],
+  ceiling: number,
+) {
+  const video = engine.media
+  const first = engine.levels[engine.firstAutoLevel]
+  if (!video || !first?.height || first.height > ceiling || !first.videoCodec)
+    return
+  const evidence = (uri: string) => {
+    const matches = proof.filter(
+      (item) => item.uri === uri && item.episode === episode,
+    )
+    return matches.length === 1 ? matches[0] : undefined
+  }
+  const base = evidence(first.uri)
+  const group = first.audioGroups?.[0]
+  // Only external page cues or captions off. In-band cues cannot be proven.
+  if (
+    !base?.timeline ||
+    !base.edits ||
+    !base.audio ||
+    !originals.length ||
+    base.subtitles !== null ||
+    !group ||
+    first.audioGroups?.length !== 1 ||
+    first.subtitleGroups?.length ||
+    !Number.isFinite(base.duration) ||
+    base.duration <= 0
+  )
+    return
+  for (let i = engine.levels.length - 1; i >= 0; i--) {
+    const level = engine.levels[i]!
+    if (level === first) continue
+    const item = evidence(level.uri)
+    if (
+      !item ||
+      item.local !== base.local ||
+      item.timeline !== base.timeline ||
+      item.edits !== base.edits ||
+      item.audio !== base.audio ||
+      item.subtitles !== null ||
+      item.duration !== base.duration ||
+      level.videoCodec !== first.videoCodec ||
+      level.audioGroups?.length !== 1 ||
+      level.audioGroups[0] !== group ||
+      level.subtitleGroups?.length ||
+      level.height <= first.height ||
+      level.height > ceiling ||
+      level.bitrate <= 0
+    )
+      engine.removeLevel(i)
+  }
+  engine.autoLevelCapping = 0
+  const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  let stopped = false
+  function cancel() {
+    if (stopped) return
+    stopped = true
+    video?.removeEventListener('timeupdate', check)
+    for (const event of events) video?.removeEventListener(event, cancel)
+    if (engine.media === video) {
+      engine.autoLevelCapping = Math.max(0, engine.currentLevel)
+      if (base?.local) engine.nextAutoLevel = engine.autoLevelCapping
+    }
+  }
+  function check() {
+    if (
+      !video ||
+      engine.media !== video ||
+      video.error ||
+      video.seeking ||
+      video.ended ||
+      video.paused
+    )
+      return cancel()
+    const reserve = heldTo(video) - video.currentTime * 1000
+    if (
+      base?.local &&
+      reserve < 20000 &&
+      video.duration - video.currentTime > 20
+    ) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
+    const voice = engine.audioTracks[engine.audioTrack]
+    if (
+      !base ||
+      video.readyState < 3 ||
+      !Number.isFinite(video.duration) ||
+      Math.abs(video.duration - base.duration) > 0.00001 ||
+      !(video.currentTime > 0) ||
+      video.currentTime >= video.duration ||
+      reserve < 20000 ||
+      engine.currentLevel < 0 ||
+      !Number.isFinite(engine.bandwidthEstimate)
+    )
+      return
+    const spoken = voice?.lang && languageBase(voice.lang)
+    if (
+      !spoken ||
+      !voice ||
+      voice.url !== base.audio ||
+      voice.groupId !== group ||
+      !originals.some((tag) => languageBase(tag) === spoken)
+    )
+      return cancel()
+    // The loopback rate includes encoding time. A solid-colour picture
+    // can cost as much to decode but transfer almost no bytes. Both tiers
+    // read the same input. Spend only the reserve already in the element.
+    if (base.local && engine.levels.length === 2) {
+      engine.autoLevelCapping = 1
+      engine.nextAutoLevel = 1
+      return
+    }
+    let cap = 0
+    while (
+      engine.levels[cap + 1] &&
+      engine.levels[cap + 1]!.bitrate * 1.25 <= engine.bandwidthEstimate
+    )
+      cap++
+    engine.autoLevelCapping = cap
+  }
+  for (const event of events) video.addEventListener(event, cancel)
+  video.addEventListener('timeupdate', check)
+  // hls.js can report no growth on a level switch after MSE already
+  // holds the entire fragment. Require continuous A/V up to its end.
+  function onError(
+    _event: string,
+    data: {
+      details: string
+      fatal: boolean
+      frag?: { type: string; start: number; end: number }
+    },
+  ) {
+    const frag = data.frag
+    if (
+      base?.local &&
+      video &&
+      engine.media === video &&
+      !video.error &&
+      !video.paused &&
+      !video.seeking &&
+      data.details === 'bufferAppendNoProgress' &&
+      data.fatal === false &&
+      frag?.type === 'main' &&
+      frag.start >= video.currentTime &&
+      frag.end > frag.start
+    ) {
+      const ranges = video.buffered
+      for (let i = 0; i < ranges.length; i++)
+        if (
+          ranges.start(i) <= video.currentTime &&
+          ranges.end(i) + 0.001 >= frag.end
+        )
+          return
+    }
+    cancel()
+    // currentLevel is the frame on screen, which may already be UHD.
+    // Let hls.js retry the same sequence number on the proven low tier.
+    if (base?.local && engine.media === video) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
+  }
+  // hls.js clears nextAutoLevel on FRAG_LOADED. Recheck reserve
+  // before it asks for another fragment, even between timeupdates.
+  function loaded() {
+    if (!stopped && base?.local && engine.autoLevelCapping === 1) check()
+  }
+  return Object.assign(cancel, { onError, loaded })
+}
+
+export type Playlist = {
   readonly engine: {
+    readonly currentLevel?: number
+    readonly levels?: readonly {
+      details?: { live: boolean; totalduration: number } | null
+    }[]
     readonly config: { maxBufferLength: number; maxMaxBufferLength?: number }
     startLoad?: () => void
     stopLoad?: () => void
@@ -158,6 +476,19 @@ export function playlistReading(
   const own = native(element)
   let held = false
   return {
+    playlistDuration() {
+      const engine = media()?.engine
+      const levels = engine?.levels
+      const index = levels?.length === 1 ? 0 : engine?.currentLevel
+      const details = index === undefined ? undefined : levels?.[index]?.details
+      if (!engine && element.ended) return element.duration
+      if (
+        details?.live === false &&
+        Number.isFinite(details.totalduration) &&
+        details.totalduration > 0
+      )
+        return details.totalduration
+    },
     rests() {
       const engine = media()?.engine
       if (!engine) return own.rests()

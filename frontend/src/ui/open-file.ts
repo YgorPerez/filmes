@@ -285,12 +285,14 @@ async function relay(
  * them (#2936): choosing one tries it again. */
 export async function listTracks(
   url: string,
-  { converted, proxy, read }: OtherReaders = {},
+  { converted, proxy, read, signal, unread }: OtherReaders = {},
 ) {
   const file = await openTracks(url, {
     preferOriginal: true,
     converted: converted && { ...converted, ask: converted.about },
     proxy,
+    signal,
+    unread,
   })
   if (file) read?.(file)
   if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file

@@ -77,7 +77,7 @@ async function opens(files: File[], converter = 200) {
       if (action === 'conversao') {
         const { download } = body as { download: string }
         asked.push(download)
-        return { status: converter, body: { download } }
+        return { status: converter, body: { download, audio: [] } }
       }
       const { from } = body as { from: number }
       const file = files[from]
@@ -188,7 +188,7 @@ test('after a converted file that gave nothing the next one has less time, until
   const given: Given[] = []
   const sources = titleSources(
     async (action, body) => {
-      if (action === 'conversao') return { status: 200, body: {} }
+      if (action === 'conversao') return { status: 200, body: { audio: [] } }
       const next = (body as { from: number }).from + 1
       const detail = { ...plain, next, codec: 'HEVC' }
       return {
@@ -244,7 +244,7 @@ test.each([451, 503])(
     const alias = { ...plain, next: 2, fileId: 'a' }
     const sources = titleSources(
       async (action, body) => {
-        if (action === 'conversao') return { status, body: {} }
+        if (action === 'conversao') return { status, body: { audio: [] } }
         const { manual, from, failedFiles } = body as {
           manual?: boolean
           from: number
@@ -322,7 +322,7 @@ test('a file whose conversion went silent is asked again when she picks it by ha
   let status = 503
   const sources = titleSources(
     async (action, body) => {
-      if (action === 'conversao') return { status, body: {} }
+      if (action === 'conversao') return { status, body: { audio: [] } }
       if ((body as { from: number }).from)
         return { status: 404, body: { error: 'no_source' } }
       return {
@@ -396,7 +396,7 @@ async function converting(
       // A lost count.
       return null
     }
-    if (action === 'conversao') return { status: 200, body: {} }
+    if (action === 'conversao') return { status: 200, body: { audio: [] } }
     const { from, failedFiles = [] } = body as {
       from: number
       failedFiles?: string[]

@@ -59,7 +59,7 @@ class TorrentPlaybackTest {
             }.build(), store)
         }
         /** Reads the start of the file, as the subtitles' hash and the player do. */
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             if (!hashes) return FoundSubtitles(emptyList())
             val source = video!!.createDataSource()
             source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), 0, 5))
@@ -73,7 +73,7 @@ class TorrentPlaybackTest {
         val debrid = mutableListOf<String>()
         var ready = emptyMap<String, JSONObject>()
         var torrents = emptyMap<String, JSONObject>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             // The addon that had still to answer never does.
             if (!body.has("expectedFile")) return
             val file = body.getString("expectedFile")
@@ -319,9 +319,48 @@ class TorrentPlaybackTest {
         after(18)
         assertFalse("last torrent closed on first in-place stall retry", 'b' in removed())
         assertEquals(url, video.view!!.player!!.url)
-        // A second stall without recovering terminates playback.
-        after(18)
+        // The only one left has its place for 2 minutes, with its torrent open (#6036), and then the play ends.
+        after(90)
+        assertEquals(url, video.view!!.player!!.url)
+        assertFalse('b' in removed())
+        after(40)
         assertNull(video.view?.player)
+        assertTrue('b' in removed())
+        controller.pause().stop().destroy()
+    }
+
+    /** #6036: the search closes the player, finds nothing, and the same torrent opens again where the film was. */
+    @Test fun aTorrentThatStoppedOpensAgainAfterASearchThatFoundNothing() {
+        phone.answer(torrent('a', 1).put("fileId", "file1").put("sources", JSONArray("[1,2]")).put("remaining", 1))
+        playing('a')
+        video.view!!.player!!.settle()
+        fake.stats = """{"peers":12,"downloadSpeed":0,"unique":30}"""
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        val before = phone.asked.size
+        for (second in 0 until 60) if (phone.asked.size == before) after(1)
+        assertEquals("${removed()} ${fake.paths()}", before + 1, phone.asked.size)
+        assertNull("The search closed the player", video.view?.player)
+        val opened = fake.paths().count { it.endsWith("/create") }
+        var held: JSONObject? = null
+        for (step in 0 until 4) if (fake.paths().count { it.endsWith("/create") } == opened) {
+            phone.answer(JSONObject().put("error", "no_source"))
+            // The engine has not opened it, there is no player, and the phone still holds the film (#6050).
+            fun waits() = phone.state().optJSONObject("loading")?.optJSONObject("held")
+            waits()?.let { heard ->
+                assertNull(video.view?.player)
+                phone.receive(JSONObject(heard.toString()).put("type", "seek").put("position", 40_000))
+                phone.receive(JSONObject(waits().toString()).put("type", "pause"))
+                held = waits()
+            }
+            idle()
+        }
+        assertEquals(opened + 1, fake.paths().count { it.endsWith("/create") })
+        assertTrue(video.view!!.player!!.url!!.contains("a".repeat(40)))
+        assertEquals(40_000, held!!.getInt("position"))
+        assertFalse(held!!.getBoolean("playing"))
+        assertEquals(40_000L, openedPlayback!!.positionMs)
+        assertFalse(video.view!!.player!!.playWhenReady)
         controller.pause().stop().destroy()
     }
 
@@ -591,6 +630,15 @@ class TorrentPlaybackTest {
         profile("pt-BR")
         playedLinkTo(17_000, debrid().among(hers))
         phone.store.saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true)
+        startsAtOnce()
+    }
+
+    /** The voice she picked in it is why she comes back to it, and no reason to ask the server first (#6156). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneWithTheVoiceShePickedStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers))
+        phone.store.saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true, voice = "en")
         startsAtOnce()
     }
 

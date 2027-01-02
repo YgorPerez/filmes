@@ -5,9 +5,17 @@ import {
   styledDefault,
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { appearanceOf } from '@filmes/finder/subtitle-appearance'
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
+import { SubtitleCues } from './subtitle-cue'
 
 type Body = Record<string, unknown>
 let asked: { body: Body; answer: (source: object) => Promise<void> }[]
@@ -348,6 +356,80 @@ it('starts the one track that says no language when the source promised hers (#5
   expect([dubbed.enabled, unnamed.enabled]).toEqual([false, true])
 })
 
+it.each(['change', 'addtrack'])(
+  'keeps only the chosen dialogue when HLS enables another track on %s',
+  async (event) => {
+    const opening = open({
+      ...film,
+      profile: { ...film.profile, preferredAudioLanguage: 'original' },
+    })
+    function dialogue(language: string, id: string, startTime: number) {
+      const cue = {
+        startTime,
+        endTime: startTime + 2.28,
+        text: language,
+        line: 'auto',
+        position: 'auto',
+        getCueAsHTML: () => document.createTextNode(language),
+      }
+      return Object.assign(new EventTarget(), {
+        id,
+        language,
+        kind: 'subtitles',
+        mode: 'disabled',
+        cues: [cue],
+      })
+    }
+    const english = dialogue('eng', 'file', 3)
+    const brazilian = dialogue('pt-BR', 'finder-imdb-0', 0.288)
+    const tracks = [english, brazilian]
+    if (event === 'addtrack') tracks.reverse()
+    const text = Object.assign(new EventTarget(), tracks, { length: 2 })
+    Object.defineProperty(opening.video, 'textTracks', { value: text })
+    await opening.play()
+    await asked[0]!.answer({
+      ...found('original', 'en'),
+      originalAudio: ['en'],
+    })
+    await opening.show()
+    opening.video.currentTime = 2.007
+    const overlay = render(
+      <SubtitleCues
+        video={opening.video}
+        room={{ top: 0, bottom: 0 }}
+        appearance={appearanceOf(film.profile)}
+        sample={false}
+      />,
+    )
+    function enable(track: typeof english) {
+      act(() => {
+        track.mode = 'showing'
+        text.dispatchEvent(new Event(event))
+      })
+    }
+    enable(english)
+    expect(overlay.container.textContent).toBe('pt-BR')
+    expect(english.mode).toBe('disabled')
+    act(() => {
+      opening.video.currentTime = 4
+      opening.video.dispatchEvent(new Event('timeupdate'))
+    })
+    expect(overlay.container.textContent).toBe('')
+    await opening.pick((viewing) => viewing.pickSubtitles('eng'))
+    enable(brazilian)
+    expect(overlay.container.textContent).toBe('eng')
+    expect(brazilian.mode).toBe('disabled')
+    await opening.pick((viewing) => viewing.pickSubtitles(null))
+    const late = dialogue('eng', 'late', 3)
+    Object.assign(text, { 2: late, length: 3 })
+    enable(late)
+    expect(overlay.container.textContent).toBe('')
+    expect(late.mode).toBe('disabled')
+    expect(asked).toHaveLength(1)
+    await opening.leave()
+  },
+)
+
 it('starts the original without text and follows late Brazilian dialogue until a manual choice', async () => {
   const opening = open({
     ...film,
@@ -371,12 +453,14 @@ it('starts the original without text and follows late Brazilian dialogue until a
   opening.video.dispatchEvent(new Event('loadedmetadata'))
   expect(audio.enabled).toBe(true)
   opening.video.currentTime = 23
-  function arrive(language: string, id: string) {
-    const track = { id, language, kind: 'subtitles', mode: 'disabled' }
+  function arrive(language: string, id: string, mode = 'disabled') {
+    const track = { id, language, kind: 'subtitles', mode }
     Object.assign(text, { [text.length++]: track })
     text.dispatchEvent(new Event('addtrack'))
     return track
   }
+  const english = arrive('eng', 'default', 'showing')
+  expect(english.mode).toBe('disabled')
   const generic = arrive('pt', 'file')
   expect(generic.mode).toBe('showing')
   const exact = arrive('pt-BR', 'finder-imdb-0')

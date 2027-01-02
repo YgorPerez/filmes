@@ -266,6 +266,76 @@ test("the site sends its film to a TV's browser, which plays it and obeys both r
   }
 })
 
+test('the paired TV draws the selected PT-BR track across seeks and switches', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { living, tv, refused } = await pairedTv(browser, page, baseURL!)
+  try {
+    await keepPositionsInPage(page)
+    const pairing = (await living.cookies()).find(
+      ({ name }) => name === 'local-tv',
+    )
+    if (!pairing) throw new Error('Missing TV pairing cookie')
+    const tracks = ['i-full', 'external'].map((id) => ({
+      id,
+      url: '/api/legendas/' + id + '.vtt',
+      language: 'pt-BR',
+      match: 'hash',
+    }))
+    await tv.route('**/api/tv/legendas', (route) =>
+      route.fulfill({ json: { subtitles: tracks } }),
+    )
+    for (const { id, url } of tracks) {
+      await tv.route('**' + url, async (route) => {
+        const cookie = await route.request().headerValue('cookie')
+        if (
+          id === 'i-full' &&
+          !cookie?.split('; ').includes('local-tv=' + pairing.value)
+        )
+          return route.fulfill({ status: 404 })
+        const [first, later] =
+          id === 'i-full' ? ['Oi!', 'Até amanhã!'] : ['Olá!', 'Tchau!']
+        return route.fulfill({
+          contentType: 'text/vtt',
+          body: `WEBVTT\n\n00:00.000 --> 00:08.000\n${first}\n\n00:08.000 --> 00:59.000\n${later}\n`,
+        })
+      })
+    }
+    await sendsFilm(page)
+    const line = tv.locator('.cues span')
+    await expect(line).toHaveText('Oi!')
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(tv.getByText('Pausado')).toBeVisible()
+    await page.getByRole('button', { name: 'Avançar 10 s' }).click()
+    await expect(line).toHaveText('Até amanhã!')
+    await snap(page, info, 'paired-remote')
+    await snap(tv, info, 'paired-cue')
+    const captions = page.getByRole('button', { name: 'Legenda', exact: true })
+    const sheet = page.getByRole('dialog', { name: 'Legenda' })
+    const versions = sheet.getByRole('button', { name: /Português/ })
+    await captions.press('Enter')
+    await expect(versions).toHaveCount(2)
+    await expect(versions.first()).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'paired-versions')
+    await versions.last().press('Enter')
+    await expect(line).toHaveText('Tchau!')
+    await expect(line).toBeVisible()
+    await snap(tv, info, 'paired-external')
+    await page.getByRole('button', { name: 'Voltar 10 s' }).click()
+    await expect(line).toHaveText('Olá!')
+    await captions.click()
+    await expect(versions.last()).toHaveAttribute('aria-pressed', 'true')
+    await versions.first().click()
+    await expect(line).toHaveText('Oi!')
+    expect(refused).toEqual([])
+  } finally {
+    await living.close()
+  }
+})
+
 test("a TV's browser asks for the PIN and for OK, draws the subtitle, and says what the Casa lacks", async ({
   page,
   browser,

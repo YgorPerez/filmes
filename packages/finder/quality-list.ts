@@ -39,15 +39,13 @@ export const lineNote = ({ note, proof }: QualityLine) =>
 export type Asked = {
   /** The quality she picked for the title; none is Automática. */
   picked?: number
-  /** She picked it for this very play: the ones above it have an order. */
-  anyAudio?: boolean
   /** The audio languages this play asks for; `original` stands for the
    * title's own. */
   languages: readonly string[]
   original?: readonly string[]
 }
 
-export type Qualities = Omit<Asked, 'anyAudio'> & {
+export type Qualities = Asked & {
   details: readonly SourceDetail[]
   /** The number of the source playing. */
   playing?: number
@@ -205,7 +203,7 @@ export function qualityNotice(
  * her language, whether it is ready, the height from the picked one down, then
  * up. None in Automática. */
 function placeIn(asked: Asked) {
-  const { picked, anyAudio } = asked
+  const { picked } = asked
   const distanceOf = distance(asked)
   return ({ resolution = 0, ...detail }: PlacedFile) => {
     if (picked === undefined) return []
@@ -219,7 +217,7 @@ function placeIn(asked: Asked) {
       // language, and before any other language (#4669).
       Number(detail.toFetch === true),
       down,
-      anyAudio && above ? resolution : 0,
+      above ? resolution : 0,
       away,
     ]
   }
@@ -243,8 +241,11 @@ export function replacesFilm(
   { picked, languages, original }: Asked,
   opened: PlacedFile,
   playing: PlacedFile,
+  episode = false,
 ) {
   if (picked === undefined) return true
+  // Keep the current episode until she accepts a different quality.
+  if (episode && opened.resolution !== picked) return false
   const placeOf = placeIn({ picked, languages, original })
   // The film is there, however it came to be, and the quality she picked herself is
   // waited for over it.
@@ -271,9 +272,8 @@ export const wellKnown = (file: SourceDetail) =>
  * play by itself goes first, though a late addon numbered it last (#3239).
  * With a quality picked, its files come first, then the next qualities down,
  * then the ones above it, all in her language before any in another (#4669).
- * Above one picked for this play the nearest goes first; one kept from another
- * play has no order there. In a height, what names no language comes after
- * hers (#3778). */
+ * Above it the nearest goes first (#5985). In a height, what names no language
+ * comes after hers (#3778). */
 export function fallbackTiers(
   details: readonly SourceDetail[],
   asked: Asked,

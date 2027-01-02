@@ -20,6 +20,8 @@ import {
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
 import {
   holdReading,
+  pinEpisode,
+  followEpisode,
   playlistReading,
   readingRests,
 } from '@filmes/finder/media-reading'
@@ -240,6 +242,189 @@ async function restsPast(seconds: number) {
   return until
 }
 
+test('only the requested episode rendition remains available to the reader', () => {
+  const level = (height: number) => ({
+    height,
+    audioGroups: ['voices'],
+    subtitleGroups: ['dialogue'],
+    details: {
+      fragments: [{ start: 0, duration: 40, cc: 0, programDateTime: 1000 }],
+    },
+  })
+  const levels = [level(720), level(1080), level(2160)]
+  const engine = {
+    levels,
+    firstAutoLevel: 0,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  const high = levels[2]
+  expect(pinEpisode(engine, 2160, 2160)).toBe(true)
+  expect(levels).toEqual([high])
+  expect(pinEpisode(engine, 1080, 2160)).toBe(false)
+})
+
+function episodeReader(local: boolean) {
+  const video = document.createElement('video')
+  let bufferedEnd = 45
+  Object.defineProperties(video, {
+    currentTime: { value: 7 },
+    duration: { value: local ? 89.999999 : 90 },
+    paused: { value: false },
+    readyState: { value: 4 },
+    buffered: {
+      value: { length: 1, start: () => 0, end: () => bufferedEnd },
+    },
+  })
+  const level = (height: number) => ({
+    height,
+    uri: 'https://vod.example/' + height,
+    videoCodec: 'avc1',
+    audioGroups: ['a'],
+    bitrate: height * 1000,
+  })
+  const levels = [level(720), level(1080), level(2160)]
+  const engine = {
+    media: video,
+    levels,
+    firstAutoLevel: 0,
+    currentLevel: 0,
+    autoLevelCapping: -1,
+    bandwidthEstimate: local ? 1000 : 5_000_000,
+    nextAutoLevel: 0,
+    audioTrack: 0,
+    audioTracks: [{ groupId: 'a', url: 'https://vod.example/de', lang: 'de' }],
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  const proof = levels.map(({ uri, height }) => ({
+    uri,
+    episode: 'tt123',
+    local,
+    duration: 90,
+    timeline: 'source-clock',
+    edits: height === 2160 ? 'recut' : 'theatrical',
+    audio: 'https://vod.example/de',
+    subtitles: null,
+  }))
+  const release = followEpisode(engine, 'tt123', ['de'], proof, 2160)
+  return {
+    video,
+    levels,
+    engine,
+    release,
+    bufferTo: (end: number) => {
+      bufferedEnd = end
+      video.dispatchEvent(new Event('timeupdate'))
+    },
+  }
+}
+
+test('the Motor sustains a covered switch but releases low reserve and incomplete appends', () => {
+  const { engine, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  expect(engine.nextAutoLevel).toBe(1)
+  engine.nextAutoLevel = -1
+  release?.loaded()
+  expect(engine.nextAutoLevel).toBe(1)
+  bufferTo(26)
+  expect(engine.nextAutoLevel).toBe(0)
+  expect(engine.autoLevelCapping).toBe(0)
+  bufferTo(45)
+  expect(engine.nextAutoLevel).toBe(1)
+  const warning = {
+    details: 'bufferAppendNoProgress',
+    fatal: false,
+    frag: { type: 'main', start: 32, end: 40 },
+  }
+  release?.onError('hlsError', warning)
+  expect(engine.autoLevelCapping).toBe(1)
+  release?.onError('hlsError', {
+    ...warning,
+    frag: { ...warning.frag, end: 48 },
+  })
+  expect(engine.autoLevelCapping).toBe(0)
+
+  bufferTo(60)
+  expect(engine.nextAutoLevel).toBe(0)
+})
+
+test.each(['bufferStalledError', 'fragLoadError', 'bufferAppendNoProgress'])(
+  'a real %s stops the Motor upgrade',
+  (details) => {
+    const { engine, release, bufferTo } = episodeReader(true)
+    bufferTo(45)
+    release?.onError('hlsError', {
+      details,
+      fatal: details === 'bufferAppendNoProgress',
+      frag: { type: 'main', start: 32, end: 40 },
+    })
+    bufferTo(60)
+    expect(engine.nextAutoLevel).toBe(0)
+  },
+)
+
+test('a failed high fragment returns to the low cut even after UHD is visible', () => {
+  const { engine, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  engine.currentLevel = 1
+  release?.onError('hlsError', {
+    details: 'fragLoadError',
+    fatal: false,
+    frag: { type: 'main', start: 32, end: 40 },
+  })
+  bufferTo(60)
+  expect(engine.autoLevelCapping).toBe(0)
+  expect(engine.nextAutoLevel).toBe(0)
+})
+
+test.each(['pause', 'seeking', 'error', 'emptied', 'detach', 'local'])(
+  'a verified episode can improve until %s',
+  (event) => {
+    const { video, levels, engine, release } = episodeReader(event === 'local')
+    expect(levels.map((l) => l.height)).toEqual([720, 1080])
+    expect(engine.autoLevelCapping).toBe(0)
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(engine.autoLevelCapping).toBe(1)
+    expect(engine.nextAutoLevel).toBe(event === 'local' ? 1 : 0)
+    if (event === 'detach') release?.()
+    else video.dispatchEvent(new Event(event === 'local' ? 'seeking' : event))
+    expect(engine.nextAutoLevel).toBe(0)
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(engine.autoLevelCapping).toBe(0)
+    release?.()
+  },
+)
+
+test('automatic startup keeps its first rendition', () => {
+  const levels = [720, 1080, 2160].map((height) => ({ height }))
+  const engine = {
+    levels,
+    firstAutoLevel: 1,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  expect(pinEpisode(engine, undefined, 2160)).toBe(true)
+  expect(levels).toEqual([{ height: 1080 }])
+})
+
+test('the reader refuses unavailable 4K and respects the ceiling on automatic startup', () => {
+  const levels = [720, 1080].map((height) => ({ height }))
+  const engine = {
+    levels,
+    firstAutoLevel: 1,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  expect(pinEpisode(engine, 2160, 2160)).toBe(false)
+  expect(pinEpisode(engine, undefined, 720)).toBe(true)
+  expect(levels).toEqual([{ height: 720 }])
+})
+
 test("the Motor's playlist follows the network during the film", () => {
   network('cellular')
   const { connection } = navigator as unknown as {
@@ -354,7 +539,7 @@ test.each([
   'says the tracks of a file and its length %s (#4891)',
   async (_, open) => {
     const read =
-      vi.fn<(file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void>()
+      vi.fn<(file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => boolean>()
     open(element, FILE, () => ({ time: 0, languages: ['pt-BR'], read }))
     await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
     const file = read.mock.calls[0]![0]

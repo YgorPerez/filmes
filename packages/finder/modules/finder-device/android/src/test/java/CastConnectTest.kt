@@ -136,6 +136,20 @@ class CastConnectTest {
         assertFalse(app.supportsCastConnect())
     }
 
+    /** A film that waits for its only file (#6050): the sender has its controls, as while it plays. */
+    @Test fun theSenderControlsTheFilmThatWaits() {
+        val sent = mutableListOf<JSONObject>()
+        val taken = mutableListOf<JSONObject>()
+        val channel = CastChannel { sent.add(it) }.apply { receive = { taken.add(it) } }
+        val held = JSONObject().put("type", "state").put("film", "tt9000403").put("generation", 2).put("sample", 3L).put("playing", true)
+        channel.report(JSONObject().put("type", "idle").put("loading", JSONObject().put("film", "tt9000403").put("held", held)))
+        assertEquals("state", sent.single().getString("type"))
+        channel.command(JSONObject(sent.single().toString()).put("type", "pause"))
+        channel.transport("seek", 12_000)
+        assertEquals(listOf("pause", "seek"), taken.map { it.getString("type") })
+        assertEquals(listOf(3L, 3L), taken.map { it.getLong("sample") })
+    }
+
     @Test fun theSenderCanOpenOnlyPlaybackPanelsAndTakeTheirCurrentRows() {
         val sent = mutableListOf<JSONObject>()
         val channel = CastChannel { sent.add(it) }

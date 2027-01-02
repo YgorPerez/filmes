@@ -1,18 +1,37 @@
 package cloud.temestudo.finder
 
 import android.os.SystemClock
+import cloud.temestudo.finder.device.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** What kind of error it is, the only thing said of one: its message may carry a link. */
-internal fun Throwable.kind() = javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
+internal fun Throwable.kind() = (this as? Refusal)?.reason ?: javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
 
 /** The server refused a request other than a source's. */
-internal class Refusal(val code: Int) : IllegalStateException()
+internal class Refusal(val code: Int, val reason: String? = null) : IllegalStateException()
 
 /** The status a server refused with, when that is why. */
 internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firstNotNullOfOrNull {
     (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: (it as? NoRange)?.status ?: (it as? Refusal)?.code
+}
+
+// As on the web, several providers or rounds may describe the same file.
+private val reasons by lazy { JSONArray(BuildConfig.SEARCH_REASONS) }
+
+private fun searchReasons(reply: JSONObject): List<String> {
+    fun JSONObject.counted(keys: JSONArray?): Boolean {
+        if (keys == null) return false
+        return (0 until keys.length()).any { (opt(keys.getString(it)) as? Int ?: 0) in 1..1_000_000 }
+    }
+    val rows = reply.optJSONArray("providers")
+    return (0 until reasons.length()).mapNotNull { index ->
+        val rule = reasons.getJSONObject(index)
+        val matched = reply.counted(rule.optJSONArray("totals")) || (0 until minOf(rows?.length() ?: 0, 32)).any {
+            rows?.optJSONObject(it)?.optJSONObject("evaluation")?.counted(rule.optJSONArray("evaluation")) == true
+        }
+        if (matched) rule.getString("label") else null
+    }
 }
 
 /** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
@@ -35,6 +54,8 @@ internal class PlaybackTrace(private val before: JSONObject? = null) {
     // Never reuse the anonymous timing id in a private report.
     val id by lazy { java.util.UUID.randomUUID().toString().replace("-", "") }
     @Volatile var stall = "unavailable"
+        private set
+    @Volatile var searchReasons = emptyList<String>()
         private set
     private val entries = ArrayDeque<Pair<Long, Entry>>()
     private val originPattern = Regex("(add|info|select|link)/(rejected|malformed|timeout|transport|local)")
@@ -131,15 +152,41 @@ internal class PlaybackTrace(private val before: JSONObject? = null) {
         private var origin: String? = null
 
         private var discovery: JSONObject? = null
+        private var found: List<String>? = null
 
         fun received(code: Int, header: String?, evidence: String? = null) {
             if (evidence != null && evidence.length <= 12_288) discovery = StartGuard.measure {
                 val reply = JSONObject(evidence)
+                found = searchReasons(reply)
                 val counts = JSONObject()
-                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "converterMs", "directMs", "empty", "failed", "mapped", "conflicts", "rejected",
-                    "tried", "uncertain", "inventory", "opened", "exhausted")) {
+                for (field in listOf("listed", "listMs", "listWaitMs", "resolveMs", "openMs", "inventoryMs", "converterMs", "directMs", "empty", "failed", "mapped", "conflicts", "rejected",
+                    "tried", "uncertain", "inventory", "opened", "exhausted", "inspections", "inspected", "omittedProviders")) {
                     val count = reply.opt(field) as? Int ?: continue
                     if (count in 0..1_000_000) counts.put(field, count)
+                }
+                reply.optJSONArray("providers")?.let { rows ->
+                    val providers = JSONArray()
+                    for (index in 0 until minOf(rows.length(), 32)) {
+                        val row = rows.optJSONObject(index) ?: continue
+                        val kept = JSONObject()
+                        for (field in listOf("slot", "raw", "omittedRows", "listed", "matched", "unique", "admitted", "merged", "eligible", "selected")) {
+                            val count = row.opt(field) as? Int ?: continue
+                            val max = if (field == "raw" || field == "omittedRows") 1_048_576 else 1_000_000
+                            if (count in 0..max) kept.put(field, count)
+                        }
+                        for (field in listOf("cached", "byteLimit")) {
+                            (row.opt(field) as? Boolean)?.let { kept.put(field, it) }
+                        }
+                        fun label(field: String, vararg allowed: String) {
+                            val value = row.opt(field) as? String ?: return
+                            if (value in allowed) kept.put(field, value)
+                        }
+                        label("state", "pending", "empty", "answered", "failed", "timeout", "cancelled", "disabled")
+                        label("variant", "canonical", "mapped")
+                        label("limit", "unknown", "truncated")
+                        if (kept.length() > 0) providers.put(kept)
+                    }
+                    if (providers.length() > 0) counts.put("providers", providers)
                 }
                 counts.takeIf { it.length() > 0 }
             }
@@ -155,6 +202,7 @@ internal class PlaybackTrace(private val before: JSONObject? = null) {
                 !parsed && status in 200..299 -> "malformed"
                 else -> PlaybackRecovery.kind(error)
             }
+            if (error != "cancelled") searchReasons = found.orEmpty()
             record(Entry(operation, reason, SystemClock.elapsedRealtime() - start, status, format, origin, discovery))
         }
     }

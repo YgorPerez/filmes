@@ -488,7 +488,10 @@ export function heldUntil(held: TimeRanges, at: number) {
   return until
 }
 
-const QUIET_MS = 15_000
+export const QUIET_MS = 15_000
+/** Time to receive episode metadata after attaching a direct file or remux.
+ * For the Motor this includes probing and generating the first fragment. */
+export const EPISODE_METADATA_MS = 2 * QUIET_MS
 /** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
 export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
@@ -662,7 +665,7 @@ export function watchStalls(
         paused,
       )
     ) {
-      cancel()
+      // The caller cancels the rescue once it acts on the stall (#5946).
       stalled()
     }
   }, 500)

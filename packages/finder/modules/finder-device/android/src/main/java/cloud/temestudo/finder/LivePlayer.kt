@@ -5,12 +5,25 @@ import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun Player.wantsPlay(playback: TitlePlayback?) =
+    if (playback != null && playback.checkingOriginal === this) playback.playWhenReady else playWhenReady
+
+internal fun Player.requestPlay(playback: TitlePlayback?, play: Boolean) {
+    if (playback != null && playback.checkingOriginal === this) playback.requestWhileChecking(play)
+    else playWhenReady = play
+}
+
+internal fun SourceRace<*, *>.observePlayer(
+    player: Player, playback: TitlePlayback?, replacing: Boolean, current: LivePlayer?, initial: Int,
+) = observeOpening(!replacing && player.wantsPlay(playback), player.playbackState == Player.STATE_READY,
+    player.isPlaying, current?.currentPosition, initial)
+
 /** Before the player knows the length, clamp only to the start. */
 internal fun seekPosition(target: Int, duration: Int) =
     if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0)
 
 /** Bound to one prepared title. A command answers one of the last samples, and spends them all. */
-class LivePlayer private constructor(
+class LivePlayer internal constructor(
     private val film: String,
     private val generation: Int,
     private val source: Int,
@@ -25,9 +38,9 @@ class LivePlayer private constructor(
     internal val media3: Player? = null
 ) {
     constructor(media: Player, film: String, generation: Int, source: Int = 1, playback: TitlePlayback? = null, now: () -> Long = SystemClock::elapsedRealtime) :
-        this(film, generation, source, LiveTracks(media, playback), now, media::getPlayWhenReady,
+        this(film, generation, source, LiveTracks(media, playback), now, { media.wantsPlay(playback) },
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
-            media::play, media::pause, { media.seekTo(it.toLong()) }, media)
+            { media.requestPlay(playback, true) }, { media.requestPlay(playback, false) }, { media.seekTo(it.toLong()) }, media)
 
     val isPlaying get() = playing()
     val currentPosition get() = position().coerceAtLeast(0)
@@ -129,6 +142,10 @@ class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val re
     private var finished = false
     private var completion: JSONObject? = null
     private var pause: JSONObject? = null
+    // The single viewing worker must settle this exact write before a later PiP sample.
+    private var unconfirmed: JSONObject? = null
+    private var duration = 0
+    private var stale = false
 
     /** The position the server has. */
     val position: Int get() = saved.getInt("position")
@@ -140,34 +157,61 @@ class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val re
     }
 
     fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        if (stale) return false
         if (body.has("episodeId")) body.put("completed", completed)
         if (completed) {
+            if (body.has("episodeId") && finished && unconfirmed == null && completion == null && pause == null) return true
             pause = null
-            if (body.has("episodeId") && finished) return true
-            completion = body.put("position", 0)
+            if (completion == null) completion = body.put("position", 0)
         } else pause = body
         return flush(post)
     }
 
     fun flush(post: (JSONObject) -> JSONObject): Boolean {
         fun send(body: JSONObject) {
-            saved = post(body.put("revisions", saved.getJSONArray("revisions")))
+            if (body.has("episodeId") && !body.has("checkpoint"))
+                body.put("checkpoint", java.util.UUID.randomUUID().toString())
+            val reply = post(body.put("revisions", saved.getJSONArray("revisions")))
+            // A truncated success is just as uncertain as a missing reply.
+            reply.getInt("position")
+            reply.getJSONArray("revisions")
+            saved = reply
+            duration = body.optInt("duration")
         }
-        val success = runCatching {
+        val result = runCatching {
+            unconfirmed?.let {
+                send(it)
+                unconfirmed = null
+                finished = false
+            }
             completion?.let {
                 send(it)
                 finished = true
                 completion = null
             }
             pause?.let {
-                if ((finished && it.has("episodeId")) || saved.getInt("position") != it.getInt("position")) {
+                val episode = it.has("episodeId")
+                val changedLength = duration > 0 && it.optInt("duration", duration) != duration
+                if (episode && (finished || changedLength) || position != it.getInt("position")) {
+                    if (episode) {
+                        unconfirmed = it
+                        pause = null
+                    }
                     send(it)
+                    unconfirmed = null
                     finished = false
                 }
                 pause = null
             }
-        }.isSuccess
-        retries.track(this, success)
-        return success
+        }
+        val refusal = (result.exceptionOrNull() as? Refusal)?.takeIf { it.code == 400 }
+        if (refusal != null) {
+            stale = refusal.reason == "stale_revisions"
+            unconfirmed = null
+            pause = null
+            completion = null
+        }
+        retries.track(this, result.isSuccess || refusal != null)
+        return result.isSuccess
     }
 }

@@ -6,8 +6,9 @@ import {
   usePlayer,
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & {
@@ -27,6 +28,12 @@ const ENGLISH = 'a'.repeat(64)
 let files: File[]
 /** What it says the title was made in; none when nobody knows. */
 let original: string[] | undefined
+/** What its country speaks, when nobody knows the original. */
+let guess: string[] | undefined
+/** The files that it lists and cannot give. */
+let gone: string[]
+/** Whether an addon has still to list its files. */
+let more: boolean
 let asked: Body[]
 
 const german = (more: Partial<FilmPlayerProps> = {}, audio = 'de') => ({
@@ -63,15 +70,18 @@ function answer(body: Body) {
     sources: list.map((f) => f.next),
     sourceDetails: list,
     originalAudio: original,
+    guessedOriginal: guess,
+    more,
   }
   if (body.list || body.refresh) return Response.json(listing)
   const left = files.filter(
     (f) =>
       !body.failedFiles?.includes(f.id) &&
+      !gone.includes(f.id) &&
       (!body.requestedAudio || says(f, body.requestedAudio)),
   )
   const found = body.manual
-    ? files.find((f) => f.id === body.expectedFile)
+    ? files.find((f) => f.id === body.expectedFile && !gone.includes(f.id))
     : (left.find((f) => body.pickedFile && f.id === body.preferredFile) ??
       left.find((f) => says(f, body.audio) && f.id === body.preferredFile) ??
       left.find((f) => says(f, body.audio)) ??
@@ -94,6 +104,9 @@ beforeEach(() => {
   localStorage.clear()
   asked = []
   original = undefined
+  guess = undefined
+  more = false
+  gone = []
   files = [
     { id: MISLABELED, audio: ['de'] },
     { id: GERMAN, audio: ['de'] },
@@ -275,7 +288,7 @@ it('brings it back when the last of the others stops for good, once', async () =
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
   const again = await open(german())
   /** The video stands still for longer than the player waits. */
-  const stalls = async () => {
+  const stalls = async (ms = 16_000) => {
     const video = document.createElement('video')
     video.load = () => {}
     Object.defineProperties(video, {
@@ -288,7 +301,7 @@ it('brings it back when the last of the others stops for good, once', async () =
     await act(async () => {
       detach = again.player().attach(video)
     })
-    await act(async () => void vi.advanceTimersByTime(16_000))
+    await act(async () => void vi.advanceTimersByTime(ms))
     await act(async () => detach?.())
   }
   expect(again.file()).toBe(GERMAN)
@@ -297,10 +310,11 @@ it('brings it back when the last of the others stops for good, once', async () =
   await stalls()
   expect(again.file()).toBe(MISLABELED)
   expect(again.player().failure).toBeUndefined()
-  // No other is left now: the play ends.
+  // No other is left now: it is waited for, and then the play ends.
   const before = asked.length
   await stalls()
-  await stalls()
+  expect(again.player().failure).toBeUndefined()
+  await stalls(120_000)
   expect(again.player().failure).toBeDefined()
   expect(asked).toHaveLength(before)
 })
@@ -484,5 +498,530 @@ it.each([
 
 it('keeps only ids and languages', async () => {
   await found(['en'])
-  expect(localStorage.getItem('finder:set-aside')).toBe(MISLABELED + ' de')
+  expect(localStorage.getItem('finder:set-aside')).toBe(
+    [MISLABELED + ' de', MISLABELED + ' +en'].join('\n'),
+  )
+})
+
+/** The page's reader and hls.js say a file's voices before its picture. */
+const voices = (page: Awaited<ReturnType<typeof open>>, ...tags: string[]) =>
+  act(async () => {
+    const tracks = tags.map((language, at) => ({
+      language,
+      kind: at ? 'alternative' : 'main',
+    }))
+    return page.player().playlistVoice(page.file(), tracks)
+  })
+
+describe('a file that names its voices and lacks the preferred language (#6130)', () => {
+  const props = (film: string, more: Partial<Profile> = {}) => {
+    const base = german({ film }, 'original')
+    return {
+      ...base,
+      profile: { ...base.profile, fallbackAudioLanguage: 'en', ...more },
+    }
+  }
+  beforeEach(() => void (original = ['de']))
+
+  it('starts in the original, whatever its default is', async () => {
+    const page = await open(props('tt9000801'))
+    const { voice, leaves } = await voices(page, 'ru', 'en', 'de')
+    expect(voice?.language).toBe('de')
+    expect(leaves).toBeUndefined()
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it('starts in the dialogue, and not in a commentary that comes first', async () => {
+    const page = await open(props('tt9000806'))
+    const { voice } = await act(async () =>
+      page.player().playlistVoice(page.file(), [
+        { language: 'ru', label: 'Русский', kind: 'main' },
+        { language: 'ger', label: 'Kommentar', kind: 'alternative' },
+        { language: 'de-DE', label: 'Stereo', kind: 'alternative' },
+      ]),
+    )
+    expect(voice?.label).toBe('Stereo')
+  })
+
+  it('gives its place to another before its picture', async () => {
+    const page = await open(props('tt9000802'))
+    expect(await voices(page, 'ru', 'en')).toEqual({ leaves: true })
+    expect(page.file()).toBe(GERMAN)
+    expect(page.player().failure).toBeUndefined()
+  })
+
+  it('stays when a voice of it says no language', async () => {
+    const page = await open(props('tt9000803'))
+    expect((await voices(page, 'ru', '')).leaves).toBeUndefined()
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it.each(['film', 'episode'])(
+    'never retries a known dub of the %s when the original runs out',
+    async (kind) => {
+      files = [files[0]!]
+      const title = props('tt9000850', { preferredAudioLanguage: 'original' })
+      const page =
+        kind === 'film'
+          ? title
+          : {
+              ...title,
+              episode: {
+                season: 1,
+                episode: 2,
+                episodeId: title.film,
+                code: 'S1E2',
+              },
+            }
+      const first = await open(page)
+      expect(await voices(first, 'ru', 'en')).toEqual({ leaves: true })
+      expect(first.player().failure).toBeDefined()
+      await first.leave()
+      localStorage.removeItem('finder:links')
+      const again = await open(page)
+      expect(again.file()).toBeUndefined()
+      expect(again.player().failure).toBeDefined()
+    },
+  )
+
+  // An explicit preference for German still allows her configured fallback.
+  const prefersGerman = (film: string, more: Partial<Profile> = {}) =>
+    props(film, { preferredAudioLanguage: 'de', ...more })
+
+  it('plays in her next language once no other file may have the original', async () => {
+    files = [files[0]!]
+    const page = await open(prefersGerman('tt9000804'))
+    const { voice, leaves } = await voices(page, 'ru', 'en')
+    expect(leaves).toBeUndefined()
+    expect(voice?.language).toBe('en')
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it('with "Só estes", does not play in another language at all', async () => {
+    files = [files[0]!]
+    const page = await open(
+      props('tt9000805', {
+        audioLanguages: ['original'],
+        onlyAudioLanguages: true,
+      }),
+    )
+    expect(await voices(page, 'ru', 'en')).toEqual({ leaves: true })
+    expect(page.player().failure).toBeDefined()
+  })
+
+  const LIARS = [1, 2, 3, 4, 5, 6].map((digit) => String(digit).repeat(64))
+  const lie = () => (files = LIARS.map((id) => ({ id, audio: ['de'] })))
+  const theOriginalAndEnglish = {
+    audioLanguages: ['original', 'en'],
+    onlyAudioLanguages: true,
+  }
+
+  describe.each([
+    { what: 'any language after hers', more: {} },
+    { what: '"Só estes"', more: theOriginalAndEnglish },
+  ])('with $what', ({ more: hers }) => {
+    it('goes back to the file it left that has her next language', async () => {
+      files = files.slice(0, 2)
+      const page = await open(prefersGerman('tt9000821', hers))
+      expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
+      expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+      expect(page.file()).toBe(MISLABELED)
+      const { voice, leaves } = await voices(page, 'ru', 'en')
+      expect(leaves).toBeUndefined()
+      expect(voice?.language).toBe('en')
+      expect(page.player().failure).toBeUndefined()
+    })
+
+    it('goes back to it when the next one breaks', async () => {
+      files = files.slice(0, 2)
+      const page = await open(prefersGerman('tt9000822', hers))
+      expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
+      await act(() => page.player().play(2, true))
+      expect(page.file()).toBe(MISLABELED)
+      expect((await voices(page, 'ru', 'en')).leaves).toBeUndefined()
+      expect(page.player().failure).toBeUndefined()
+    })
+
+    it('goes back to the first of them, and to the next when that breaks', async () => {
+      lie()
+      files = files.slice(0, 3)
+      const page = await open(prefersGerman('tt9000823', hers))
+      await voices(page, 'ru', 'en')
+      await voices(page, 'fr', 'en')
+      await voices(page, 'ru', 'fr')
+      expect(page.file()).toBe(LIARS[0])
+      expect((await voices(page, 'ru', 'en')).leaves).toBeUndefined()
+      await act(() => page.player().play(1, true))
+      expect(page.file()).toBe(LIARS[1])
+    })
+
+    it('goes back only to those that have it, one after the other', async () => {
+      lie()
+      files = files.slice(0, 4)
+      const page = await open(prefersGerman('tt9000830', hers))
+      await voices(page, 'ru', 'fr')
+      await voices(page, 'ru', 'en')
+      await voices(page, 'fr', 'en')
+      await voices(page, 'ru', 'fr')
+      expect(page.file()).toBe(LIARS[1])
+      expect((await voices(page, 'ru', 'en')).leaves).toBeUndefined()
+      await act(() => page.player().play(2, true))
+      expect(page.file()).toBe(LIARS[2])
+      expect((await voices(page, 'fr', 'en')).leaves).toBeUndefined()
+    })
+
+    describe('goes back to the second that it left, and not to the first,', () => {
+      const leavesTwo = async (
+        film: string,
+        episode = false,
+        /** What the server can no longer give after the first. */
+        lost: string[] = [],
+      ) => {
+        const page = await open({
+          ...prefersGerman(film, hers),
+          ...(episode && {
+            episode: { season: 1, episode: 2, episodeId: film, code: 'S1E2' },
+          }),
+        })
+        expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+        gone = lost
+        expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
+        return page
+      }
+      const startsIn = async (page: Awaited<ReturnType<typeof open>>) => {
+        const file = page.file()
+        const { voice, leaves } = await voices(page, 'ru', 'en')
+        const { failure } = page.player()
+        return { file, language: voice?.language, leaves, failure }
+      }
+      const SECOND = { file: LIARS[1], language: 'en' }
+      beforeEach(() => {
+        lie()
+        files = files.slice(0, 3)
+      })
+
+      it.each([
+        ['a film', 'tt9000833', false],
+        ['an episode', 'tt9000834', true],
+      ])('when the third of %s breaks', async (_, film, episode) => {
+        const page = await leavesTwo(film, episode)
+        expect(page.file()).toBe(LIARS[2])
+        await act(() => page.player().play(3, true))
+        expect(await startsIn(page)).toEqual(SECOND)
+      })
+
+      it.each([
+        ['a film', 'tt9000835', false],
+        ['an episode', 'tt9000836', true],
+      ])(
+        'when the server cannot give the third of %s',
+        async (_, film, episode) => {
+          const page = await leavesTwo(film, episode, [LIARS[2]!])
+          expect(await startsIn(page)).toEqual(SECOND)
+        },
+      )
+
+      it.each([
+        ['a film', 'tt9000837', false],
+        ['an episode', 'tt9000838', true],
+      ])(
+        'when there is no third of %s and an addon has still to answer',
+        async (_, film, episode) => {
+          files = files.slice(0, 2)
+          more = true
+          const page = await leavesTwo(film, episode)
+          expect(await startsIn(page)).toEqual(SECOND)
+        },
+      )
+
+      it.each([
+        ['a film', 'tt9000839', false],
+        ['an episode', 'tt9000840', true],
+      ])(
+        'but to the first when the second of %s is gone too',
+        async (_, film, episode) => {
+          const page = await leavesTwo(film, episode)
+          gone = [LIARS[1]!, LIARS[2]!]
+          await act(() => page.player().play(3, true))
+          // With "Só estes", nothing that the first has may play.
+          const only = 'onlyAudioLanguages' in hers
+          expect({
+            fails: page.player().failure !== undefined,
+            first: page.file() === LIARS[0],
+          }).toEqual({ fails: only, first: !only })
+        },
+      )
+    })
+
+    it('stays in the last one when that has her next language too', async () => {
+      files = files.slice(0, 2)
+      const page = await open(prefersGerman('tt9000831', hers))
+      await voices(page, 'ru', 'en')
+      expect(page.file()).toBe(GERMAN)
+      expect((await voices(page, 'fr', 'en')).leaves).toBeUndefined()
+      expect(page.file()).toBe(GERMAN)
+    })
+
+    it('leaves three for their voices, and then goes back', async () => {
+      lie()
+      const page = await open(prefersGerman('tt9000824', hers))
+      await voices(page, 'ru', 'fr')
+      await voices(page, 'ru', 'en')
+      await voices(page, 'ru', 'fr')
+      expect(page.file()).toBe(LIARS[3])
+      asked = []
+      await voices(page, 'ru', 'fr')
+      expect(page.file()).toBe(LIARS[1])
+      // Nothing else is prepared beside it.
+      expect(asked.map((body) => body.expectedFile)).toEqual([LIARS[1]])
+    })
+  })
+
+  describe('in a later play with no kept link', () => {
+    /** A first play that reads the voices of each file, in turn. */
+    const playedOnce = async (page: FilmPlayerProps, ...read: string[][]) => {
+      const first = await open(page)
+      for (const languages of read) await voices(first, ...languages)
+      await first.leave()
+      localStorage.removeItem('finder:links')
+    }
+    const RUSSIAN_AND_FRENCH = ['ru', 'fr']
+    const RUSSIAN_AND_ENGLISH = ['ru', 'en']
+
+    it.each(['a film', 'an episode'])(
+      'starts %s in the file with her next language, and not in the first',
+      async (what) => {
+        lie()
+        files = files.slice(0, 3)
+        const title = prefersGerman('tt9000841')
+        const page =
+          what === 'a film'
+            ? title
+            : {
+                ...title,
+                episode: {
+                  season: 1,
+                  episode: 2,
+                  episodeId: title.film,
+                  code: 'S1E2',
+                },
+              }
+        await playedOnce(
+          page,
+          RUSSIAN_AND_FRENCH,
+          RUSSIAN_AND_ENGLISH,
+          RUSSIAN_AND_FRENCH,
+        )
+        const again = await open(page)
+        expect(again.file()).toBe(LIARS[1])
+        const { voice, leaves } = await voices(again, 'ru', 'en')
+        expect(leaves).toBeUndefined()
+        expect(voice?.language).toBe('en')
+      },
+    )
+
+    it('goes to the next one that has it when that breaks, and then to any', async () => {
+      lie()
+      files = files.slice(0, 3)
+      const page = prefersGerman('tt9000843')
+      await playedOnce(
+        page,
+        RUSSIAN_AND_FRENCH,
+        RUSSIAN_AND_ENGLISH,
+        RUSSIAN_AND_ENGLISH,
+      )
+      const again = await open(page)
+      expect(again.file()).toBe(LIARS[1])
+      await act(() => again.player().play(2, true))
+      expect(again.file()).toBe(LIARS[2])
+      await act(() => again.player().play(3, true))
+      expect(again.file()).toBe(LIARS[0])
+      expect(again.player().failure).toBeUndefined()
+    })
+
+    it('starts in what there is when none has it', async () => {
+      lie()
+      files = files.slice(0, 2)
+      const page = prefersGerman('tt9000844')
+      await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_FRENCH)
+      const again = await open(page)
+      expect(again.file()).toBe(LIARS[0])
+      expect((await voices(again, 'ru', 'fr')).leaves).toBeUndefined()
+      expect(again.player().failure).toBeUndefined()
+    })
+
+    it('leaves a dub that says so for it', async () => {
+      const dub = { id: ENGLISH, audio: ['ru'] }
+      lie()
+      files = [...files.slice(0, 2), dub]
+      const page = prefersGerman('tt9000845')
+      await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_ENGLISH)
+      const again = await open(page)
+      expect(again.file()).toBe(dub.id)
+      expect((await voices(again, 'ru')).leaves).toBe(true)
+      expect(again.file()).toBe(LIARS[1])
+    })
+  })
+
+  it('leaves three for their voices, and plays the fourth when none has hers', async () => {
+    lie()
+    const page = await open(prefersGerman('tt9000825'))
+    for (const _ of [1, 2, 3])
+      expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+    expect((await voices(page, 'ru', 'fr')).leaves).toBeUndefined()
+    expect(page.file()).toBe(LIARS[3])
+    expect(page.player().failure).toBeUndefined()
+  })
+
+  it('leaves a dub that says so for a file it left with her next language', async () => {
+    files = [
+      { id: LIARS[0]!, audio: ['de'] },
+      { id: LIARS[1]!, audio: ['de'] },
+      { id: LIARS[2]!, audio: ['ru'] },
+      { id: LIARS[3]!, audio: ['ru'] },
+    ]
+    const page = await open(prefersGerman('tt9000842'))
+    await voices(page, 'ru', 'en')
+    await act(() => page.player().play(2, true))
+    // The last in German broke: a dub comes first in the server's order.
+    expect(page.file()).toBe(LIARS[2])
+    expect((await voices(page, 'ru')).leaves).toBe(true)
+    expect(page.file()).toBe(LIARS[0])
+  })
+
+  it('stays in a dub that says so when it left none with her next language', async () => {
+    files = [
+      { id: LIARS[0]!, audio: ['de'] },
+      { id: LIARS[1]!, audio: ['ru'] },
+      { id: LIARS[2]!, audio: ['ru'] },
+    ]
+    const page = await open(prefersGerman('tt9000843'))
+    await act(() => page.player().play(1, true))
+    expect(page.file()).toBe(LIARS[1])
+    expect((await voices(page, 'ru')).leaves).toBeUndefined()
+    expect(page.file()).toBe(LIARS[1])
+  })
+
+  it('stays in a dub while an addon has still to answer, and leaves for the original once that lists it', async () => {
+    lie()
+    const inGerman = files.splice(4)
+    for (const file of files) file.audio = ['ru']
+    more = true
+    const page = await open(prefersGerman('tt9000845'))
+    expect((await voices(page, 'ru')).leaves).toBeUndefined()
+    files.push(...inGerman)
+    // The first of the next ones was prepared from the old list.
+    await act(() => page.player().play(1, true))
+    expect(page.file()).toBe(LIARS[1])
+    expect((await voices(page, 'ru')).leaves).toBeUndefined()
+    await act(() => page.player().play(2, true))
+    expect(page.file()).toBe(LIARS[4])
+    expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+    expect(page.file()).toBe(LIARS[5])
+  })
+
+  it('asks once for the one to go back to, and then plays what there is', async () => {
+    files = [
+      { id: LIARS[0]!, audio: ['de'] },
+      { id: LIARS[1]!, audio: [] },
+      { id: LIARS[2]!, audio: [] },
+    ]
+    const page = await open(prefersGerman('tt9000846'))
+    expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+    expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
+    expect(page.file()).toBe(LIARS[2])
+    gone = [LIARS[1]!, LIARS[2]!]
+    await act(() => page.player().play(3, true))
+    expect(page.file()).toBe(LIARS[0])
+  })
+
+  it('does not count the files that broke', async () => {
+    lie()
+    const page = await open(prefersGerman('tt9000826'))
+    for (const at of [1, 2, 3]) await act(() => page.player().play(at, true))
+    expect(page.file()).toBe(LIARS[3])
+    expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
+    expect(page.file()).toBe(LIARS[4])
+  })
+
+  it('counts again in her own next play', async () => {
+    lie()
+    const page = await open(prefersGerman('tt9000827'))
+    for (const _ of [1, 2, 3]) await voices(page, 'ru', 'fr')
+    await act(() => page.player().play(0))
+    expect(page.file()).toBe(LIARS[3])
+    expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+  })
+
+  it('looks for the original again in her own next play', async () => {
+    lie()
+    const page = await open(prefersGerman('tt9000832'))
+    await voices(page, 'ru', 'en')
+    for (const _ of [1, 2, 3]) await voices(page, 'ru', 'fr')
+    expect(page.file()).toBe(LIARS[0])
+    await act(() => page.player().play(0))
+    expect(page.file()).toBe(LIARS[4])
+    expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+  })
+
+  it('stays in one that came back, though an addon has still to answer', async () => {
+    files = [files[0]!]
+    more = true
+    const page = await open(prefersGerman('tt9000828'))
+    expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
+    expect(page.file()).toBe(MISLABELED)
+    expect((await voices(page, 'ru', 'fr')).leaves).toBeUndefined()
+    expect(page.player().failure).toBeUndefined()
+  })
+
+  it('stays in the one she picked by hand', async () => {
+    const page = await open(props('tt9000829'))
+    expect(page.file()).toBe(MISLABELED)
+    await page.show()
+    await act(async () => void page.player().chooseSource(2))
+    await act(async () =>
+      page.player().replacement!.check(document.createElement('video')),
+    )
+    expect(page.file()).toBe(GERMAN)
+    expect((await voices(page, 'ru', 'en')).leaves).toBeUndefined()
+    expect(page.file()).toBe(GERMAN)
+  })
+})
+
+describe('an original that nobody knows (#6130)', () => {
+  const start = async (film: string, guessed: string[], ...tags: string[]) => {
+    guess = guessed
+    const page = await open(german({ film }, 'original'))
+    const { voice } = await voices(page, ...tags)
+    return voice?.language
+  }
+
+  it("starts in the voice of the title's country", async () => {
+    expect(await start('tt9000811', ['de'], 'ru', 'de')).toBe('de')
+  })
+
+  it('of the languages of one country, starts in the one of the main voice', async () => {
+    expect(await start('tt9000813', ['en', 'hi'], 'hin', 'eng')).toBe('hin')
+    // A dub is the default: the first that the country speaks.
+    expect(await start('tt9000814', ['en', 'hi'], 'ru', 'hi', 'en')).toBe('en')
+  })
+
+  it("starts in the file's main voice when nothing says more, and reports it", async () => {
+    const send = vi.fn<(failure: object) => void>()
+    const stop = receiveFailures({ leaves: async () => false, send })
+    expect(await start('tt9000812', [], 'ru', 'de')).toBe('ru')
+    stop()
+    expect(send.mock.calls.map(([failure]) => failure)).toEqual([
+      expect.objectContaining({
+        code: 'original_unknown',
+        steps: expect.arrayContaining([
+          expect.objectContaining({
+            step: 'track',
+            reason: 'original_unknown',
+            origin: 'nothing',
+          }),
+        ]),
+      }),
+    ])
+  })
 })

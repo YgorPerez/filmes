@@ -24,6 +24,9 @@ export const TV_TROUBLES = [
   'playback',
   /** The count of a conversion broke; the film went on (#4758). */
   'conversion_count',
+  /** Nobody knows the original she asks for: what the voice was chosen by
+   * (#6140). */
+  'original_unknown',
 ] as const
 export const TV_REASONS = [
   'no_answer',
@@ -34,7 +37,11 @@ export const TV_REASONS = [
   'source_changed',
   'source_unsupported',
   'voice_unavailable',
+  /** The language of the title's country. */
+  'country',
+  'nothing',
   'media_stalled',
+  'media_first_frame',
   'media_silent',
   'media_seek',
   'media_decoding',

@@ -41,6 +41,8 @@ export type PanelChoice = {
   spoken?: string
   /** The versions of a language, behind the arrow of its line (#3938). */
   versions?: readonly PanelChoice[]
+  /** It is there to say why it cannot be chosen. */
+  disabled?: boolean
 }
 
 export type PanelGroup = {
@@ -53,6 +55,8 @@ export type PanelGroup = {
   /** What the group says when it has nothing to choose. */
   empty: string
   choose: (value: string) => void
+  /** She pressed the one that is on already, and so says that it is hers. */
+  confirm?: (value: string) => void
   /** Under the choices: who provided them, as a link (map #2650). */
   credit?: { text: string; url: string } | null
 }
@@ -78,6 +82,24 @@ const ChoiceName = ({ choice }: { choice: PanelChoice }) => (
   </span>
 )
 
+const VersionsButton = ({
+  label,
+  open,
+}: {
+  label: string
+  open: () => void
+}) => (
+  <button
+    type="button"
+    data-versions={label}
+    aria-label={'Versões: ' + label}
+    onClick={open}
+    className={round}
+  >
+    <Icon name="back" size={18} className="rotate-180 text-fg-2" />
+  </button>
+)
+
 function ChoiceRow({
   choice,
   name,
@@ -91,7 +113,7 @@ function ChoiceRow({
   versions?: () => void
 }) {
   const row = (
-    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
+    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-disabled:cursor-default has-disabled:text-fg-2 has-disabled:hover:bg-transparent has-focus-visible:outline-2 has-focus-visible:outline-fg">
       <input
         type="radio"
         name={name}
@@ -101,13 +123,22 @@ function ChoiceRow({
           [choice.spoken, choice.note].filter(Boolean).join(', ')
         }
         checked={choice.value === group.value}
+        disabled={choice.disabled}
         data-line={versions && choice.label}
         onChange={() => group.choose(choice.value)}
+        // A radio that is on says nothing of another press.
+        onClick={() => {
+          if (choice.value === group.value) group.confirm?.(choice.value)
+        }}
         onKeyDownCapture={(event) => {
           // Space selects the focused radio before the player can toggle pause.
           if (event.key === ' ') event.stopPropagation()
+          // The browser clicks no radio that is on already.
+          const presses = event.key === ' ' || event.key === 'Enter'
+          if (presses && !event.repeat && choice.value === group.value)
+            group.confirm?.(choice.value)
         }}
-        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default"
       />
       <InlineIcon
         name="check"
@@ -123,15 +154,7 @@ function ChoiceRow({
   return (
     <div className="flex items-center">
       <div className="min-w-0 flex-1">{row}</div>
-      <button
-        type="button"
-        data-versions={choice.label}
-        aria-label={'Versões: ' + choice.label}
-        onClick={versions}
-        className={round}
-      >
-        <Icon name="back" size={18} className="rotate-180 text-fg-2" />
-      </button>
+      <VersionsButton label={choice.label} open={versions} />
     </div>
   )
 }

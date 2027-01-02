@@ -732,6 +732,60 @@ test('a track that says no language starts when the listing promised hers (#5556
   expect(await started(['pt-BR'])).toMatchObject({ heard: 'por' })
 })
 
+test('a file without her first language starts in the next of hers, and not in its default (#6130)', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const heard: (string | undefined)[] = []
+  startFile(document.createElement('video'), LINK, () => ({
+    time: 1,
+    languages: ['ko'],
+    otherwise: ['ko', 'de'],
+    plays: (language) => void heard.push(language),
+  }))
+  await soon(() => expect(heard).not.toEqual([]))
+  expect(heard[0]).toBe('ger')
+})
+
+test.each([
+  [['de', 'en'], 'eng'],
+  [['de', 'ko'], 'ger'],
+])(
+  'with a guess of %j, the main voice goes first when the country speaks it: %s (#6130)',
+  async (guessed, starts) => {
+    mediaSource()
+    linkHosts(ranged, originalClip())
+    const heard: (string | undefined)[] = []
+    startFile(document.createElement('video'), LINK, () => ({
+      time: 1,
+      languages: [],
+      guessed,
+      plays: (language) => void heard.push(language),
+    }))
+    await soon(() => expect(heard).not.toEqual([]))
+    expect(heard[0]).toBe(starts)
+  },
+)
+
+test('nothing of a file that gives its place plays (#6130)', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const video = document.createElement('video')
+  const plays = vi.fn<() => void>()
+  const read = vi.fn<() => boolean>(() => true)
+  const converting = vi.fn<(on: boolean) => void>()
+  startFile(video, LINK, () => ({
+    time: 1,
+    languages: ['ko'],
+    read,
+    plays,
+    converting,
+  }))
+  await soon(() => expect(converting).toHaveBeenCalledWith(false))
+  expect(read).toHaveBeenCalledOnce()
+  expect(video.hasAttribute('src')).toBe(false)
+  expect(plays).not.toHaveBeenCalled()
+})
+
 test('a readable original supplies the selected sound before any converted piece', async () => {
   mediaSource()
   linkHosts(ranged, originalClip())
@@ -821,6 +875,63 @@ test('a link in one language whose sound the browser cannot play goes to the Fin
     }),
   )
 })
+
+test.each([
+  ['device', ranged],
+  ['proxy', cors],
+] as const)(
+  'the %s supplies original audio when the converter gives neither playback nor tracks',
+  async (reader, host) => {
+    mediaSource()
+    linkHosts(ranged, host)
+    const video = document.createElement('video')
+    const plays = vi.fn<(language?: string) => void>()
+    const start = vi
+      .fn<EmbeddedFile['start']>()
+      .mockResolvedValue({ stop: vi.fn<() => void>() })
+    const from: ReturnType<FileStart> = {
+      time: 1,
+      languages: ['en'],
+      plays,
+      read(file) {
+        // Exercise real track discovery up to the browser's codec boundary.
+        vi.spyOn(file as EmbeddedFile, 'start').mockImplementation(start)
+        return false
+      },
+    }
+    startFile(video, LINK, () => from, {
+      converted: { ...converter(false), oneLanguage: true },
+      proxy: PROXY,
+    })
+    await soon(() => expect(plays).toHaveBeenCalledWith('eng'))
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      video,
+      1,
+      1,
+      expect.any(Function),
+    )
+    expect(asked.includes(own)).toBe(reader === 'proxy')
+  },
+)
+
+test.each([503, 451])(
+  'a proxy answering %i during the track check ends recovery without another attempt',
+  async (status) => {
+    mediaSource()
+    linkHosts(() => new Response(null, { status }))
+    const video = document.createElement('video')
+    const note = vi.fn<NonNullable<ReturnType<FileStart>['note']>>()
+    startFile(video, LINK, () => ({ time: 1, languages: ['en'], note }), {
+      converted: { ...converter(false), oneLanguage: true },
+      proxy: PROXY,
+    })
+    await soon(() =>
+      expect(note).toHaveBeenCalledWith(expect.objectContaining({ status })),
+    )
+    expect(asked).toEqual(['converter', 'converter', LINK, own])
+    expect(video.getAttribute('src')).toBe(status === 451 ? null : LINK)
+  },
+)
 
 /** A minimal MP4 box: 4-byte big-endian size followed by 4-byte ASCII type. */
 function mp4Box(name: string, payload = 0) {

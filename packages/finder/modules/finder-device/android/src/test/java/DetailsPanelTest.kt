@@ -58,7 +58,7 @@ class DetailsPanelTest {
             val film = case.optJSONObject("film") ?: JSONObject().put("title", "Farol")
             val said = case.getJSONArray("sections").objects().associateBy { it.getString("is") }
             val sections = detailsPanel(FilmFacts.of(film.getString("title"), film, null), film.text("episode"),
-                case.optJSONObject("playing")?.let { { playing(it) } })
+                playing = case.optJSONObject("playing")?.let { { playing(it) } })
 
             assertEquals(name, listOfNotNull("film", "playing".takeIf { it in said }), sections.map { it.key })
             said["film"]?.let { expected ->

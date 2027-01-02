@@ -68,22 +68,53 @@ export function keepPositionsInPage(page: Page) {
   })
 }
 
-/** What ends is reported as half an hour long. The fixture lasts a minute, and
- * the engine takes a file far shorter than the episode for an addon's notice,
- * not for a viewing (#5130). */
-export function reportWholeEpisode(page: Page) {
-  return page.addInitScript(() => {
-    const request = window.fetch.bind(window)
-    window.fetch = (input, init) => {
-      if (input !== '/api/tv/posicao' || typeof init?.body !== 'string')
-        return request(input, init)
-      const report = JSON.parse(init.body) as { completed?: boolean }
-      if (!report.completed) return request(input, init)
-      const body = JSON.stringify({ ...report, duration: 30 * 60_000 })
-      return request(input, { ...init, body })
+/** Keep the resolver's source selection, but serve real full-length media
+ * for episode tests. The normal 60s film clips are too short for an
+ * episode, even before the player sends progress to the server. */
+export function serveWholeEpisode(page: Page) {
+  return page.route(/\/fixture(?:-96)?\.webm$/, (route) =>
+    route.continue({ url: new URL('/long.webm', route.request().url()).href }),
+  )
+}
+
+/** The film clips again and again for 4 minutes: enough for an episode of the
+ * fixture (#5929), and two pictures a second. The player counts a play from
+ * its second picture (#5770), which long.webm has only at 10 s. The recorded
+ * IntroDB markers are said to be of a file that long. */
+export async function serveLoopedEpisode(page: Page) {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const text = await response.text()
+    if (!text.includes('"introdb"')) return route.fulfill({ response })
+    const json = JSON.parse(text) as {
+      markers?: Record<string, { source?: string; duration?: number }>
     }
+    for (const marker of Object.values(json.markers ?? {}))
+      if (marker.source === 'introdb') marker.duration = 240
+    return route.fulfill({ response, json })
+  })
+  await page.route(/\/fixture(?:-96)?\.webm(?:\?.*)?$/, (route) => {
+    const url = new URL(route.request().url())
+    url.pathname = url.pathname.replace('.webm', '-episode.webm')
+    return route.continue({ url: url.href })
   })
 }
+
+/** Waits until the film went on past its second picture: the player keeps a
+ * play only from there (#5770), and the clips have two a second. It adds up what
+ * played, since a jump to where she stopped shows no second picture. The browser
+ * counts a decoded picture before it shows it. */
+export const playsOn = (video: Locator) =>
+  expect
+    .poll(() =>
+      video.evaluate(({ played }: HTMLVideoElement) =>
+        Array.from(
+          { length: played.length },
+          (_, at) => played.end(at) - played.start(at),
+        ).reduce((sum, seconds) => sum + seconds, 0),
+      ),
+    )
+    .toBeGreaterThan(1.5)
 
 /** Holds the next source lookup until the returned function lets it go. */
 export async function holdResolver(page: Page) {
@@ -93,7 +124,7 @@ export async function holdResolver(page: Page) {
     '**/api/tv/resolver',
     async (route) => {
       await held
-      await route.continue()
+      await route.fallback()
     },
     { times: 1 },
   )

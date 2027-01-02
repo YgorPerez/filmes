@@ -7,7 +7,7 @@
 // What the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
-import { unnamedTrack } from '@filmes/finder/playback-lifecycle'
+import { guessedFirst, unnamedTrack } from '@filmes/finder/playback-lifecycle'
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
@@ -45,11 +45,16 @@ function failureDetails(failure?: SwitchFailure, said?: ConverterAnswer) {
 export type FileStart = () => {
   time: number
   languages: readonly string[]
+  /** Those that may start when the file has none of `languages`. */
+  otherwise?: readonly string[]
+  /** What the title's country speaks, while nobody knows its original. */
+  guessed?: readonly string[]
   /** The languages the listing says the file has. */
   promised?: readonly string[]
   unheard?: (language: string, track?: number) => void
-  /** Hears the file's tracks and its length, once the page read them (#4891). */
-  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void
+  /** Hears the file's tracks and its length, once the page read them (#4891).
+   * Whether another file takes its place (#6130). */
+  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => boolean
   /** Hears the language of the track that starts, when it is known. */
   plays?: (language?: string) => void
   /** Hears that the film waits for the server's converter, and that it no
@@ -232,26 +237,44 @@ class Start {
     if (available || (await this.unheardHere())) return this.read()
   }
 
-  /** The converter rests, and says that the browser cannot play the file as it
-   * is: the Finder's own path is left (#3620). */
+  /** When the converter gives no tracks, the original or its proxy can
+   * still tell us whether the browser needs local conversion (#6215). */
   private async unheardHere() {
     if (this.proxy === undefined || this.stopped) return false
-    const { converted } = this
-    // What the converter did is in the steps already: with no list of tracks,
-    // the browser goes on with the file as it is.
-    const file = await listTracks(this.url, { converted }).catch(
-      () => undefined,
+    const file = await listTracks(this.url, this.readers()).catch(
+      (error: unknown) => this.readFailed(error),
     )
     file?.dispose()
     return Boolean(file?.pictureConverts || file?.tracks[0]?.converts)
   }
 
-  /** The track to start on, and whether only the page can play it. */
-  private async read() {
-    const file = await openTracks(new URL(this.url, location.href).href, {
+  private readers(): OtherReaders {
+    return {
       signal: this.left.signal,
       converted: this.converted,
       proxy: this.proxy,
+      unread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.proxy,
+          ...why,
+        }),
+    }
+  }
+
+  private readFailed(error: unknown) {
+    if (error instanceof RestrictedFile) {
+      this.note('failed', error.reason, error.converter)
+      this.refused(error.converter?.status)
+    } else this.note('failed', failureOf(error, 'connection').reason)
+    return undefined
+  }
+
+  /** The track to start on, and whether only the page can play it. */
+  private async read() {
+    const file = await openTracks(new URL(this.url, location.href).href, {
+      ...this.readers(),
       preferOriginal: true,
       motorUnread: (why) =>
         this.from().note?.({
@@ -269,35 +292,39 @@ class Start {
           ...why,
         }),
       moved: (left) => this.moved(left),
-      unread: (why) =>
-        this.from().note?.({
-          step: 'link',
-          reason: 'unread',
-          format: READERS.proxy,
-          ...why,
-        }),
-    }).catch((error: unknown) => {
-      if (error instanceof RestrictedFile) {
-        this.note('failed', error.reason, error.converter)
-        this.refused(error.converter?.status)
-      } else this.note('failed', failureOf(error, 'connection').reason)
-      return undefined
-    })
+    }).catch((error: unknown) => this.readFailed(error))
     if (this.stopped) {
       file?.dispose()
       return undefined
     }
-    const { languages, promised } = this.from()
-    const track = file && startTrack(file.tracks, languages, promised)
+    const track = file && this.startsOn(file)
     if (!file || !track) return undefined
     this.file = file
-    this.from().read?.(file)
+    if (this.givesPlace(file)) return undefined
     this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
     if (!needed) this.plays(track.id)
     return { track: track.id, needed }
+  }
+
+  private startsOn({ tracks }: EmbeddedFile) {
+    const { languages, otherwise = [], guessed = [], promised } = this.from()
+    const main = tracks.find(({ role }) => role === 'main')
+    const spoken = guessedFirst(guessed, main?.language)
+    return startTrack(tracks, [...languages, ...spoken, ...otherwise], promised)
+  }
+
+  /** Whether another file comes for the tracks of this one: nothing of it
+   * plays meanwhile. */
+  private givesPlace(file: EmbeddedFile) {
+    if (!this.from().read?.(file)) return false
+    this.waits(false)
+    this.native.abort()
+    this.video.removeAttribute('src')
+    this.stop()
+    return true
   }
 
   private tellReader({ reader }: EmbeddedFile) {
@@ -358,7 +385,11 @@ class Start {
   private plays(track?: number) {
     if (track === undefined) return
     const playing = this.file?.tracks.find(({ id }) => id === track)
-    this.from().plays?.(playing?.language)
+    // A first-track fallback can be commentary. It gives no evidence of
+    // dialogue, even if the browser reports the same language.
+    const aside =
+      playing?.role === 'commentary' || playing?.role === 'description'
+    this.from().plays?.(aside ? 'und' : playing?.language)
   }
 
   private note(

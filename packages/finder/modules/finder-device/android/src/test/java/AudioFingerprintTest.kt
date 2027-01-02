@@ -98,6 +98,7 @@ class AudioFingerprintTest {
         }
     }
 
+    @Config(sdk = [25, 35])
     @Test fun theAudioPlayedFeedsThePointsWhereItIsInTheFileAndASeekLeavesAGap() {
         val heard = HeardAudio("0123456789abcdef0123456789abcdef01234567/2")
         val speaker = Speaker()
@@ -120,7 +121,8 @@ class AudioFingerprintTest {
         // Between 4 s and 12 s nothing was heard.
         assertTrue((at(4.5) until at(11.5)).all { points[it] == 0 })
         assertTrue((at(1.5) until at(3.0)).any { points[it] != 0 })
-        assertNotNull(heard.upload())
+        val bytes = points.flatMap { point -> List(4) { (point ushr (8 * it)).toByte() } }.toByteArray()
+        assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), heard.upload())
     }
 
     @Test fun speechFollowsBufferTimestampsAcrossAGapWithoutAFlush() {

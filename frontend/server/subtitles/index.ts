@@ -4,12 +4,21 @@
 // keep only for the Casa that downloaded it (map #2650): its id names the
 // Casa by a random key, so another Casa gets another id and downloads its own
 // copy, and the Casa's copies go when it is deleted.
+import { unescape as decodePath } from 'node:querystring'
 import { signs, subtitleRank } from '@filmes/finder/subtitles'
+import {
+  conflictsWithCanonical,
+  episodeCode,
+  episodeMapping,
+  formerMapping,
+  matchesEpisode,
+  matchesFormerEpisode,
+} from '../episode-mapping'
 import { AnswerError, outsideFailed } from '../outside-failure'
 import {
   openSubtitlesV3,
   resource,
-  type Offer,
+  type Offer as ProviderOffer,
   type SubtitleQuery,
 } from './opensubtitles-v3'
 import {
@@ -34,7 +43,15 @@ import {
   subtitleStore,
   type SubtitleStore,
 } from './store'
-import { toVtt } from './vtt'
+import { fetchPublic, headerBytes, linkFailureOf } from '../public-fetch'
+import {
+  forgetInline,
+  inlinePolicy,
+  resolveInline,
+  type InlineOffers,
+  type InlineReader,
+} from './inline'
+import { inlineVtt, toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
 export type { LoginReader } from './opensubtitles-com'
@@ -43,6 +60,8 @@ export { translationId } from './store'
 /** The Casa a list is for and, when it linked one, its OpenSubtitles
  * account, which pays the downloads the list leads to. */
 export type ForHousehold = { household: string; login?: LoginReader }
+
+type Offer = Omit<ProviderOffer, 'names'> & { release?: string }
 
 /** A subtitle as the players get it. */
 export type Subtitle = Omit<Offer, 'source'> & {
@@ -89,6 +108,7 @@ export function forgetSubtitles(path = ':memory:') {
 
 /** Drops what is kept only for the Casa, when it is deleted. */
 export function forgetHouseholdSubtitles(household: string) {
+  forgetInline(household)
   store().dropHousehold(household)
   for (const [id, { asker }] of listings)
     if (asker.household === household) listings.delete(id)
@@ -121,39 +141,142 @@ function keepListing(id: string, listing: Listing) {
 
 /** One source's offers, from the cache or asked; null when it failed (not
  * kept: asked again next time). */
-async function offersOf(
+async function lookup(
+  identity: string,
   name: string,
   query: SubtitleQuery,
   language: string,
-  ask: (signal: AbortSignal) => Promise<Offer[]>,
+  ask: () => Promise<Offer[]>,
+  signal: AbortSignal,
+  cancel?: AbortSignal,
 ): Promise<Offer[] | null> {
-  const key = `v4 ${name} ${language} ${resource(query)}`
+  const target = name === V3 ? query : { ...query, release: undefined }
+  // v6 discarded conflicting names before checking episode identity.
+  const key = `v7 ${name} ${language} ${identity} ${fileId(resource(target))}`
   const known = store().lookup(key, LOOKUP_AGE)
   // Older servers cached missing credentials as an empty search for a week.
   if (known && known !== '[]') return JSON.parse(known) as Offer[]
   const miss = 'empty ' + key
   if (store().lookup(miss, 5 * 60_000)) return []
   try {
-    const groups = Map.groupBy(await ask(AbortSignal.timeout(TIMEOUT)), group)
+    signal.throwIfAborted()
+    const offers = await ask()
+    signal.throwIfAborted()
     searches.set(name, { answered: true, at: Date.now() })
-    const offers = Array.from(groups.values()).flatMap((list) =>
-      Array.from(Map.groupBy(list.sort(preferred), (o) => o.source).values())
-        .slice(0, PER_LANGUAGE)
-        .map(([first]) => first!),
-    )
     store().keepLookup(offers.length ? key : miss, JSON.stringify(offers))
     return offers
   } catch (error) {
+    if (cancel?.aborted) throw cancel.reason
     searches.set(name, { answered: false, at: Date.now() })
     outsideFailed(name, 'subtitles', error)
     return null
   }
 }
 
+function forEpisode(target: SubtitleQuery, name: string) {
+  if (!target.season) return true
+  const code = episodeCode(name)
+  return code === undefined || code === target.season + ':' + target.episode
+}
+
+function alternateMapping(query: SubtitleQuery) {
+  const { imdb: film, season, episode, release, catalogEpisode } = query
+  const mapping = episodeMapping({ film, season, episode })
+  if (!mapping) return
+  if (
+    release &&
+    (!forEpisode({ ...query, ...mapping.provider }, release) ||
+      !matchesEpisode(mapping, release, catalogEpisode))
+  )
+    return
+  return mapping
+}
+
+function canonicalNames(query: SubtitleQuery) {
+  const { imdb: film, season, episode, catalogEpisode } = query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  const former = formerMapping(media)
+  // One name must identify the episode on its own. Check all together
+  // for contradictions even when another name is just a filename.
+  return (names: string[]) => {
+    if (former)
+      return (
+        names.some((release) => matchesFormerEpisode(former, { release })) &&
+        matchesFormerEpisode(former, { release: names.join(' ') })
+      )
+    return (
+      !mapping ||
+      names.every(
+        (name) => !conflictsWithCanonical(mapping, name, catalogEpisode),
+      )
+    )
+  }
+}
+
+function alternateNames(
+  query: SubtitleQuery,
+  mapping: NonNullable<ReturnType<typeof alternateMapping>>,
+) {
+  return (names: string[]) =>
+    names.some((name) => matchesEpisode(mapping, name, query.catalogEpisode)) &&
+    matchesEpisode(mapping, names.join(' '), query.catalogEpisode)
+}
+
+async function offersOf(
+  name: string,
+  query: SubtitleQuery,
+  language: string,
+  ask: (target: SubtitleQuery, signal: AbortSignal) => Promise<ProviderOffer[]>,
+  cancel?: AbortSignal,
+) {
+  const { imdb: film, season, episode, catalogEpisode } = query
+  const identity = fileId(
+    JSON.stringify([film, season, episode, catalogEpisode]),
+  )
+  const timeout = AbortSignal.timeout(TIMEOUT)
+  const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout
+  const search = async (
+    target: SubtitleQuery,
+    accepts: (names: string[]) => boolean,
+  ) => {
+    const run = (request: SubtitleQuery) =>
+      lookup(
+        identity,
+        name,
+        request,
+        language,
+        async () =>
+          (await ask(request, signal)).flatMap(({ names, ...offer }) => {
+            if (!names.every((name) => forEpisode(target, name))) return []
+            return accepts(names) ? [{ ...offer, release: names[0] }] : []
+          }),
+        signal,
+        cancel,
+      )
+    const offers = await run(target)
+    if (name !== V3 || offers?.length || signal.aborted) return offers
+    const plain = { imdb: film, season: target.season, episode: target.episode }
+    return resource(plain) === resource(target) ? offers : run(plain)
+  }
+  const canonical = search(query, canonicalNames(query))
+  const alternateEpisode = alternateMapping(query)
+  if (!alternateEpisode) return canonical
+  // A provider number also names an older episode. Verify each answer,
+  // even when the playing file itself was positively identified.
+  const alternate = search(
+    { ...query, ...alternateEpisode.provider },
+    alternateNames(query, alternateEpisode),
+  )
+  const results = await Promise.all([canonical, alternate])
+  if (results.every((list) => !list)) return null
+  return results.flatMap((list) => list ?? [])
+}
+
 /** v3's subtitles in every language, from one request: cached, so asked
  * once for a title. */
-const addonOffers = (query: SubtitleQuery) =>
-  offersOf(V3, query, '*', (signal) => openSubtitlesV3(query, signal))
+const addonOffers = (query: SubtitleQuery, cancel?: AbortSignal) =>
+  offersOf(V3, query, '*', openSubtitlesV3, cancel)
 
 /** The dialogue v3 has for the title in every language, under ids every Casa
  * shares (#5461): from the lookup the list already made, with no quota. */
@@ -190,6 +313,20 @@ const rank = (offer: Offer) =>
 
 const preferred = (a: Offer, b: Offer) => rank(a) - rank(b)
 
+// Even two hash hits with the same release label may have different timings.
+// Inline addresses can resolve differently under each addon's policy.
+function ranked<T extends Offer>(
+  offers: T[],
+  release?: string,
+  identity: (offer: T) => string = (offer) => offer.source,
+) {
+  const ordered = byRelease(offers, release).toSorted(preferred)
+  return Array.from(
+    Map.groupBy(ordered, identity).values(),
+    ([first]) => first!,
+  )
+}
+
 /** Ask sequentially: a complete exact answer saves the next provider's
  * request. Resume only on failure, keeping lesser answers in reserve. */
 async function* alternatives(
@@ -198,7 +335,7 @@ async function* alternatives(
   deferred: Offer[][] = [],
 ): AsyncGenerator<Offer[]> {
   const { query, language, asker } = listing
-  const ordered = byRelease(offers, query.release).toSorted(preferred)
+  const ordered = ranked(offers, query.release).slice(0, PER_LANGUAGE)
   if (ordered.length) {
     const best = ordered[0]!
     if (best.language === language && !signs({ label: best.release }))
@@ -211,7 +348,7 @@ async function* alternatives(
     return
   }
   const found = await nextOffers(next, query, language, asker)
-  yield* alternatives({ ...listing, remaining }, found, deferred)
+  yield* alternatives({ ...listing, remaining }, found ?? [], deferred)
 }
 
 /** One of the next sources' offers for the Casa. While the app key's
@@ -222,34 +359,70 @@ async function nextOffers(
   query: SubtitleQuery,
   language: string,
   { household, login }: ForHousehold,
+  cancel?: AbortSignal,
+  coverage?: { quotaExcluded: number },
 ) {
   if (!next.configured()) return []
-  const offers =
-    (await offersOf(next.name, query, language, (signal) =>
-      next.find(query, language, signal),
-    )) ?? []
+  const found = await offersOf(
+    next.name,
+    query,
+    language,
+    (target, signal) => next.find(target, language, signal),
+    cancel,
+  )
+  if (!found) return null
+  // Keep the episode in the stored private source too: Casa deletion
+  // derives the file id from that source, including for translations.
+  const offers = next.perCasa ? privateOffers(found, query) : found
   if (!next.perCasa || !anonymousSpent()) return offers
-  try {
-    if (await login?.()) return offers
-  } catch (error) {
-    outsideFailed(next.name, 'subtitle account', error)
-  }
-  return offers.filter(
+  if (await hasAccount(next.name, login)) return offers
+  const kept = offers.filter(
     ({ source }) => keptSubtitle(foundId(source, household)) !== null,
   )
+  if (coverage) coverage.quotaExcluded += offers.length - kept.length
+  return kept
 }
 
-function listingAddress(source: string, asker: ForHousehold) {
+/** Whether the Casa has an account of its own at `source`. */
+async function hasAccount(source: string, login: ForHousehold['login']) {
+  try {
+    return Boolean(await login?.())
+  } catch (error) {
+    outsideFailed(source, 'subtitle account', error)
+    return false
+  }
+}
+
+function privateOffers(found: Offer[], query: SubtitleQuery) {
+  if (!query.season) return found
+  return found.map((offer) => ({
+    ...offer,
+    source: offer.source + '#' + episodeKey(query),
+  }))
+}
+
+const episodeKey = (query: SubtitleQuery) =>
+  [query.imdb, query.season, query.episode].join(':')
+
+function listingAddress(
+  source: string,
+  asker: ForHousehold,
+  query: SubtitleQuery,
+) {
   const provider = sourceName(source)
   const remaining = NEXT_SOURCES.slice(
     NEXT_SOURCES.findIndex((next) => next.name === provider) + 1,
   ).filter((next) => !next.perCasa || next.configured())
-  const id = foundId(source, asker.household)
+  const key =
+    query.season && !keptPerCasa(source)
+      ? episodeKey(query) + ' ' + source
+      : source
+  const id = foundId(key, asker.household)
   store().offer(id, source)
   if (remaining.some((next) => next.perCasa)) {
     // A v3 address that can fall through to a private copy belongs to
     // this Casa. Its pointer keeps v3's own bytes shared across Casas.
-    const address = store().householdFileId(asker.household, source)
+    const address = store().householdFileId(asker.household, key)
     store().offer(address, 'v3:' + id)
     return { id: address, remaining, asker }
   }
@@ -267,32 +440,143 @@ function listed(
   asker: ForHousehold,
 ): Subtitle[] {
   return offers.map(({ source, ...details }) => {
-    const { id, ...context } = listingAddress(source, asker)
+    const { id, ...context } = listingAddress(source, asker, query)
     if (context.remaining.length)
       keepListing(id, { query, language: group(details), ...context })
     return { id, url: `/api/legendas/${id}.vtt`, ...details }
   })
 }
 
-/** The subtitles past the first language (#2047): each of her other
- * languages as `findSubtitles` finds it, then v3's in every language she did
- * not list, for the list's "Outros idiomas". The other sources are asked
- * only for her languages. */
+const SEARCH_LIMIT = 6
+const SEARCH_WORKERS = 3
+const EXPANSION_MS = 2500
+
+function expansion(
+  query: SubtitleQuery,
+  asker: ForHousehold,
+  providers: NextSource[],
+  groups: Map<string, Offer[]>,
+  coverage: {
+    answered: number
+    failed: number
+    skipped: number
+    quotaExcluded: number
+  },
+  initial: boolean,
+  cancel?: AbortSignal,
+) {
+  const deadline = AbortSignal.timeout(EXPANSION_MS)
+  const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
+  // A mapped provider search asks for both episode numbers.
+  const cost = alternateMapping(query) ? 2 : 1
+  let remaining = initial ? 0 : SEARCH_LIMIT
+  return async function expand(requested: string[]) {
+    const tasks = requested.flatMap((language) =>
+      providers.map((next) => ({ language, next })),
+    )
+    // Reserve slots in profile/provider order. Completion order never breaks ties.
+    const pending = tasks.slice(0, Math.floor(remaining / cost))
+    remaining -= pending.length * cost
+    coverage.skipped += tasks.length - pending.length
+    const batches: Offer[][] = []
+    async function worker() {
+      while (pending.length && !signal.aborted) {
+        const task = pending.shift()!
+        try {
+          const offers = await nextOffers(
+            task.next,
+            query,
+            task.language,
+            asker,
+            signal,
+            coverage,
+          )
+          if (offers) {
+            coverage.answered++
+            batches[tasks.indexOf(task)] = offers
+          } else coverage.failed++
+        } catch (error) {
+          if (signal.reason !== error || cancel?.aborted) throw error
+          outsideFailed(task.next.name, 'subtitles', error)
+          coverage.failed++
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: SEARCH_WORKERS }, worker))
+    cancel?.throwIfAborted()
+    coverage.skipped += pending.length
+    for (const [lang, offers] of Map.groupBy(batches.flat(), group))
+      groups.set(lang, [...(groups.get(lang) ?? []), ...offers])
+  }
+}
+
+/** What was asked before any language is expanded. */
+const firstCoverage = (answered: boolean, providers: number) => ({
+  answered: Number(answered),
+  failed: Number(!answered),
+  truncated: 0,
+  skipped: 0,
+  quotaExcluded: 0,
+  unconfigured: NEXT_SOURCES.length - providers,
+})
+
+/** The addon covers all languages in one call. Only expand configured
+ * languages, with one search per provider and language and no downloads. */
 export async function moreLanguages(
   query: SubtitleQuery,
   primary: string,
   fallbacks: string[],
   asker: ForHousehold,
+  cancel?: AbortSignal,
+  initial = false,
+  canTranslate?: () => Promise<boolean>,
 ) {
-  const others = await Promise.all(
-    fallbacks.map((language) => findSubtitles(query, language, asker)),
+  const languages = [primary, ...fallbacks]
+  const requestedLanguages = new Set(languages)
+  const providers = NEXT_SOURCES.filter((next) => next.configured())
+  const addon = await addonOffers(query, cancel)
+  const groups = Map.groupBy(addon ?? [], group)
+  const coverage = firstCoverage(!!addon, providers.length)
+  const expand = expansion(
+    query,
+    asker,
+    providers,
+    groups,
+    coverage,
+    initial,
+    cancel,
   )
-  const hers = new Set([primary, ...fallbacks])
-  const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
-  return [
-    ...others.flat(),
-    ...listed(byRelease(rest ?? [], query.release), query, asker),
-  ]
+  await expand(languages)
+  // Translation can only spend slots and time left by the profile languages.
+  if (
+    !initial &&
+    !requestedLanguages.has('en') &&
+    !groups.has(primary) &&
+    !groups.has('en') &&
+    providers.length &&
+    (await canTranslate?.())
+  ) {
+    await expand(['en'])
+  }
+  const ordered = new Set([...languages, ...groups.keys()])
+  let more = coverage.skipped > 0
+  const offers = Array.from(ordered).flatMap((language) => {
+    const options = ranked(groups.get(language) ?? [], query.release)
+    const limit =
+      !initial && requestedLanguages.has(language)
+        ? 2 * PER_LANGUAGE
+        : PER_LANGUAGE
+    if (requestedLanguages.has(language) && options.length > limit) more = true
+    coverage.truncated += Math.max(0, options.length - limit)
+    return options.slice(0, limit)
+  })
+  const primaryFound = groups.has(primary)
+  return {
+    primaryFound,
+    subtitles: listed(offers, query, asker),
+    coverage,
+    more: initial && (more || !primaryFound),
+  }
 }
 
 /** A file's WebVTT, downloaded the first time its id is asked for; null
@@ -372,6 +656,138 @@ export function keptSubtitle(id: string): string | null {
 export function keepSubtitle(id: string, origin: string, vtt: string) {
   store().offer(id, origin)
   store().keepFile(id, vtt)
+}
+
+// Provider text is private evidence, even when a filename doubles as a label.
+function inlineRelease(names: string[]) {
+  if (names.some((label) => signs({ label }))) return 'Forced'
+  return names.some((name) => /^full$/i.test(name)) ? 'Full' : undefined
+}
+
+/** Inline offers belong to this stream, but a conflicting episode name
+ * still vetoes a file before we fetch it. */
+export function selectedOffers(
+  offers: InlineOffers,
+  query: SubtitleQuery,
+  language: string,
+) {
+  if (!offers.length) return []
+  const canonical = canonicalNames(query)
+  const alternate = alternateMapping(query)
+  const accepted = offers.flatMap(({ names: labels, ...offer }) => {
+    // Signed paths are evidence only. Never put them in the public release.
+    const filename = decodePath(
+      new URL(offer.source).pathname.split('/').at(-1)!,
+    )
+    const names = [...labels, filename]
+    const direct =
+      names.every((name) => forEpisode(query, name)) && canonical(names)
+    if (!direct) {
+      if (!alternate || !alternateNames(query, alternate)(names)) return []
+      const target = { ...query, ...alternate.provider }
+      if (!names.every((name) => forEpisode(target, name))) return []
+    }
+    return [{ ...offer, release: inlineRelease(names) }]
+  })
+  return ranked(accepted, query.release, (offer) => offer[inlinePolicy].id)
+    .sort(
+      (a, b) => Number(group(b) === language) - Number(group(a) === language),
+    )
+    .slice(0, 8)
+}
+
+const MAX_BYTES = 1024 * 1024
+
+type SelectedOffer = ReturnType<typeof selectedOffers>[number]
+
+function privateDialogue(
+  text: string,
+  sensitive: (text: string) => boolean,
+  secrets: Set<string>,
+) {
+  for (let depth = 0; depth < 4; depth++) {
+    if (sensitive(text) || /https?:|\/\//i.test(text)) return true
+    for (const key of secrets) if (text.includes(key)) return true
+    const plain = decodePath(text)
+      .replace(/<[^<>]*>/g, '')
+      .replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => {
+        const point = Number(code.replace(/^x/i, '0x'))
+        return point <= 0x10ffff ? String.fromCodePoint(point) : ''
+      })
+    if (plain === text) return false
+    text = plain
+  }
+  return true
+}
+
+async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(3000)])
+  try {
+    const policy = offer[inlinePolicy]
+    const secrets = new Set<string>()
+    const { reply } = await fetchPublic(offer.source, {
+      allowRequest: (url) => {
+        for (const [name, value] of url.searchParams) {
+          if (/^(?:season|episode)$/i.test(name) && /^\d{1,4}$/.test(value))
+            continue
+          if (value || name) secrets.add(value || name)
+        }
+        return policy.allowRequest(url)
+      },
+      method: 'GET',
+      headers: {},
+      signal,
+    })
+    const bytes = await headerBytes(reply, MAX_BYTES + 1)
+    if (!bytes || bytes.length > MAX_BYTES) {
+      console.warn('inline subtitles', bytes ? 'oversize' : reply.status)
+      return null
+    }
+    const result = inlineVtt(new TextDecoder().decode(bytes), (text) =>
+      privateDialogue(text, policy.sensitiveText, secrets),
+    )
+    if ('reason' in result) {
+      console.warn('inline subtitles', result.reason)
+      return null
+    }
+    return result.vtt
+  } catch (error) {
+    const { kind, detail } = linkFailureOf(error, signal)
+    console.warn('inline subtitles', kind, detail)
+    return null
+  }
+}
+
+export async function inlineSubtitles(
+  selected: SelectedOffer[],
+  signal: AbortSignal,
+  token: unknown,
+  reader?: InlineReader,
+) {
+  signal.throwIfAborted()
+  const checked = await Promise.all(
+    selected.map(async (offer) => {
+      const { language, provider, match, hearingImpaired, release } = offer
+      const id = await resolveInline(
+        token,
+        offer[inlinePolicy].id,
+        () => downloadInline(offer, signal),
+        reader,
+      )
+      if (!id) return null
+      return {
+        language,
+        provider,
+        match,
+        hearingImpaired,
+        release,
+        id,
+        url: '/api/legendas/' + id + '.vtt',
+      }
+    }),
+  )
+  signal.throwIfAborted()
+  return checked.filter((s) => s !== null)
 }
 
 /** Whether reading the file of `id` costs nobody's quota: it is here already, or

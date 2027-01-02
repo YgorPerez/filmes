@@ -508,13 +508,13 @@ function Opening({
   title,
   loading,
   face,
-  choose,
-}: Pick<TvRemoteViewProps, 'title' | 'choose'> & {
+  offers,
+}: Pick<TvRemoteViewProps, 'title'> & {
   tv: string
   loading: NonNullable<Face['loading']>
   face: Face['face']
+  offers: ReactNode
 }) {
-  const offers = <LoadingChoices choices={loading.choices} choose={choose} />
   return (
     <Faces
       face={face}
@@ -532,18 +532,52 @@ function Opening({
 }
 
 /** What the TV takes now besides the keys: its field, and what it plays. */
+/** What plays on the TV, or what it opens. While it waits for the only file it
+ * says both, and the player has the choices. */
+function OnTv({
+  tv,
+  now: { playing, loading, face },
+  choose,
+  ...props
+}: Omit<TvRemoteViewProps, 'tv' | 'write' | 'submit' | 'again'> & {
+  tv: string
+  now: Face
+}) {
+  const offers = <LoadingChoices choices={loading?.choices} choose={choose} />
+  if (playing)
+    return (
+      <Playing
+        {...props}
+        tv={tv}
+        playing={playing}
+        face={face}
+        offers={offers}
+      />
+    )
+  if (!loading) return null
+  return (
+    <Opening
+      tv={tv}
+      title={props.title}
+      loading={loading}
+      face={face}
+      offers={offers}
+    />
+  )
+}
+
 function Now({
   tv,
-  now: { note, field, playing, loading, failed, waiting, idle, face },
+  now,
   write,
   submit,
-  choose,
   again,
   ...props
 }: TvRemoteViewProps & {
   tv: NonNullable<TvRemoteViewProps['tv']>
   now: Face
 }) {
+  const { note, field, failed, waiting, idle, face } = now
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -561,18 +595,7 @@ function Now({
           submit={submit}
         />
       )}
-      {playing && (
-        <Playing {...props} tv={tv.name} playing={playing} face={face} />
-      )}
-      {loading && (
-        <Opening
-          tv={tv.name}
-          title={props.title}
-          loading={loading}
-          face={face}
-          choose={choose}
-        />
-      )}
+      <OnTv {...props} tv={tv.name} now={now} />
       <Failed failed={failed} again={again} />
       {idle && (
         <p className="text-pretty text-fg-2">
@@ -586,6 +609,7 @@ function Now({
 
 type PlayingProps = Pick<TvRemoteViewProps, 'title' | 'playback'> & {
   playing: NonNullable<Face['playing']>
+  offers: ReactNode
 }
 
 /** The player, which is beside the keys where both fit; where they do not,
@@ -658,14 +682,17 @@ function PlayerFace({
   return <RemotePlayer {...props} panel={useRemotePanel(ask, said, accepts)} />
 }
 
-function PlayingLine({ title, playing, playback }: PlayingProps) {
+function PlayingLine({ title, playing, playback, offers }: PlayingProps) {
   return (
     <Line
       title={title}
       more={
-        playing.countdown !== undefined && (
-          <Countdown steps={playbackSteps(playing, playback)} />
-        )
+        <>
+          {offers}
+          {playing.countdown !== undefined && (
+            <Countdown steps={playbackSteps(playing, playback)} />
+          )}
+        </>
       }
     >
       {playbackStatus({ ...playing, source: undefined })}

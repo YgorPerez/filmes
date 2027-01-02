@@ -563,6 +563,15 @@ it('a stalled episode tries its quality first and rejects a shorter cut before s
   expect(asked).toHaveLength(2)
 })
 
+it('does not trade the original dialogue for a dub on a higher episode quality', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 2160, ['pt-BR'])]
+  const view = await interrupted()
+  await view.quality(2160)
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+  expect(view.video.currentTime).toBe(40)
+})
+
 it('a stalled episode never falls through to a dub after the retry', async () => {
   files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720)]
   const view = await interrupted()
@@ -939,6 +948,8 @@ it.each([480, 1080])(
 
 it('a saved quality survives a failed start and recovers on retry', async () => {
   files = [file(1, 'a', 2160), file(2, 'b', 1080)]
+  // Another height would play (#5985), but nothing opens.
+  refused = new Set([id('a'), id('b')])
   const owner = JSON.stringify([props.household, props.person, props.film])
   localStorage.setItem('finder:quality:' + owner, '720')
   const { result } = renderHook(() => usePlayer(props, () => {}))
@@ -947,6 +958,7 @@ it('a saved quality survives a failed start and recovers on retry', async () => 
   expect(result.current.source).toBeUndefined()
   const offer = result.current.qualityOffer!
   act(() => offer.dismiss())
+  refused = new Set()
   files.push(file(3, 'c', 720))
   await act(() => result.current.play(0))
   act(() => offer.accept())
@@ -1343,7 +1355,14 @@ it.each([false, true])(
     expect(note).toBe(byHand ? undefined : 'só em inglês · a confirmar')
     expect(first.plays()).toMatch(/^en/)
     await act(async () => first.player().recovered())
-    const film = element(40)
+    const film = element(40, true, {
+      audioTracks: {
+        value: Object.assign(new EventTarget(), {
+          0: { language: 'en', enabled: true },
+          length: 1,
+        }),
+      },
+    })
     await act(async () => void first.player().attach(film))
     await act(async () => first.player().loaded(film))
     await act(async () => first.player().recovered())
@@ -1352,9 +1371,8 @@ it.each([false, true])(
     asked = []
     const next = watch({}, more)
     await next.open()
-    expect(
-      byHand ? next.plays()?.split('-')[0] : next.player().qualityOffer?.height,
-    ).toBe(byHand ? 'en' : 720)
+    // Without 720p in hers, the nearest one in it plays (#5985).
+    expect(next.plays()).toMatch(byHand ? /^en/ : /^pt-BR-480$/)
     expect(asked[0]?.pickedFile).toBe(byHand || undefined)
     expect(asked[0]).not.toHaveProperty('marksAudio')
   },
@@ -1739,6 +1757,40 @@ it('keeps the manual delay on its edition when the next file has no hash', async
   expect(restored.startTime).toBeCloseTo(41.2)
 })
 
+it('moves the lines that come later with the film to the delay, once each (#5982)', async () => {
+  files = [file(1, 'a', 720)]
+  const text = tracks()
+  const { fakes } = text
+  // The Motor gives a subtitle in pieces, each with lines of the one before.
+  const line = (n: number) => ({ startTime: n * 4 + 1, endTime: n * 4 + 3 })
+  const cues: ReturnType<typeof line>[] = [line(0), line(1)]
+  Object.assign(fakes.textTracks.value[0]!, { cues })
+  const video = element(0, true, fakes)
+  const { player } = await playing(true, 2160, fakes)
+  await act(async () => void player().attach(video))
+  await act(async () => player().loaded(video))
+  act(() => text.turns('en', 'pt-BR'))
+  const late = (delay: number) => {
+    video.dispatchEvent(new Event('timeupdate'))
+    cues.forEach((cue, n) => {
+      expect(cue.startTime).toBeCloseTo(n * 4 + 1 + delay)
+      expect(cue.endTime).toBeCloseTo(n * 4 + 3 + delay)
+    })
+  }
+  act(() => player().subtitleDelay.shift(1, 1200))
+  cues.push(line(2), line(3))
+  late(1.2)
+  act(() => player().subtitleDelay.shift(1, 800))
+  cues.push(line(4))
+  late(2)
+  // After a seek hls.js may add a line again that it had dropped.
+  cues.splice(1, 2, line(1), line(2))
+  late(2)
+  act(() => player().subtitleDelay.shift(-1, 2000))
+  cues.push(line(5))
+  late(0)
+})
+
 it('keeps PT-BR without trusting a track number reused by another edition', async () => {
   files = [file(1, 'a', 720), file(2, 'b', 720)]
   const before = tracks()
@@ -2093,6 +2145,29 @@ it('a quality left for the source that plays is not kept', async () => {
   await quality(720)
   expect(player().pickedQuality).toBe(720)
   expect(kept()).toBe(720)
+})
+
+it('keeps a paused episode and offers HD when the requested 4K fails', async () => {
+  const view = await playing(
+    true,
+    2160,
+    {},
+    {
+      episodeId: 'tt9000601',
+      season: 5,
+      episode: 13,
+      code: 'T5E13',
+    },
+  )
+  refused.add(id('d'))
+  await view.quality(2160)
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+  expect(view.video.currentTime).toBe(40)
+  expect(view.video.paused).toBe(true)
+  expect(view.rows().map(([label]) => label)).toContain('1080p')
+  await view.quality(1080)
+  expect(view.beside()).toBe('b')
 })
 
 it('a failed 4K pick leaves the film in place until automatic is accepted', async () => {

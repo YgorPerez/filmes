@@ -736,6 +736,69 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
   phone.leave()
 })
 
+test('the phone controls a film that waits for its only file, beside the buttons of the loading screen', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  await phone.next('idle')
+  await phone.next('idle')
+  const film = 'tt9050701'
+  const choices = ['Escolher fonte', 'Cancelar']
+  const held = {
+    type: 'state',
+    film,
+    playing: true,
+    buffering: true,
+    position: 60000,
+    duration: 600000,
+    generation: 1,
+  }
+  const waits = (sample: number, more = {}) =>
+    tv.say({
+      type: 'idle',
+      loading: { film, choices, held: { ...held, sample, ...more } },
+    })
+  waits(1, { more: 1 })
+  const { loading } = await phone.next('idle')
+  // An older phone reads these two, and shows the buttons as before.
+  expect(loading).toMatchObject({ film, choices })
+  const { nonce, ...told } = (loading as { held: { nonce: string } }).held
+  expect(told).toEqual({ ...held, sample: 1 })
+  // Another report crosses the press, which is still good on the first.
+  waits(2)
+  await phone.next('idle')
+  phone.say({ type: 'seek', position: 90000, nonce })
+  expect(await tv.next('seek')).toEqual({
+    type: 'seek',
+    position: 90000,
+    generation: 1,
+    sample: 2,
+  })
+  phone.say({ type: 'choose', value: 'Escolher fonte' })
+  expect(await tv.next('choose')).toEqual({
+    type: 'choose',
+    value: 'Escolher fonte',
+  })
+  // One that cannot be controlled leaves the title and its buttons.
+  for (const broken of [
+    { film: 'none' },
+    { type: 'ready' },
+    { duration: -1 },
+  ]) {
+    waits(3, broken)
+    expect(await phone.next('idle')).toEqual({
+      type: 'idle',
+      loading: { film, choices },
+    })
+  }
+  waits(4)
+  await phone.next('idle')
+  // It gave up: nothing of the film is left to control.
+  tv.say({ type: 'idle' })
+  expect(await phone.next('idle')).toEqual({ type: 'idle' })
+  tv.leave()
+  phone.leave()
+})
+
 test('a phone that left the Casa asks for no panel', async () => {
   const { tv, phone } = await controlled()
   members = ['bruno']

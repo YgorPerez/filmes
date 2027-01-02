@@ -4,12 +4,19 @@
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
-import { directOf, showsAddon, type DirectHttp } from '../direct-http'
+import {
+  addonPolicy,
+  directOf,
+  playbackAccount,
+  type DirectHttp,
+} from '../direct-http'
+import { streamOffers, type InlineOffers } from '../subtitles/inline'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
+  [playbackAccount]?: string
   film: string
   season?: unknown
   episode?: unknown
@@ -18,6 +25,7 @@ export type Media = {
   quality?: number
 }
 export type Stream = {
+  inline?: InlineOffers
   /** A torrent when it does not say. */
   kind?: SourceKind
   /** The infoHash of a torrent; of an NZB, the MD5 of its link, which is the
@@ -39,8 +47,11 @@ export type Stream = {
   place?: number
   resolution?: number
   filename?: string
+  /** Episode matching can promote either name to the release. */
+  privateNames?: Set<string>
   /** A mapped episode must never fall back to another file by position. */
   exactFilename?: true
+  catalogEpisode?: Media['catalogEpisode']
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
@@ -89,6 +100,7 @@ export type Stream = {
   addons: string[]
 } & Release
 export type Addon = {
+  ownerAccount?: string
   name: string
   /** Its listings may be asked for before a play (#3605). */
   warm?: boolean
@@ -102,6 +114,14 @@ export type Addon = {
   ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
+class ListingTooLarge extends AddonFailure {}
+class ListingNotice extends AddonFailure {
+  readonly raw: number
+  constructor(raw: number) {
+    super('addon_unavailable')
+    this.raw = raw
+  }
+}
 export class AddonTimeout extends AddonFailure {}
 
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -348,20 +368,29 @@ function sourceOf(value: Record<string, unknown>) {
   return { kind: 'usenet' as const, hash, nzb }
 }
 /** What only a torrent has. */
-const swarmOf = (value: Record<string, unknown>, all: string) => ({
+const swarmOf = (
+  value: Record<string, unknown>,
+  all: string,
+  policy: ReturnType<typeof addonPolicy>,
+) => ({
   seeds: seedsOf(all),
-  ...addressesOf(value.sources),
+  ...addressesOf(value.sources, policy.sensitiveText),
   private: privateTorrent(value) || undefined,
 })
 /** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
  * public addresses of `protocols`, at most MAX_TRACKERS. */
-function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
+function sourceUrls(
+  sources: unknown,
+  prefix: string,
+  protocols: RegExp,
+  sensitive: (url: string) => boolean,
+) {
   if (!Array.isArray(sources)) return
   const found = new Set<string>()
   for (const source of sources) {
     if (typeof source !== 'string' || !source.startsWith(prefix)) continue
     const url = publicUrl(source.slice(prefix.length), protocols)
-    if (url) found.add(url)
+    if (url && !sensitive(url)) found.add(url)
     if (found.size === MAX_TRACKERS) break
   }
   return found.size ? [...found] : undefined
@@ -369,11 +398,11 @@ function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
 /** A torrent's addresses in a Stremio stream's `sources`: the native
  * trackers (`tracker:` UDP or HTTP), apart from the secure WebSocket ones a
  * browser uses (`tracker:wss:`) and the web seeds (`webseed:https:`). */
-function addressesOf(sources: unknown) {
+function addressesOf(sources: unknown, sensitive: (url: string) => boolean) {
   return {
-    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/),
-    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/),
-    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/),
+    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/, sensitive),
+    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/, sensitive),
+    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/, sensitive),
   }
 }
 /** Whether the addon says the torrent is private, or lists it with a tracker
@@ -402,16 +431,9 @@ function isNotice(value: unknown) {
   const url = URL.parse(text(value.url))
   return url !== null && url.pathname === '/' && !url.search
 }
-/** Whether the stream is a link left out for its address, which shows the
- * addon's. */
-function hidesLink(value: unknown, base: string) {
-  if (!record(value) || sourceOf(value)) return false
-  const url = URL.parse(text(value.url))
-  return url !== null && showsAddon(url, base)
-}
 /** The torrent, the NZB or else the link of a stream, with the name of its
  * file. */
-function fileOf(value: Record<string, unknown>, base: string) {
+function fileOf(value: Record<string, unknown>, base: string, addon: string) {
   const named = fileName(value.behaviorHints)
   const source = validIndex(value.fileIdx) ? sourceOf(value) : undefined
   if (source)
@@ -420,12 +442,17 @@ function fileOf(value: Record<string, unknown>, base: string) {
       // Some name the NZB, and not the video in it.
       filename: named?.replace(/\.nzb$/i, ''),
     }
-  const link = directOf(value, base)
+  const link = directOf(value, base, addon)
   return link && { source: link.source, filename: named ?? link.named }
 }
-function parse(value: unknown, addon: string, base: string): Stream[] {
+function parse(
+  value: unknown,
+  addon: string,
+  base: string,
+  policy: ReturnType<typeof addonPolicy>,
+): Stream[] {
   if (!record(value) || isNotice(value)) return []
-  const found = fileOf(value, base)
+  const found = fileOf(value, base, addon)
   if (!found || notTheFilm(found.filename)) return []
   const { source, filename } = found
   const label = text(value.name)
@@ -433,15 +460,23 @@ function parse(value: unknown, addon: string, base: string): Stream[] {
   const all = [label, text(value.title), text(value.description), filename]
     .filter(Boolean)
     .join('\n')
+  const info = releaseInfo(label, about, filename)
+  const privateNames = new Set(
+    [filename, info.release].filter(
+      (name): name is string => !!name && policy.sensitiveText(name),
+    ),
+  )
   return [
     {
-      ...releaseInfo(label, about, filename),
+      ...info,
+      ...(privateNames.size && { privateNames }),
       addons: [addon],
+      ...streamOffers(value.subtitles, addon, base),
       ...source,
       filename,
       resolution: height(label) ?? height(all),
       ...audioOf(all),
-      ...(!('kind' in source) && swarmOf(value, all)),
+      ...(!('kind' in source) && swarmOf(value, all, policy)),
     },
   ]
 }
@@ -480,8 +515,9 @@ const timedOut = ({ reason }: AbortSignal) =>
 function addonFailure(signal: AbortSignal) {
   return timedOut(signal)
     ? new AddonTimeout('addon_unavailable')
-    : new AddonFailure('addon_unavailable')
+    : new AddonCancelled('addon_unavailable')
 }
+export class AddonCancelled extends AddonFailure {}
 
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
 export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
@@ -499,10 +535,28 @@ export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
 
 /** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
 const MAX_ROWS = 512
-// The same array serves cache hits. Remember only an actual cut, never a
-// guess based on the number of rows the provider returned.
-const clipped = new WeakSet<Stream[]>()
-export const wasClipped = (streams: Stream[]) => clipped.has(streams)
+// Keep only counts beside the shared answer, including on cache hits.
+const rows = new WeakMap<Stream[], number>()
+export function listingRows(streams: Stream[]) {
+  const raw = rows.get(streams)
+  return raw === undefined
+    ? { raw: streams.length, omittedRows: 0 }
+    : { raw, omittedRows: Math.max(0, raw - MAX_ROWS) }
+}
+export function failedListingRows(error: unknown) {
+  if (error instanceof ListingTooLarge)
+    return { byteLimit: true, limit: 'truncated' } as const
+  if (error instanceof ListingNotice) {
+    const omittedRows = Math.max(0, error.raw - MAX_ROWS)
+    return {
+      raw: error.raw,
+      omittedRows,
+      listed: 0,
+      limit: omittedRows ? 'truncated' : 'unknown',
+    } as const
+  }
+  return {}
+}
 export const MOST_STREAMS = 256
 
 /** Count decoded bytes, including chunked and compressed answers, before JSON. */
@@ -515,7 +569,7 @@ async function readListing(
   const limit = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       remaining -= chunk.byteLength
-      if (remaining < 0) throw new AddonFailure('addon_unavailable')
+      if (remaining < 0) throw new ListingTooLarge('addon_unavailable')
       controller.enqueue(chunk)
     },
   })
@@ -523,6 +577,7 @@ async function readListing(
 }
 
 export type AddonOptions = {
+  ownerAccount?: string
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
    * given. Slower is a failure. */
   timeout?: number
@@ -537,14 +592,26 @@ export type AddonOptions = {
   warm?: boolean
 }
 
+/** Keeps personal links out of public deduplication, track and failure caches. */
+function keepToOwner(streams: Stream[], account: string) {
+  for (const stream of streams) {
+    if (!stream.direct) continue
+    stream.direct[playbackAccount] = account
+    stream.hash = createHash('sha256')
+      .update(account + ':' + stream.hash)
+      .digest('hex')
+  }
+}
+
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
  * answer or a throttle included, is an `AddonFailure` of this addon alone. */
 export function stremioAddon(
   name: string,
   base: string,
-  { timeout = 8000, headers, finish, warm }: AddonOptions = {},
+  { timeout = 8000, headers, finish, warm, ownerAccount }: AddonOptions = {},
 ): Addon {
+  const policy = addonPolicy(base)
   async function ask(url: string, signal: AbortSignal) {
     const reply = await fetch(url, { redirect: 'error', headers, signal })
     if (reply.status === 429) throw new AddonFailure('addon_throttled')
@@ -555,18 +622,18 @@ export function stremioAddon(
     const streams: unknown[] = data.streams.slice(0, MAX_ROWS)
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
-      throw new AddonFailure('addon_unavailable')
-    const hidden = streams.filter((s) => hidesLink(s, base)).length
-    if (hidden)
-      console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
-    const parsed = streams.flatMap((s) => parse(s, name, base))
-    if (data.streams.length > MAX_ROWS) clipped.add(parsed)
+      throw new ListingNotice(data.streams.length)
+    const parsed = streams.flatMap((s) => parse(s, name, base, policy))
+    if (ownerAccount) keepToOwner(parsed, ownerAccount)
+    rows.set(parsed, data.streams.length)
     return parsed
   }
   return {
     name,
-    warm,
+    ownerAccount,
+    warm: ownerAccount ? false : warm,
     async streams(media, signal, patience) {
+      if (ownerAccount && media[playbackAccount] !== ownerAccount) return []
       const url = base + 'stream/' + resource(media) + '.json'
       const wait = AbortSignal.any([
         signal,

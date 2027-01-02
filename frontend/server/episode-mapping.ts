@@ -7,8 +7,8 @@ const mappings = [
     season: 5,
     episode: 13,
     provider: { season: 2, episode: 13 },
-    formerYear: '2018',
-    absolute: 183,
+    former: { year: '2018', absolute: 64 },
+    alternate: { year: '2026', absolute: 183, episode: 'tt54016008' },
     original: 'ja',
     show: 'black clover',
     title: 'final declaration',
@@ -23,24 +23,77 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 
 type Mapping = (typeof mappings)[number]
 
-function words(name: string) {
-  return (
-    name
-      .toLowerCase()
-      .replaceAll('_', ' ')
-      .replace(/(\d)v\d+\b/g, '$1')
-      // Sizes can be decimal. Before a bitrate or bit depth the dot
-      // separates fields, so the preceding episode must remain visible.
-      .replace(/\b\d{1,2}[.,]\d+\s*(?:fps|khz)\b/g, ' ')
-      .replace(/\b\d+\s*(?:bits?|[kmg]i?b(?:ps|\/s)|fps|khz|hz|nits)\b/g, ' ')
-      .replace(/\b\d+(?:[.,]\d+)?\s*[kmg]i?b\b/g, ' ')
-      .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
-      .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
-      .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')
-      .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim()
+// A standalone hexadecimal checksum like E14A09FF is not an episode.
+const isChecksum = (name: string, offset: number, end: number) =>
+  /^e[0-9a-f]{7}\b/.test(name.slice(offset, offset + 9)) &&
+  !name.startsWith('e', end)
+
+// A marker can start a field or continue the preceding marker. Commit
+// each token immediately, even when the rest of the run is malformed.
+function episodeTokens(name: string) {
+  let next = -1
+  return name.replace(
+    /(?:s(\d+)[ .-]*e(\d+)|(\d{1,2})x(\d{1,3})(?!\d)|(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})(?!\d))(?:[ .]*v\d+)?/g,
+    (token, season, episode, series, position, marker, offset: number) => {
+      const end = offset + token.length
+      const isInWord = /[a-z0-9]/.test(name.charAt(offset - 1))
+      if (
+        offset !== next &&
+        (isInWord || (marker && isChecksum(name, offset, end)))
+      )
+        return token
+      next = end
+      if (marker) return ' e' + marker + ' '
+      return ' s' + (season ?? series) + 'e' + (episode ?? position) + ' '
+    },
   )
+}
+
+// `dotted` gets the 3 digits before a dotted rate, as in 183.192kbps.
+function releaseFields(
+  name: string,
+  ambiguous: string[],
+  dotted: string[] = [],
+) {
+  return (
+    episodeTokens(name.toLowerCase().replaceAll('_', ' '))
+      .replace(/(\d)[ .]*v\d+\b/g, '$1')
+      // Bit depth is integral, so 183.10bit has two fields.
+      .replace(/\b\d+\s*bits?\b/g, ' ')
+      .replace(
+        /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
+        // A dot may separate fields or be a decimal point. Its left side
+        // can veto a match, but cannot establish either identity.
+        (found: string, whole: string, fraction?: string) => {
+          if (!fraction?.startsWith('.')) return ' '
+          ambiguous.push(whole)
+          const isSize = /[kmg]i?b(?:its?)?$/.test(found)
+          if (!isSize && whole.length === 3) dotted.push(whole)
+          return ' '
+        },
+      )
+      .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+      .replace(/\bh[ .-](26[45])\b/g, 'h$1')
+      .replace(/\b(?:[257]\.1|2\.0)(?:ch)?\b/g, ' channels ')
+  )
+}
+
+function words(name: string) {
+  const ambiguous: string[] = []
+  const dotted: string[] = []
+  const fields = releaseFields(name, ambiguous, dotted)
+  // Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
+  // name without any code has only that number to say which episode it is.
+  const coded = /\b(?:s\d+)?e\d+\b/.test(fields)
+  const proof = [fields, ...(coded ? [] : dotted)]
+    .join(' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+  return {
+    proof,
+    conflicting: analyzeEpisodes(fields) === null,
+    evidence: [proof, ...ambiguous].join(' '),
+  }
 }
 
 function conflictsWithCatalog(
@@ -63,35 +116,82 @@ function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
   )
 }
 
-function conflictsWithNumbering(mapping: Mapping, name: string) {
+function conflictingSeason(path: string, expected: number) {
+  for (const [, season] of path.matchAll(
+    /(?:^|[^a-z0-9])s(?:eason)?[ ._-]*(\d+)(?![a-z0-9])/gi,
+  ))
+    if (Number(season) !== expected) return true
+  return false
+}
+
+function withoutVideoTags(name: string) {
+  return name.replace(/\b(?:480|720|264|265)\b/g, ' ')
+}
+
+function conflictsWithNumbering(
+  mapping: Mapping,
+  name: string,
+  absolute: number,
+) {
+  if (conflictingSeason(name, mapping.provider.season)) return true
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
   for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
     if (
-      Number(episode) !== mapping.absolute &&
+      Number(episode) !== absolute &&
       Number(episode) !== mapping.provider.episode
     )
       return true
-  for (const [number] of name.matchAll(/\b\d{3}\b/g))
-    if (
-      !['480', '720', '264', '265'].includes(number) &&
-      Number(number) !== mapping.absolute
-    )
-      return true
+  for (const [number] of withoutVideoTags(name).matchAll(/\b\d{3}\b/g))
+    if (Number(number) !== absolute) return true
   return false
 }
 
 function conflicts(
   mapping: Mapping,
-  name: string,
+  { evidence: name, conflicting }: ReturnType<typeof words>,
+  catalog?: Media['catalogEpisode'],
+  identity: 'alternate' | 'former' = 'alternate',
+) {
+  const other = identity === 'alternate' ? mapping.former : mapping.alternate
+  return (
+    conflicting ||
+    /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
+    name.split(' ').includes(other.year) ||
+    name.split(' ').includes(String(other.absolute)) ||
+    conflictsWithCatalog(mapping, name, catalog) ||
+    conflictsWithNumbering(mapping, name, mapping[identity].absolute)
+  )
+}
+
+export function conflictsWithCanonical(
+  mapping: Mapping,
+  release: string,
   catalog?: Media['catalogEpisode'],
 ) {
-  return (
-    /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
-    name.split(' ').includes(mapping.formerYear) ||
-    conflictsWithCatalog(mapping, name, catalog) ||
-    conflictsWithNumbering(mapping, name)
+  const { season, episode } = mapping
+  return conflicts(
+    { ...mapping, provider: { season, episode } },
+    words(release),
+    catalog,
   )
+}
+
+function numberedFile(mapping: Mapping, path: string) {
+  const file = path.split(/[\\/]/).at(-1) ?? ''
+  return providerCode(mapping, /\bs(\d+)e(\d+)\b/.exec(words(file).proof))
+}
+
+function catalogMatch(
+  mapping: Mapping,
+  proof: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  if (catalog?.episode !== mapping.alternate.episode) return false
+  if (proof.split(' ').includes(catalog.episode)) return true
+  const date = catalog.airDate
+  if (!date?.startsWith(mapping.alternate.year + '-')) return false
+  return (' ' + proof + ' ').includes(' ' + date.replaceAll('-', ' ') + ' ')
 }
 
 export function matchesEpisode(
@@ -100,15 +200,42 @@ export function matchesEpisode(
   catalog?: Media['catalogEpisode'],
 ) {
   const name = words(file)
+  if (conflicts(mapping, name, catalog)) return false
+  if (!namesShow(mapping, name.proof)) return false
   return (
-    !conflicts(mapping, name, catalog) &&
-    namesShow(mapping, name) &&
-    identifiesAlternate(mapping, name)
+    identifiesAlternate(mapping, name.proof) ||
+    (catalogMatch(mapping, name.proof, catalog) && numberedFile(mapping, file))
   )
 }
 
+// A provider lookup alone cannot distinguish the two S02E13s. Bind
+// corroboration to the numbered file and the release of the same row.
+export function mappedRelease(
+  mapping: Mapping,
+  { filename, release }: Pick<Stream, 'filename' | 'release'>,
+  catalog?: Media['catalogEpisode'],
+) {
+  if (release && conflicts(mapping, words(release), catalog)) return
+  if (!filename) {
+    if (!release || !identifiesAlternate(mapping, words(release).proof)) return
+    return matchesEpisode(mapping, release, catalog) ? release : undefined
+  }
+  if (matchesEpisode(mapping, filename, catalog)) return filename
+  if (!release || catalog?.episode !== mapping.alternate.episode) return
+  const name = words(filename)
+  if (
+    namesShow(mapping, name.proof) &&
+    numberedFile(mapping, filename) &&
+    !release.includes('://') &&
+    numberedFile(mapping, release) &&
+    !conflicts(mapping, name, catalog) &&
+    matchesEpisode(mapping, release, catalog)
+  )
+    return release
+}
+
 function identifiesAlternate(mapping: Mapping, name: string) {
-  const absolute = String(mapping.absolute)
+  const absolute = String(mapping.alternate.absolute)
   return (
     name.includes(mapping.title) ||
     name.split(' ').some((word) => word === absolute || word === 'e' + absolute)
@@ -119,14 +246,32 @@ function namesShow(mapping: Mapping, name: string) {
   return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
 }
 
-function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
-  const name = words(stream.filename ?? stream.release ?? '')
-  const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
+export function matchesFormerEpisode(
+  mapping: Mapping,
+  stream: Pick<Stream, 'filename' | 'release'>,
+  catalog?: Media['catalogEpisode'],
+) {
+  const filename = words(stream.filename ?? stream.release ?? '')
+  const { proof } = filename
+  const code = /\bs(\d+) ?e(\d+)\b/.exec(proof)
+  const consistent = (name: ReturnType<typeof words>) =>
+    !name.proof.includes(mapping.title) &&
+    !conflicts(mapping, name, catalog, 'former')
   return (
     providerCode(mapping, code) &&
-    namesShow(mapping, name) &&
-    name.split(' ').includes(mapping.formerYear) &&
-    !identifiesAlternate(mapping, name)
+    namesShow(mapping, proof) &&
+    proof.split(' ').includes(mapping.former.year) &&
+    consistent(filename) &&
+    (!stream.release || consistent(words(stream.release)))
+  )
+}
+
+export function formerMapping({ film, season, episode }: Omit<Media, 'from'>) {
+  return mappings.find(
+    (m) =>
+      m.film === film &&
+      m.provider.season === season &&
+      m.provider.episode === episode,
   )
 }
 
@@ -136,45 +281,94 @@ export function matchedFiles(
   streams: Stream[],
   mapping?: Mapping,
 ): Stream[] {
-  if (!mapping) {
-    const selected = episodeMapping(media)
-    if (selected) {
-      const primary = { ...selected, provider: selected }
-      return streams.filter((stream) =>
-        [stream.filename, stream.release].every(
-          (name) =>
-            !name ||
-            !conflicts(primary, words(name), media.catalogEpisode) ||
-            matchesEpisode(selected, name, media.catalogEpisode),
-        ),
-      )
-    }
-    const other = mappings.find(
-      (m) =>
-        m.film === media.film &&
-        m.provider.season === media.season &&
-        m.provider.episode === media.episode,
-    )
+  const selected = mapping ?? episodeMapping(media)
+  if (!selected) {
+    const other = formerMapping(media)
     if (!other) return streams
-    return streams.filter((stream) => matchesFormerEpisode(other, stream))
+    return streams
+      .filter((stream) =>
+        matchesFormerEpisode(other, stream, media.catalogEpisode),
+      )
+      .map((stream) => ({
+        ...stream,
+        filename: stream.filename ?? stream.release,
+        exactFilename: true,
+      }))
   }
+  const { season, episode } = selected.provider
+  const episodeCode = [season, episode].join(':')
   const files: Stream[] = []
   for (const stream of streams) {
     const file = stream.filename ?? stream.release
-    if (!file || !matchesEpisode(mapping, file, media.catalogEpisode)) continue
-    if (
-      stream.release &&
-      conflicts(mapping, words(stream.release), media.catalogEpisode)
-    )
+    const release = mappedRelease(selected, stream, media.catalogEpisode)
+    if (!file || !release) {
+      if (
+        !mapping &&
+        [file, stream.release].every(
+          (name) =>
+            !name ||
+            !conflictsWithCanonical(selected, name, media.catalogEpisode),
+        )
+      )
+        files.push(stream)
       continue
+    }
     files.push({
       ...stream,
       filename: file,
-      release: file,
+      release,
       exactFilename: true,
+      catalogEpisode: media.catalogEpisode,
+      episodeCode,
     })
   }
   return files
+}
+
+// Services may add a leading slash or use another path separator. A
+// listed path must stay intact. A basename still has to agree with its folder.
+export function mappedPath(
+  path: string,
+  filename: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  const relative = (name: string) =>
+    name.replaceAll('\\', '/').replace(/^\/+/, '')
+  if (episodeCode(path) === null) return false
+  const actual = relative(path)
+  if (/[\\/]/.test(filename)) return actual === relative(filename)
+  const parts = actual.split('/')
+  if (parts.pop() !== filename) return false
+  if (!parts.length) return true
+  const name = words(filename).proof
+  const mapping = mappings.find((m) => namesShow(m, name))
+  if (!mapping) return false
+  const identity = name.split(' ').includes(mapping.former.year)
+    ? 'former'
+    : 'alternate'
+  return !conflicts(mapping, words(parts.join(' ')), catalog, identity)
+}
+
+// The two provider episodes share a code. A raw listing can still name
+// the alternate episode before the service supplies the physical paths.
+export function alternateEpisode(
+  expected: string,
+  { release, catalogEpisode }: Pick<Stream, 'release' | 'catalogEpisode'>,
+) {
+  const mapping = mappings.find(
+    ({ provider }) =>
+      [provider.season, provider.episode].join(':') === expected,
+  )
+  if (!mapping) return
+  const proof = words(release ?? '').proof
+  const episode = mapping.alternate.episode
+  if (
+    catalogEpisode?.episode === episode ||
+    proof.split(' ').includes(episode) ||
+    (namesShow(mapping, proof) && identifiesAlternate(mapping, proof))
+  )
+    return (path: string) =>
+      !conflicts(mapping, words(path), catalogEpisode ?? { episode })
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name
@@ -193,15 +387,73 @@ export function episodeEntry(path: string, expected: string) {
   return code === expected ? 'match' : 'other'
 }
 
-// Undefined means unnumbered. Null vetoes conflicting codes.
-export function episodeCode(path = '') {
-  let result: string | undefined
-  for (const [, season, episode, series, number] of path.matchAll(
-    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
-  )) {
-    const code = [Number(season ?? series), Number(episode ?? number)].join(':')
-    if (result && code !== result) return null
-    result = code
+// A separated E183 can corroborate S02E13, but only for the show and
+// provider numbering that explicitly define that absolute number.
+function knownAbsolute(
+  path: string,
+  season: number,
+  episode: number,
+  absolute: number,
+) {
+  return mappings.some(
+    (mapping) =>
+      mapping.provider.season === season &&
+      mapping.provider.episode === episode &&
+      [mapping.alternate.absolute, mapping.former.absolute].includes(
+        absolute,
+      ) &&
+      namesShow(mapping, path.toLowerCase().replace(/[^a-z0-9]+/g, ' ')),
+  )
+}
+
+// Keep separators until ranges have been checked. A date also has
+// two short numbers joined by a dash, but carries catalog evidence only.
+function conflictingMarkers(fields: string, season: number, episode: number) {
+  const markers = withoutVideoTags(fields).replace(
+    /\b(?:19|20)\d\d[ .-]\d\d[ .-]\d\d\b/g,
+    ' ',
+  )
+  const isAbsolute = (number: number) =>
+    knownAbsolute(fields, season, episode, number)
+  const codes = markers.replace(/\bs\d+e(\d+)/g, ' e$1 ')
+  for (const [, value] of codes.matchAll(/\be(\d{1,3})\b/g)) {
+    const number = Number(value)
+    if (number !== episode && !isAbsolute(number)) return true
   }
-  return result
+  const ranges = markers.matchAll(
+    /\b(s\d+(?=e))?e?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*(s\d+(?=e))?e?(\d{1,3})\b)/g,
+  )
+  return [...ranges].some((range) => !isOneEpisode(range, episode, isAbsolute))
+}
+
+// The absolute number beside the file's own code is one episode. Beside a
+// plain 13 it reads as a range.
+function isOneEpisode(
+  [, code, first, otherCode, last]: RegExpExecArray,
+  episode: number,
+  isAbsolute: (number: number) => boolean,
+) {
+  const from = Number(first)
+  const to = Number(last)
+  if (from === episode && to === episode) return true
+  if (from === episode) return Boolean(code) && isAbsolute(to)
+  return Boolean(otherCode) && to === episode && isAbsolute(from)
+}
+
+// Undefined means unnumbered. Null vetoes conflicting codes.
+function analyzeEpisodes(fields: string) {
+  const codes = [...fields.matchAll(/\bs(\d+)e(\d+)/g)]
+  const [first] = codes
+  if (!first) return undefined
+  const season = Number(first[1])
+  const episode = Number(first[2])
+  for (const [, series, position] of codes)
+    if (Number(series) !== season || Number(position) !== episode) return null
+  if (conflictingSeason(fields, season)) return null
+  if (conflictingMarkers(fields, season, episode)) return null
+  return [season, episode].join(':')
+}
+
+export function episodeCode(path = '') {
+  return analyzeEpisodes(releaseFields(path, []))
 }

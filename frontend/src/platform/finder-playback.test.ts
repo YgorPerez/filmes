@@ -1,3 +1,11 @@
+import { Route as PublicSubtitle } from '../routes/api/legendas/$file'
+import { Route as InlineSubtitle } from '../routes/api/legendas/i-{$id}[.]vtt'
+import {
+  inlineFile,
+  inlineToken,
+  streamOffers,
+  streamSubtitles,
+} from '../../server/subtitles/inline'
 import { outsideLog } from '../../test/outside-log'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import { forgetKeptLists } from '../../server/kept-list'
@@ -19,6 +27,7 @@ import {
   refreshAddedEpisodes,
   releases,
   removeHouseholdDebrid,
+  setHouseholdDeepl,
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -39,6 +48,9 @@ import {
 import { closeServerStages, serverStages } from '../../server/playback-stages'
 import {
   forgetSubtitles,
+  inlineSubtitles,
+  selectedOffers,
+  subtitleFile,
   keepSubtitle,
   madeSubtitleId,
 } from '../../server/subtitles/index'
@@ -49,6 +61,7 @@ import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import * as engines from './engine'
 import {
+  casaBrowser,
   tvOrigin,
   tvCasa,
   tvOwner,
@@ -71,7 +84,7 @@ import {
   saveDebrid,
   point,
 } from '../../test/finder'
-import { tvPairing, tvRequest } from './households'
+import { serveTv, tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
 import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { audioTrack, matroska, videoTrack } from '../../test/matroska'
@@ -309,6 +322,15 @@ test('Finder playback: an exact quality leads the curated sources too (#3652)', 
     url: low,
     next: 3,
   })
+  // None below it either: the nearest one above, however she came to ask.
+  sources(
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 480, url: low },
+  )
+  for (const anyAudio of [true, undefined])
+    expect(
+      await (await resolve({ exactQuality: 360, anyAudio })).json(),
+    ).toMatchObject({ url: low, next: 2 })
 })
 
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
@@ -343,6 +365,8 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     next: 1,
     sources: [1],
     sourceDetails: [{ next: 1 }],
+    // Nobody knows the original of this title, nor its country (#6130).
+    guessedOriginal: [],
   })
   const first = await resolve()
   expect(first.status).toBe(200)
@@ -353,6 +377,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     next: 3,
     sources: [2, 3],
     sourceDetails: [{ next: 2 }, { next: 3 }],
+    guessedOriginal: [],
   })
   expect(await (await resolve({ from: 2 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',
@@ -1925,6 +1950,10 @@ test('what goes wrong on the page of a TV reaches the log by its kind alone (spe
       { trouble: 'file_stopped', reason: 'media_stalled' },
       'TV page: file_stopped media_stalled',
     ],
+    [
+      { trouble: 'original_unknown', reason: 'country' },
+      'TV page: original_unknown country',
+    ],
     [{ trouble: 'conversion', reason: secret }, 'TV page: conversion other'],
     [{ trouble: 'conversion', status: 7 }, 'TV page: conversion other'],
   ] as const) {
@@ -3410,6 +3439,409 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect((await resolve()).status).toBe(422)
 })
 
+test('subtitle GETs require the authorized device, episode, file and active pairing', async () => {
+  const { api, engine, deviceToken, id, act } = await pairedDevice(useFixture())
+  const app = vi
+    .spyOn(engines, 'appLinkEngine')
+    .mockReturnValue(engines.asSessionLink(engine))
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    app.mockRestore()
+    vi.unstubAllEnvs()
+  })
+  forgetSubtitles()
+  recordedSubtitles()
+  const outside = fetch
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    ['one', 'two', 'gone'].map((name) => ({ lang: 'pob', url: host + name })),
+    'Torrentio',
+    host + 'secret',
+  )
+  vi.stubGlobal('fetch', (url: string) => {
+    if (!url.startsWith(host)) return outside(url)
+    if (url.endsWith('gone')) return new Response(null, { status: 404 })
+    return new Response(
+      '00:00:02,000 --> 00:00:04,000\n' +
+        (url.endsWith('one') ? 'Até amanhã!' : 'Tchau!'),
+    )
+  })
+  const ask = {
+    ...playback,
+    attendees: ['bruno'],
+    film: 'tt9050701',
+    season: 1,
+    episode: 2,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    autosync: false,
+    inline: inlineToken(tvCasa, inline),
+  }
+  const list = async (extra: object) => {
+    const response = await api('legendas', deviceToken, { ...ask, ...extra })
+    expect(response.status).toBe(200)
+    expect(await response.clone().text()).not.toMatch(/secret|8\.8\.8\.8/)
+    const { subtitles } = (await response.json()) as {
+      subtitles: { url: string; language: string; provider: string }[]
+    }
+    expect(subtitles.some((s) => s.provider === 'OpenSubtitles')).toBe(true)
+    return subtitles.filter((s) => s.url.startsWith('/api/legendas/i-'))
+  }
+  expect(await list({})).toEqual([])
+  const tracks = await list({ privateSubtitles: true })
+  expect(tracks.map((s) => s.language)).toEqual(['pt-BR', 'pt-BR'])
+  const get = (index: number, headers: Record<string, string>) => {
+    const { url } = tracks[index]!
+    return inlineSubtitle(new Request(tvOrigin + url, { headers }))
+  }
+  const android = { authorization: 'Bearer ' + deviceToken }
+  const tv = { cookie: '__Host-tv=' + deviceToken }
+  const page = await serveTv(
+    new Request(tvOrigin + '/api/tv/legendas', {
+      method: 'POST',
+      headers: { ...tv, origin: tvOrigin, 'x-finder-device': 'web-tv' },
+      body: JSON.stringify(ask),
+    }),
+    'legendas',
+  )
+  expect(await page.json()).toMatchObject({
+    subtitles: expect.arrayContaining(
+      tracks.map(({ url }) => expect.objectContaining({ url })),
+    ),
+  })
+  const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
+  if (second.exitCode !== 0) throw new Error('pairing')
+  expect((await get(0, {})).status).toBe(404)
+  expect(
+    (await get(0, { authorization: 'Bearer ' + second.output.deviceToken }))
+      .status,
+  ).toBe(404)
+  for (const index of [0, 1, 0]) {
+    const file = await get(index, android)
+    expect(file.headers.get('cache-control')).toContain('no-store')
+    expect(await file.text()).toContain(
+      '00:00:02.000 --> 00:00:04.000\n' + (index ? 'Tchau!' : 'Até amanhã!'),
+    )
+  }
+  expect(await (await get(0, tv)).text()).toContain('Até amanhã!')
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.now() + 6 * 60 * 60 * 1000)
+  try {
+    expect((await get(1, android)).status).toBe(404)
+  } finally {
+    clock.mockRestore()
+  }
+  ask.inline = inlineToken(tvCasa, inline)
+  tracks.splice(0, tracks.length, ...(await list({ privateSubtitles: true })))
+  expect((await get(0, android)).status).toBe(200)
+  await act('', tvOwner, tvOrigin, id)
+  expect((await get(0, android)).status).toBe(404)
+  expect((await get(0, tv)).status).toBe(404)
+})
+
+/** What the private route answers `request`. */
+function inlineSubtitle(request: Request) {
+  const handlers = InlineSubtitle.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { id: string }
+    }) => Promise<Response>
+  }
+  const id = /\/i-([^/]+)\.vtt$/.exec(new URL(request.url).pathname)![1]!
+  return handlers.GET({ request, params: { id } })
+}
+
+/** What the public route answers at `url`. */
+function publicSubtitle(url: string, cookie = '') {
+  const handlers = PublicSubtitle.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { file: string }
+    }) => Promise<Response>
+  }
+  return handlers.GET({
+    request: new Request('https://finder.example' + url, {
+      headers: { cookie },
+    }),
+    params: { file: url.split('/').at(-1)! },
+  })
+}
+
+test('only the requesting Casa reads sanitized inline files until the original handle expires', async () => {
+  const base = 'https://8.8.8.8/xyz'
+  const files = [
+    'WEBVTT ' +
+      base +
+      '\n\nNOTE ' +
+      base +
+      '\n\nxyz\n00:01.000 --> 00:03.000 line:90%\nVolto em 10 minutos.\n<v Speaker>\n<i>Até amanhã!</i>',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\n' + base,
+    '00:00:01,000 --> 00:00:03,000\n%78yz',
+    '00:00:01,000 --> 00:00:03,000\nsentinel',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nx<i>y</i>z',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\n&#120;yz',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n<v Speaker>\nhttps://example.org/sentinel\nTchau!',
+    '00:00:01,000 --> 00:00:03,000\nVolto em 10 minutos.',
+  ]
+  const { inline } = streamOffers(
+    [
+      ...Array.from({ length: 8 }, (_, i) => 'https://1.1.1.1/xyz/' + i),
+      ...files.map((_, i) => {
+        if (i === 0) return base + '/0?episode=1'
+        if (i === 7) return base + '/7?episode=1&key=1'
+        return base + '/' + i + '?key=sentinel'
+      }),
+    ].map((url) => ({ lang: 'pob', url })),
+    'Torrentio',
+    base,
+  )
+  const { engine } = personalPlayback(useFixture())
+  const { cookie } = await casaBrowser(engine)
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  onTestFinished(() => {
+    now.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  const film = { imdb: 'tt0063350' }
+  const token = inlineToken(tvCasa, inline)
+  now.mockReturnValue(start + 1000)
+  const read = vi.fn<(url: string) => Response>(
+    (url) => new Response(files[Number(new URL(url).pathname.at(-1))]),
+  )
+  vi.stubGlobal('fetch', read)
+  const tracks = await inlineSubtitles(
+    selectedOffers(streamSubtitles(tvCasa, token), film, 'pt-BR'),
+    new AbortController().signal,
+    token,
+  )
+  expect(read).toHaveBeenCalledTimes(files.length)
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  const { id, url } = tracks[0]!
+  expect(await subtitleFile(id)).toBeNull()
+  const get = (url: string, cookie: string) =>
+    inlineSubtitle(
+      new Request('https://finder.example' + url, { headers: { cookie } }),
+    )
+  const answer = await get(url, cookie)
+  expect(answer.status).toBe(200)
+  expect(answer.headers.get('cache-control')).toContain('no-store')
+  expect(answer.headers.has('access-control-allow-origin')).toBe(false)
+  expect(await answer.text()).toBe(
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nVolto em 10 minutos.\n<i>Até amanhã!</i>\n',
+  )
+  const other = inlineToken('another', inline)
+  const [foreign] = await inlineSubtitles(
+    selectedOffers(streamSubtitles('another', other), film, 'pt-BR'),
+    new AbortController().signal,
+    other,
+  )
+  expect(foreign!.url).not.toBe(url)
+  // Another Casa's, no login, and one that does not exist answer the same.
+  const seen = async (response: Response) => ({
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    body: await response.text(),
+  })
+  const missing = await seen(
+    await get('/api/legendas/i-' + '0'.repeat(32) + '.vtt', cookie),
+  )
+  expect(missing).toMatchObject({
+    status: 404,
+    headers: { 'cache-control': 'private, no-store' },
+    body: '',
+  })
+  expect(await seen(await get(foreign!.url, cookie))).toEqual(missing)
+  expect(await seen(await get(url, ''))).toEqual(missing)
+  // The public route has none of it, whoever asks.
+  expect((await publicSubtitle(url, cookie)).status).toBe(404)
+  const publicId = madeSubtitleId('public-dialogue')
+  keepSubtitle(publicId, 'public', 'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n')
+  const ordinary = await publicSubtitle('/api/legendas/' + publicId + '.vtt')
+  expect(ordinary.status).toBe(200)
+  expect(ordinary.headers.get('cache-control')).toContain('public')
+  now.mockReturnValue(start + 6 * 60 * 60 * 1000)
+  expect((await get(url, cookie)).status).toBe(404)
+})
+
+test('inline offers stay with their source and only playable cues join external dialogue', async () => {
+  const fixture = useFixture()
+  const { post, engine } = personalPlayback(fixture)
+  forgetSubtitles()
+  const filename = 'sentinel.S01E02.Signs.srt'
+  const key = 'inline-subtitles'
+  await saveDebrid(engine, 'real-debrid', key)
+  const host = 'https://8.8.8.8/'
+  stubRealDebrid(key, 'Show.S01E02.1080p.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Show.S01E02.720p.mkv' },
+      subtitles: [
+        { lang: 'pob', url: 'https://127.0.0.1/private' },
+        { lang: 'pob', url: host + 'redirect' },
+        { lang: 'pob', url: host + 'broken' },
+        { lang: 'pob', url: host + 'empty' },
+        { lang: 'pob', url: host + 'notice' },
+        { lang: 'pob', url: host + 'oversize' },
+        { lang: 'pob', url: host + 'missing-location' },
+        { lang: 'pob', name: 'Full', title: 'S01E03', url: host + 'neighbor' },
+        {
+          lang: 'por',
+          name: 'sentinel name',
+          title: 'sentinel title',
+          provider: 'sentinel provider',
+          label: filename,
+          filename,
+          url: host + filename + '?secret',
+        },
+        { lang: 'pob', url: host + 'dialogue?secret' },
+      ],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9050701',
+    season: 1,
+    episode: 2,
+    attendees: ['bruno'],
+  }
+  const resolved = await post('resolver', {
+    ...request,
+    sources: true,
+    refresh: true,
+    browser: true,
+  })
+  expect(await resolved.clone().text()).not.toMatch(/sentinel|8\.8\.8\.8/)
+  const { sourceDetails } = (await resolved.json()) as {
+    sourceDetails: { resolution: number; inline?: string }[]
+  }
+  expect(JSON.stringify(sourceDetails)).not.toContain(host)
+  const inline = sourceDetails.find((s) => s.resolution === 720)?.inline
+  expect(inline).toEqual(expect.any(String))
+  expect(
+    sourceDetails.find((s) => s.resolution === 1080)?.inline,
+  ).toBeUndefined()
+  recordedSubtitles()
+  const external = fetch
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    if (url.endsWith('redirect'))
+      return Response.redirect('https://127.0.0.1/private')
+    if (url.endsWith('missing-location'))
+      return new Response(null, { status: 302 })
+    if (url.endsWith('notice'))
+      return new Response('Configure your addon to download subtitles.')
+    if (url.endsWith('oversize'))
+      return new Response(
+        '00:00:02,000 --> 00:00:04,000\n' + 'A'.repeat(1024 * 1024),
+      )
+    if (url.endsWith('broken')) return new Response(null, { status: 404 })
+    if (url.endsWith('empty')) return new Response('WEBVTT\n\n')
+    if (url.startsWith(host))
+      return new Response('00:00:02,000 --> 00:00:04,000\nHello')
+    return external(url)
+  })
+  const { household } = await seriesWithTwoHouses(fixture)
+  for (const other of [{ household, inline }, { inline: 'unknown' }]) {
+    const fallback = await post('legendas', {
+      ...request,
+      ...other,
+      language: 'pt-BR',
+      subtitleFallbacks: [],
+      autosync: false,
+    })
+    expect(fallback.status).toBe(200)
+    const text = await fallback.text()
+    expect(text).toContain('OpenSubtitles')
+    expect(text).not.toMatch(/sentinel|secret|8\.8\.8\.8|torrentio/i)
+    expect(read.some((url) => url.startsWith(host))).toBe(false)
+  }
+  const wrongEpisode = await post('legendas', {
+    ...request,
+    episode: 3,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline,
+  })
+  expect(await wrongEpisode.text()).not.toContain('/api/legendas/i-')
+  const cast = await post(
+    'legendas',
+    { ...request, language: 'pt-BR', subtitleFallbacks: [], inline },
+    { 'x-finder-device': 'chromecast' },
+  )
+  expect(await cast.json()).toMatchObject({
+    subtitles: expect.arrayContaining([
+      expect.objectContaining({ language: 'pt-BR', provider: 'OpenSubtitles' }),
+    ]),
+  })
+  expect(read.some((url) => url.startsWith(host))).toBe(false)
+  const initial = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    initialSubtitles: true,
+    inline,
+    autosync: false,
+  })
+  expect(await initial.json()).toMatchObject({ more: true })
+  expect(read.some((url) => url.startsWith(host))).toBe(false)
+  const answer = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline,
+    autosync: false,
+  })
+  expect(await answer.clone().text()).not.toMatch(/sentinel|secret|8\.8\.8\.8/)
+  const { subtitles } = (await answer.json()) as {
+    subtitles: { id: string; provider: string; language: string }[]
+  }
+  expect(read).not.toContain(host + 'neighbor')
+  expect(read).toContain(host + 'redirect')
+  expect(read).toContain(host + 'broken')
+  expect(read).toContain(host + 'empty')
+  expect(read).toContain(host + 'notice')
+  expect(read).toContain(host + 'oversize')
+  expect(read).toContain(host + 'missing-location')
+  expect(read.join()).not.toContain('127.0.0.1')
+  expect(read).toContain(host + filename + '?secret')
+  expect(subtitles).toContainEqual(
+    expect.objectContaining({ provider: 'OpenSubtitles', language: 'pt-BR' }),
+  )
+  const added = subtitles.filter((s) => s.provider !== 'OpenSubtitles')
+  expect(added).toMatchObject([
+    { language: 'pt-BR', provider: expect.stringMatching(/torrentio/i) },
+    { language: 'pt', release: 'Forced' },
+  ])
+  const unsafe = streamOffers(
+    [{ lang: 'pob', url: host + 'xyz/subtitle' }],
+    'Torrentio',
+    host + 'xyz',
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url.startsWith(host)
+      ? new Response('WEBVTT\n\n00:01.000 --> 00:03.000\nxyz')
+      : external(url),
+  )
+  const fallback = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline: inlineToken(request.household, unsafe.inline),
+  })
+  const text = await fallback.text()
+  expect(text).toContain('OpenSubtitles')
+  expect(text).toContain('pt-BR')
+  expect(text).not.toMatch(/xyz|torrentio/i)
+  expect(inlineFile(added[0]!.id)?.vtt).toContain(
+    '00:00:02.000 --> 00:00:04.000\nHello',
+  )
+})
+
 // OpenSubtitles answers from its recordings; returns the paths it was asked.
 function recordedSubtitles(): string[] {
   const asked: string[] = []
@@ -3494,7 +3926,8 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   expect(ranked[1]).not.toHaveProperty('synced')
   for (const wrong of [
     { hash: 'not-a-hash', size: 1 },
-    { hash: file.hash },
+    { size: -1 },
+    { hash: 'bad' },
     { release: 7 },
     { language: 'tlh' },
     { season: 1, episode: 999.5 },
@@ -4407,6 +4840,185 @@ test.each([
   },
 )
 
+test('Finder subtitles: independent file hints and a plain lookup after a miss', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const paths: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    paths.push(path)
+    const subtitles = path.endsWith('tt9000102.json')
+      ? [{ lang: 'pob', url: 'https://subs.test/plain', m: 'h' }]
+      : []
+    return Response.json({ subtitles })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const ask = async (hints: object) => {
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      autosync: false,
+      ...hints,
+    })
+    expect(answer.status).toBe(200)
+    expect(await answer.json()).toMatchObject({
+      subtitles: [{ match: 'imdb' }],
+    })
+  }
+  await ask({ hash: '8e245d9679d31e12' })
+  await ask({ size: 12909756 })
+  await ask({ release: 'Night 1968.mkv' })
+  await ask({ release: 'Night 1968.mkv' })
+  await ask({ release: 'https://private.invalid/a.mkv?token=x' })
+  await ask({ release: 'private/name.mkv' })
+  const base = '/subtitles/movie/tt9000102'
+  expect(paths).toEqual([
+    base + '/videoHash=8e245d9679d31e12.json',
+    base + '.json',
+    base + '/videoSize=12909756.json',
+    base + '/filename=Night%201968.mkv.json',
+  ])
+})
+
+test('Finder subtitles: a fast batch precedes a bounded expansion with coverage counts', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const host = new URL(input).host
+    asked.push(host)
+    if (host === 'api.subdl.com') return new Response(null, { status: 503 })
+    return Response.json({
+      subtitles: Array.from({ length: 23 }, (_, i) => ({
+        lang: 'pob',
+        url: 'https://example.org/' + i,
+        movieReleaseName: 'Film-G' + i,
+      })),
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    autosync: true,
+    release: 'Film-G10',
+  }
+  type Batch = { subtitles: { release: string }[] }
+  const early = (await (
+    await post('legendas', { ...request, initialSubtitles: true })
+  ).json()) as Batch
+  expect(early).toMatchObject({
+    more: true,
+    coverage: { truncated: 13, skipped: 1 },
+  })
+  expect(early.subtitles).toHaveLength(10)
+  expect(early.subtitles[0]?.release).toBe('Film-G10')
+  expect(asked).toEqual(['opensubtitles-v3.strem.io'])
+  const full = (await (await post('legendas', request)).json()) as Batch
+  expect(full).toMatchObject({
+    coverage: { truncated: 3, failed: 1, answered: 1 },
+  })
+  expect(full.subtitles).toHaveLength(20)
+  expect(full.subtitles.slice(0, 10)).toEqual(early.subtitles)
+  expect(asked).toEqual(['opensubtitles-v3.strem.io', 'api.subdl.com'])
+})
+
+test('Finder subtitles: missing English does not retry a failed provider during translation', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    asked.push(new URL(input).host)
+    return input.includes('strem.io')
+      ? Response.json({ subtitles: [] })
+      : new Response(null, { status: 503 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  const answer = await post('legendas', {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'en',
+    subtitleFallbacks: [],
+  })
+  expect(await answer.json()).toMatchObject({
+    subtitles: [],
+    coverage: { failed: 1, answered: 1 },
+  })
+  expect(asked).toEqual(['opensubtitles-v3.strem.io', 'api.subdl.com'])
+})
+
+test.each([
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 0, broken: true },
+  { keyed: false, fallbacks: ['es'], searches: 6, skipped: 0 },
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 3 },
+  { keyed: true, fallbacks: [], searches: 6, skipped: 0 },
+  { keyed: false, fallbacks: [], searches: 3, skipped: 0 },
+])(
+  'Finder subtitles: English shares the expansion budget (key=$keyed, fallbacks=$fallbacks, broken=$broken)',
+  async ({ keyed, fallbacks, searches, skipped, broken }) => {
+    const { post, engine } = personalPlayback(useFixture())
+    if (keyed) {
+      const saved = await engine.run(
+        setHouseholdDeepl({ household: tvCasa, key: 'fake-deepl-key:fx' }),
+        { owner: 'bruno' },
+      )
+      if (saved.exitCode !== 0) throw new Error('Failed to set fixture key')
+    }
+    forgetSubtitles()
+    vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+    vi.stubEnv('FILMES_SUBSOURCE_CHAVE', 'fake')
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      const host = new URL(input).host
+      asked.push(host)
+      if (broken && host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles: [{ lang: 'eng', url: 'https://example.org/broken' }],
+        })
+      if (host === 'example.org') return new Response(null, { status: 503 })
+      return Response.json({ status: true, subtitles: [], data: [] })
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+    const answer = await post('legendas', {
+      household: tvCasa,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      subtitleFallbacks: fallbacks,
+    })
+    expect(asked.slice(1 + searches)).toEqual(broken ? ['example.org'] : [])
+    expect(asked).toHaveLength(1 + searches + (broken ? 1 : 0))
+    expect(await answer.json()).toMatchObject({
+      subtitles: broken ? [{ language: 'en' }] : [],
+      coverage: { answered: 1 + searches, failed: 0, skipped },
+    })
+  },
+)
+
 test('Another subtitle of an episode is looked for under the numbers of its list, and its kept time under the hash (#5457, #5345)', async () => {
   const { post } = personalPlayback(useFixture())
   forgetSubtitles()
@@ -4438,7 +5050,7 @@ test('Another subtitle of an episode is looked for under the numbers of its list
         url: `https://subs.test/${i}`,
         lang,
         m: 'i',
-        movieReleaseName: `Black.Clover.S02E13.${name}`,
+        movieReleaseName: `Black.Clover.S02E13.183.${name}`,
       })),
     })
   })
@@ -4481,6 +5093,6 @@ test('Another subtitle of an episode is looked for under the numbers of its list
     expect((await list({ ...file, release }))[1]).toHaveProperty('kept', true)
   const mapped = asked.filter((path) => path.includes(':2:13'))
   expect(mapped.length).toBeGreaterThan(0)
-  // Only the list with no release, which nothing maps.
-  expect(asked.filter((path) => path.includes(':5:13'))).toHaveLength(1)
+  // The canonical lookup runs alongside the verified alternate.
+  expect(asked.some((path) => path.includes(':5:13'))).toBe(true)
 })

@@ -3,7 +3,24 @@
 // and the audio's channel layout. Torrentio, MediaFusion and Comet print it
 // in their own ways; what none of them says stays unknown.
 
+// A release claim, never proof from frame size or codec. Conflicting claims
+// cannot promote an upscale.
+function uhdClaim(text: string) {
+  const words = text.replaceAll('_', ' ')
+  if (/\b(?:ai[ .-]?)?up[ .-]?scal(?:e[ds]?|ing)\b/i.test(words))
+    return 'upscaled' as const
+  if (/\b(?:non|not)[ .-]?native\b/i.test(words)) return undefined
+  if (
+    /\bnative[ .-]?(?:4k|2160p|uhd)\b|\b(?:4k|2160p|uhd)[ .-]?native\b/i.test(
+      words,
+    )
+  )
+    return 'native' as const
+  return undefined
+}
+
 export type Release = {
+  uhdOrigin?: 'native' | 'upscaled'
   /** The release name, as the uploader wrote it. */
   release?: string
   codec?: 'AV1' | 'HEVC' | 'H.264'
@@ -19,6 +36,17 @@ export type Release = {
   audioCodec?: AudioCodec
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
   camera?: true
+}
+
+export function uhdOriginOf(
+  file: Release & { filename?: string; resolution?: number },
+): Release['uhdOrigin'] | 'unknown' {
+  if (file.resolution !== 2160) return undefined
+  return (
+    file.uhdOrigin ??
+    uhdClaim([file.release, file.filename].join('\n')) ??
+    'unknown'
+  )
 }
 
 export type AudioCodec = 'TrueHD' | 'DTS' | 'E-AC-3' | 'AC-3' | 'Opus' | 'AAC'
@@ -111,6 +139,7 @@ export function releaseInfo(
   const release = releaseOf(about, filename)
   return {
     release,
+    uhdOrigin: uhdClaim(all),
     camera: cameraOf(label, release, filename),
     codec: codecOf(all),
     hdr: hdrOf(all),

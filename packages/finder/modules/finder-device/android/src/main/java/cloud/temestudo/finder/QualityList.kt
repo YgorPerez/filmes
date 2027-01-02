@@ -30,7 +30,7 @@ internal data class QualityLine(
 
 /**
  * What a play asks for: the quality [picked] for the title, none being Automática, and the audio [languages], where
- * `original` stands for the title's own. With [anyAudio] she picked it for this very play: the ones above it have an order.
+ * `original` stands for the title's own. With [anyAudio] she picked it for this very play.
  */
 internal data class AskedQuality(
     val picked: Int? = null, val languages: List<String> = emptyList(), val original: List<String> = emptyList(),
@@ -133,7 +133,7 @@ private fun AskedQuality.place(detail: SourceDetail): List<Int> {
     val away = distance(detail)
     val above = height > picked
     // What the debrid has to download comes after what is ready in its language, and before any other language (#4669).
-    return listOf(away / 2, if (detail.toFetch) 1 else 0, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
+    return listOf(away / 2, if (detail.toFetch) 1 else 0, if (above) Int.MAX_VALUE else picked - height, if (above) height else 0, away)
 }
 
 private val inTurn = Comparator<List<Int>> { a, b ->
@@ -145,11 +145,10 @@ private val inTurn = Comparator<List<Int>> { a, b ->
  * (#4669). */
 internal fun replacesFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): Boolean {
     val picked = asked.picked ?: return true
-    val order = asked.copy(anyAudio = false)
     // The film is there, however it came to be, and the quality she picked herself is waited for over it.
     val waited = opened.resolution == picked
-    val place = order.place(if (waited) opened.copy(toFetch = false) else opened)
-    val film = order.place(playing.copy(toFetch = false))
+    val place = asked.place(if (waited) opened.copy(toFetch = false) else opened)
+    val film = asked.place(playing.copy(toFetch = false))
     val turn = inTurn.compare(place, film)
     val above = (opened.resolution ?: 0) > picked
     return turn <= 0 && (waited || turn < 0 && !(above && place.first() == film.first()))

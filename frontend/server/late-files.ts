@@ -11,18 +11,41 @@ export function lateFiles<F, A>() {
   const over = new AbortController()
   const opened = Promise.withResolvers<A>()
   let first: A | undefined
-  /** The first that opens of those that `matter`, once each had its time. */
-  async function rest(matter: (file: F) => boolean) {
+  /** A language preference waits for completion. A quality preference
+   * supplies an absolute deadline, unchanged by another file settling. */
+  async function rest(matter: (file: F) => boolean | number) {
     for (;;) {
-      const left = [...going].filter(({ file }) => matter(file))
+      let until = Infinity
+      const left = [...going].filter(({ file }) => {
+        const wait = matter(file)
+        if (typeof wait === 'boolean') return wait
+        if (wait <= Date.now()) return false
+        until = Math.min(until, wait)
+        return true
+      })
       if (first !== undefined || !left.length) return first
       // A rejection was already recorded as a stall. Only completion matters here.
-      await Promise.race(left.map(({ opens }) => opens.catch(() => {})))
+      const pending: Promise<unknown>[] = left.map(({ opens }) =>
+        opens.catch(() => {}),
+      )
+      let timer: ReturnType<typeof setTimeout> | undefined
+      if (Number.isFinite(until))
+        pending.push(
+          new Promise<void>((done) => {
+            timer = setTimeout(done, Math.max(0, until - Date.now()))
+          }),
+        )
+      try {
+        await Promise.race(pending)
+      } finally {
+        clearTimeout(timer)
+      }
     }
   }
   return {
     /** Ends what goes on once the request has its answer. */
     over: over.signal,
+    pending: () => going.size > 0,
     /** `opens` goes on. One that fails says no more than that it was slow. */
     keep(late: Late<F, A>) {
       going.add(late)
@@ -41,7 +64,7 @@ export function lateFiles<F, A>() {
      * slow ones that go before what it gave, which is none when it failed. */
     async beside<B>(
       work: Promise<B>,
-      goesBefore: (file: F, it: B | undefined) => boolean,
+      goesBefore: (file: F, it: B | undefined) => boolean | number,
     ) {
       const own = work.then(
         async (it) => (await rest((file) => goesBefore(file, it))) ?? it,

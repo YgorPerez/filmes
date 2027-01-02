@@ -48,6 +48,15 @@ class SourceWarmupTest {
     private fun answer(vararg files: JSONObject) = JSONObject()
         .put("sources", JSONArray(files.map { it.getInt("next") })).put("sourceDetails", JSONArray(files.toList()))
 
+    @Test fun rememberedUhdKeepsCompatibleHdInTheEpisodeRaceOnly() {
+        val data = answer(file('a', 1, "de").put("resolution", 2160), file('b', 2, "en"), file('c', 3, "de"))
+        val files = raceCandidates(data, null, emptySet(), 2160, "de")
+        val uhd = AskedQuality(2160, listOf("de"))
+        fun candidates(tap: Long?) = raceTier(files, uhd, tap).map { it.getInt("next") }
+        assertEquals(listOf(1), candidates(null))
+        assertEquals(listOf(1, 3), candidates(0L))
+    }
+
     private fun viewing(film: String = "tt9000102") = JSONObject("""{"household":"home","film":"$film","attendees":["bruno"],
         "chooser":"bruno","playbackProfile":{"preferredAudioLanguage":"de"}}""")
 
@@ -232,6 +241,65 @@ class SourceWarmupTest {
         assertEquals(last, body.getString("preferredFile"))
         assertTrue(body.getBoolean("pickedFile"))
         assertFalse(body.has("requestedAudio"))
+    }
+
+    /** The play starts in the voice she picked in it before, and so does what gets ready for it (#6156). */
+    @Test fun theLookAsksForTheVoiceShePickedInTheTitle() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        device.saveLastFile("bruno", "tt9000102", "a".repeat(64), true, voice = "it")
+        list = answer(file('a', 1, "it", torrent = false))
+        val lists = mutableListOf<JSONObject>()
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, look = { body, _ -> looks += body }) { lists += it; list }.prepare(viewing())
+        run()
+        assertEquals("it", lists.first().getString("requestedAudio"))
+        val body = looks.single()
+        assertEquals("a".repeat(64), body.getString("preferredFile"))
+        assertEquals("it", body.getString("audio"))
+        assertFalse(body.has("requestedAudio"))
+    }
+
+    /** The next episode goes on in the voice of this one, whatever was picked in it before (#6167). */
+    @Test fun theLookAsksForTheVoiceTheViewingGoesOnIn() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        device.saveLastFile("bruno", "tt9000102", "a".repeat(64), true, voice = "it")
+        list = answer(file('a', 1, "fr", torrent = false))
+        val lists = mutableListOf<JSONObject>()
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }) { lists += it; list }.prepare(viewing().put("voice", "fr"))
+        run()
+        assertEquals("fr", lists.first().getString("requestedAudio"))
+    }
+
+    /** Anime with a voice of its own, and a play the browser hands over, do not start in it, nor does what gets ready. */
+    @Test fun whereThePlayRecallsNoVoiceNeitherDoesTheLook() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        device.saveLastFile("bruno", "tt9000102", "a".repeat(64), true, voice = "it")
+        list = answer(file('a', 1, "it", torrent = false))
+        fun asks(change: JSONObject.() -> Unit): String {
+            val lists = mutableListOf<JSONObject>()
+            SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }) { lists += it; list }.prepare(viewing().apply(change))
+            run()
+            return lists.first().getString("requestedAudio")
+        }
+        fun JSONObject.anime(mode: String) {
+            put("details", JSONObject().put("id", "tt9000102").put("anime", true))
+            getJSONObject("playbackProfile").put("animeAudio", mode)
+        }
+        assertEquals("de", asks { anime("dubbed") })
+        assertEquals("de", asks { anime("subtitled") })
+        assertEquals("it", asks { anime("") })
+        assertEquals("de", asks { put("resume", JSONObject().put("position", 1)) })
     }
 
     @Test fun leavingThePageStopsTheLook() {

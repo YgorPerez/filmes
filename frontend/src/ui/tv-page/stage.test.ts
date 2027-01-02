@@ -1048,8 +1048,8 @@ const closed = {
       : { status: 404, body: { error: 'no_source' } },
 }
 /** Plays in English or German, and changes as asked. */
-function twoLanguages() {
-  let at = 0
+function twoLanguages(start: 'en' | 'de' = 'en') {
+  let at = start === 'de' ? 1 : 0
   const asked: string[][] = []
   const film: ToFilm = (_, { languages }) => {
     asked.push(languages)
@@ -1067,8 +1067,18 @@ function twoLanguages() {
   return { film, asked }
 }
 
+test('a known dub without a track list stays out after the last conversion', async () => {
+  const { video, of } = await playing({
+    opens: () => 'media_error',
+    film: twoLanguages().film,
+    site: { ...closed, conversao: () => ok({}) },
+  })
+  expect(of('conversao')).toHaveLength(2)
+  expect(video.playing).toBe(false)
+})
+
 test('once no file opens, the converted version of the best one plays', async () => {
-  const { film, asked } = twoLanguages()
+  const { film, asked } = twoLanguages('de')
   const { video, of } = await playing({
     opens: () => 'media_error',
     film,
@@ -1112,7 +1122,7 @@ test('the remote changes the language, and the subtitle follows it', async () =>
   const { hears, last, video } = await playing({
     opens: () => 'media_error',
     film: twoLanguages().film,
-    tastes: { subtitleLanguage: 'de' },
+    tastes: { preferredAudioLanguage: 'en', subtitleLanguage: 'de' },
     site: {
       ...closed,
       conversao: () => ok({}),
@@ -1377,6 +1387,44 @@ test('without "Só estes" the server is told of no limit', async () => {
   expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
 })
 
+test('the paired remote can turn off an external fallback and retry the private track', async () => {
+  const subtitles = [
+    { id: 'a', language: 'pt-BR', url: 'a.vtt', match: 'hash' },
+    { id: 'b', language: 'pt-BR', url: 'b.vtt', match: 'imdb' },
+    { id: 'c', language: 'de', url: 'c.vtt', match: 'hash' },
+  ]
+  const { player, opened, hears, title, last, video } = tv({
+    tastes: { onlySubtitleLanguages: true },
+    site: { legendas: () => ok({ subtitles }) },
+  })
+  let available = false
+  player.subtitles = (url, applied) => {
+    if (url === 'a.vtt' && !available) return applied?.(false)
+    video.subtitles = url ?? ''
+    applied?.(true)
+  }
+  await opened()
+  await hears(title)
+  expect(video.subtitles).toBe('b.vtt')
+  expect(last('state')).toMatchObject({
+    subtitles: [1, 2],
+    selectedSubtitles: 2,
+  })
+  const select = (value: number) => {
+    const { generation, sample } = last('state')!
+    return hears({ type: 'subtitles', value, generation, sample })
+  }
+  await select(1)
+  expect(last('state')).toMatchObject({ selectedSubtitles: 2 })
+  await select(0)
+  expect(video.subtitles).toBe('')
+  expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
+  available = true
+  await select(1)
+  expect(video.subtitles).toBe('a.vtt')
+  expect(last('state')).toMatchObject({ selectedSubtitles: 1 })
+})
+
 test('a paired TV reports a subtitle load failure without the track address', async () => {
   const { player, opened, hears, title, of } = tv({
     site: {
@@ -1395,6 +1443,28 @@ test('a paired TV reports a subtitle load failure without the track address', as
     trouble: 'subtitle',
     reason: 'media_error',
   })
+})
+
+test('inline subtitles follow the playing source and missing dialogue leaves audio playing', async () => {
+  const { video, of } = await playing({
+    site: {
+      resolver: () =>
+        ok({
+          url: 'file',
+          next: 2,
+          audio: ['en'],
+          sourceDetails: [
+            { next: 1, inline: 'other' },
+            { next: 2, inline: 'selected' },
+          ],
+        }),
+    },
+  })
+  expect(of('legendas')).toContainEqual(
+    expect.objectContaining({ inline: 'selected' }),
+  )
+  expect(video.playing).toBe(true)
+  expect(video.subtitles).toBe('')
 })
 
 test('the subtitle follows the profile: none for a film heard in its language', async () => {

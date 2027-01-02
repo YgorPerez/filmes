@@ -1,4 +1,5 @@
 import { matchesPick } from '@filmes/finder/player-pick'
+import { mayFallBack, namesLanguage } from '@filmes/finder/language-lists'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
@@ -54,6 +55,9 @@ export type Convertible = {
   resolution?: number
   /** What the title was made in. */
   original: string[]
+  /** With no original known, what its country speaks: empty when nobody knows
+   * that either, and none from a server that does not say it. */
+  guessed?: string[]
 }
 export type Found = {
   deliveryAttempt?: string
@@ -165,6 +169,7 @@ type Resolved = {
   converterFailedFile?: boolean
   remux?: boolean
   originalAudio?: string[]
+  guessedOriginal?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
   /** The Episódio that follows, when it has not aired yet. */
@@ -215,6 +220,7 @@ function fileOf(said: Resolved, wanted: string): Found {
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
+      guessed: said.guessedOriginal,
     },
     detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
@@ -307,36 +313,78 @@ export type HeldQuality = {
   voice?: string
   failed: readonly string[]
   search: QualitySearch
+  /** The list of what played. */
+  listed?: Listed
 }
+type Listed = Pick<Resolved, 'originalAudio' | 'sourceDetails'>
 const holding = ({ quality, voice }: HeldQuality) => ({
   exactQuality: quality,
   anyAudio: true,
   // `audio` says the language of a row marked "só em".
   marksAudio: true,
+  // She may be far from the control: without that quality, the nearest one
+  // plays with a notice, and nobody is asked (#5985).
+  nearestQuality: true,
   requestedAudio: voice,
 })
+/** Whether a file of another height than the one she picked may play here for
+ * who asks for `asked`: a known original never gives way to a dub there. Another
+ * language that she lets start plays once hers ran out (#4669), for nobody can
+ * be asked at the TV (#5985). */
+export const mayStandIn = (
+  { audio, assumedAudio, ambiguousAudio }: Partial<SourceDetail>,
+  asked: string | undefined,
+  original: readonly string[],
+) =>
+  asked !== 'original' ||
+  !original.length ||
+  (!assumedAudio && !ambiguousAudio && mayFallBack(audio, asked, original))
 
 function manualPick(next: number, expectedFile?: string) {
   return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
 }
 
+/** The file whose download the answer waits for, or ''. */
+const waitedFor = (answer: Answer) =>
+  isRead(answer) ? '' : (preparingIn(answer).fileId ?? '')
+
 /** The files of a quality she picked, one after another. It has no limit of its
  * own (#4669): the files are, and one that comes twice says that no new one is
  * left. */
 function heldList(
-  { failed, search }: HeldQuality,
+  { failed, search, listed }: HeldQuality,
   {
     ask,
     fileIn,
+    answers,
     end,
   }: {
     ask: (failedFiles: string[], cancel?: AbortController) => Promise<Answer>
     fileIn: (answer: NonNullable<Answer>) => Found
+    /** Whether it may play; another has its turn in the place of one that may not. */
+    answers: (
+      detail: Partial<SourceDetail>,
+      original: readonly string[],
+    ) => boolean
     end: (cancel?: AbortController) => Promise<NoSource>
   },
 ) {
   const leftOut = new Set(failed)
   let tried = failed.length
+  /** The ones that a list says may not play: asked for, each would be downloaded
+   * first. */
+  const refused = new Set<string>()
+  let original = listed?.originalAudio ?? []
+  function leaveListed({ originalAudio, sourceDetails = [] }: Listed) {
+    original = originalAudio ?? original
+    for (const file of sourceDetails) {
+      const { fileId, audio, assumedAudio, ambiguousAudio } = file
+      const states = audio?.some(namesLanguage)
+      if (!fileId || !states || assumedAudio || ambiguousAudio) continue
+      if (!answers(file, original)) refused.add(fileId)
+    }
+  }
+  if (listed) leaveListed(listed)
   /** What the answer passed over. A file being prepared still has its turn. */
   function passOver(answer: Answer) {
     const { failures = {} } = (answer?.body ?? {}) as Refused
@@ -345,6 +393,11 @@ function heldList(
       search.had(file, passes(why))
       leftOut.add(file)
     }
+  }
+  /** What the answer says of the files, beside the one it gives. */
+  function learn(answer: Answer) {
+    passOver(answer)
+    leaveListed((answer?.body ?? {}) as Listed)
   }
   /** The file of the answer, when it had no turn yet. */
   function fresh(answer: Answer) {
@@ -369,11 +422,16 @@ function heldList(
     leftOut.add(file)
   }
   async function next(cancel?: AbortController): Promise<Found | NoSource> {
-    const answer = await ask([...leftOut], cancel)
+    const out = new Set([...leftOut, ...refused])
+    const answer = await ask([...out], cancel)
     if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-    passOver(answer)
+    learn(answer)
     const file = fresh(answer)
-    if (file) return file
+    if (file)
+      return answers(file.detail, file.converts.original) ? file : next(cancel)
+    // Nor is one of them waited for.
+    const waited = waitedFor(answer)
+    if (refused.has(waited) && !out.has(waited)) return next(cancel)
     search.unfinished = !isRead(answer) && !ranOut(answer)
     if (hasMore()) return next(cancel)
     return isRead(answer)
@@ -396,6 +454,7 @@ export function fileSources(
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
+  const episode = body.episode !== undefined && !held
   /** Not asked for again. */
   let leftOut: string[] = []
   /** The file her press covers: the first one it leads to, and that one alone while
@@ -447,6 +506,13 @@ export function fileSources(
     waiting = Boolean(preparing) || (waiting && isPassing(error))
     return answer
   }
+  const goesOn = () => episode || tried < MOST
+  function refusalTo(answer: Answer, speculative?: boolean): NoSource {
+    if (speculative) trouble('source', requestFailure(answer))
+    return { ...refusalOf(answer), tried }
+  }
+  const repeats = ({ next }: Resolved, fileId?: string) =>
+    next <= from && (!fileId || opened.has(fileId))
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
@@ -459,7 +525,10 @@ export function fileSources(
     held &&
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
-      fileIn: (answer) => fileOf(answer.body as Resolved, audio),
+      fileIn: (answer) => fileOf(answer.body as Resolved, held.voice ?? audio),
+      answers: (detail, original) =>
+        detail.resolution === held.quality ||
+        mayStandIn(detail, held.voice ?? audio, original),
       end,
     })
   return {
@@ -532,18 +601,18 @@ export function fileSources(
       if (list) return list.next(cancel)
       // One row per file in the automatic queue. A row keeps its own
       // direct and converted routes, including a borrowed probe's retry.
-      while (tried < MOST) {
+      while (goesOn()) {
         const answer = await listed(undefined, cancel)
         if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-        if (!isRead(answer)) {
-          if (speculative) trouble('source', requestFailure(answer))
-          return { ...refusalOf(answer), tried }
-        }
+        if (!isRead(answer)) return refusalTo(answer, speculative)
         const said = answer.body as Resolved
         const file = fileOf(said, audio)
         const { fileId } = file.detail
         // The slow ones did not open: another row of theirs has its turn.
         leftOut = leftOut.concat(givenBy(said))
+        // A repeated page is not another route. Stop a resolver that does
+        // not advance instead of imposing the film budget on episodes.
+        if (episode && repeats(said, fileId)) return end(cancel)
         from = said.next
         tried += 1
         if (!fileId) return file

@@ -2,10 +2,14 @@
 // A play whose server conversion says nothing for 2 s prepares the next source
 // beside it, and plays the first one ready (#3242).
 import { receiveFailures } from '@filmes/finder/failure-report'
+import { playlistReading, readBy } from '@filmes/finder/media-reading'
 import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import * as torrents from '../../../packages/finder/browser-torrent'
+import * as motor from '@filmes/finder/local-service'
+import { OverPicture } from './finder-skip'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & { expectedFile?: string }
@@ -20,6 +24,7 @@ const [A, B, C] = ['a', 'b', 'c'].map((id) => id.repeat(64))
 
 let files: ReturnType<typeof file>[]
 let resolved: Body[]
+let positions: Body[]
 let conversions: AbortSignal[]
 let told: Body[]
 let reported: string[]
@@ -40,6 +45,7 @@ let late: { file: ReturnType<typeof file>; arrives: Promise<void> } | undefined
 const answer = (given: ReturnType<typeof file>) =>
   Response.json({
     ...given,
+    deliveryAttempt: given.fileId.slice(0, 32),
     url: `https://link.example/${given.next}`,
     linkId: 'link' + given.next,
     download: 'D' + given.next,
@@ -67,6 +73,10 @@ const server: Record<
   string,
   (body: Body, init?: RequestInit) => Response | Promise<Response>
 > = {
+  posicao(body) {
+    if (body.position !== undefined) positions.push(body)
+    return Response.json({ position: 0, revisions: [1] })
+  },
   falhas(body, init) {
     if (init) reported.push((body.report as { code: string }).code)
     return Response.json({ automatic: true })
@@ -87,8 +97,9 @@ const server: Record<
   },
   async resolver(body) {
     if (body.list) {
-      await late!.arrives
-      return Response.json(listing([...new Set([...files, late!.file])]))
+      if (!late) return Response.json(listing(files))
+      await late.arrives
+      return Response.json(listing([...new Set([...files, late.file])]))
     }
     resolved.push(body)
     const chosen = wantedFile(body)
@@ -105,6 +116,7 @@ beforeEach(() => {
   Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 })
   localStorage.clear()
   files = [file(1, 'a'), file(2, 'b'), file(3, 'c')]
+  positions = []
   resolved = []
   conversions = []
   told = []
@@ -599,3 +611,681 @@ it.each([6000, 17_000])(
     unmount()
   },
 )
+
+const episode: FilmPlayerProps = {
+  ...film,
+  episode: { episodeId: 'tt9000202', season: 1, episode: 2, code: 'T1E2' },
+  profile: { ...film.profile, maxResolution: 2160 },
+}
+
+const hour = { ...episode, episode: { ...episode.episode!, runtime: 58 } }
+
+function lasts(video: HTMLVideoElement, seconds: number) {
+  Object.defineProperties(video, {
+    duration: { configurable: true, value: seconds },
+    readyState: { configurable: true, value: 4 },
+  })
+  return video
+}
+
+it.each([30, 120, 347])(
+  'passes over a %i s candidate for a 58 minute episode',
+  async (seconds) => {
+    const { player, files: shown } = await open(hour)
+    await pass(3000)
+    await act(async () =>
+      player().replacement!.check(lasts(element(), seconds)),
+    )
+    await pass()
+    expect(shown()).toEqual([A, C])
+  },
+)
+
+it.each<[number | null, number]>([
+  [58, 348],
+  [2, 120],
+  [null, 30],
+  [58, Infinity],
+  [58, NaN],
+])(
+  'keeps the candidate with runtime %s and media length %s',
+  async (runtime, seconds) => {
+    const { player, files: shown } = await open({
+      ...episode,
+      episode: { ...episode.episode!, runtime },
+    })
+    await pass(3000)
+    await act(async () =>
+      player().replacement!.check(lasts(element(), seconds)),
+    )
+    await pass(5000)
+    expect(shown()[0]).toBe(B)
+  },
+)
+
+function playlist(video: HTMLVideoElement, live: boolean, totalduration = 120) {
+  const details = { live, totalduration }
+  const engine = {
+    config: { maxBufferLength: 30 },
+    levels: [{ details }],
+  }
+  const stop = readBy(
+    video,
+    playlistReading(video, () => ({ engine })),
+  )
+  return Object.assign(stop, { details })
+}
+
+it('rechecks HD duration when its wait for UHD ends', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown } = await open(hour)
+  await pass(3000)
+  const hd = lasts(element(), NaN)
+  await act(async () => player().replacement!.check(hd))
+  expect(shown()).toEqual([A, B])
+  lasts(hd, 120)
+  await pass(5000)
+  expect(shown()).toEqual([A, C])
+})
+
+it.each([120, Infinity])(
+  'rejects a short closed playlist before promotion with element duration %s',
+  async (seconds) => {
+    const { player, files: shown } = await open(hour)
+    await pass(3000)
+    const video = lasts(element(), seconds)
+    const stop = playlist(video, false)
+    await act(async () => player().replacement!.check(video))
+    await pass()
+    expect(shown()).toEqual([A, C])
+    stop()
+  },
+)
+
+it('waits for the growing playlist before offering credits', async () => {
+  const { player, video, files: shown } = await open(hour)
+  const stop = playlist(lasts(video, 120), true)
+  await act(async () => player().loaded(video))
+  video.currentTime = 115
+  const offer = () => (
+    <OverPicture
+      video={video}
+      runtime={58}
+      markers={{ credits: { start: 110, end: 120 } }}
+      autoSkip={false}
+    >
+      next
+    </OverPicture>
+  )
+  const view = render(offer())
+  expect(view.queryByText('next')).toBeNull()
+  await act(async () => player().track(video))
+  expect(shown()[0]).toBe(A)
+  Object.assign(stop.details, { live: false, totalduration: 3480 })
+  lasts(video, 3480)
+  view.rerender(offer())
+  expect(view.queryByText('next')).not.toBeNull()
+  stop()
+})
+
+it.each([true, false])(
+  'keeps the local place across an episode switch (open playlist: %s)',
+  async (live) => {
+    const { player, video } = await open(hour)
+    const seconds = live ? 360 : 3480
+    const stop = playlist(lasts(video, seconds), live, seconds)
+    await act(async () => player().loaded(video))
+    video.currentTime = 330
+    await act(async () => {
+      player().track(video)
+      player().save(video)
+    })
+    const next = lasts(element(), 3480)
+    await act(async () => player().placed(next))
+    expect(next.currentTime).toBe(330)
+    expect(player().ended).toBe(false)
+    expect(positions).toHaveLength(live ? 0 : 1)
+    expect(told.some((t) => t.deliveryResult === 'completed')).toBe(false)
+    next.currentTime = 0
+    await act(async () => void player().attach(next))
+    await act(async () => player().loaded(next))
+    expect(next.currentTime).toBe(330)
+    stop()
+  },
+)
+
+it('never finishes from the moving end of a six-minute window', async () => {
+  const { player, video } = await open(hour)
+  const stop = playlist(lasts(video, 360), true, 360)
+  await act(async () => player().loaded(video))
+  video.currentTime = 330
+  await act(async () => player().track(video))
+  expect(positions).toEqual([])
+  const view = render(
+    <OverPicture
+      video={video}
+      runtime={58}
+      markers={{ credits: { start: 320, end: 360 } }}
+      autoSkip={false}
+    >
+      next
+    </OverPicture>,
+  )
+  expect(view.queryByText('next')).toBeNull()
+  await act(async () => player().end(video))
+  expect(player().ended).toBe(false)
+  expect(told.some((t) => t.deliveryResult === 'completed')).toBe(false)
+  Object.assign(stop.details, { live: false, totalduration: 3480 })
+  await act(async () => player().save(video))
+  expect(positions.at(-1)).toMatchObject({
+    completed: false,
+    position: 330000,
+    duration: 3480000,
+  })
+  stop()
+})
+
+it('recovers when a playlist closes short before metadata settles', async () => {
+  const { player, video, files: shown } = await open(hour)
+  const stop = playlist(lasts(video, Infinity), true)
+  await act(async () => player().loaded(video))
+  expect(shown()[0]).toBe(A)
+  stop.details.live = false
+  await act(async () => player().durationChanged(video))
+  await pass()
+  expect(shown()[0]).toBe(B)
+  expect(positions).toEqual([])
+  stop()
+})
+
+it('rejects a short foreground file before opening or saving it', async () => {
+  using _ = { [Symbol.dispose]: receiveFailures(siteFailures('v1')) }
+  const { player, video, files: shown } = await open(hour)
+  await act(async () => {
+    player().loaded(lasts(video, 120))
+    player().save(video)
+    player().end(video)
+  })
+  await pass()
+  expect(shown()[0]).toBe(B)
+  expect(player().ended).toBe(false)
+  expect(positions).toEqual([])
+  expect(reported).toContain('media_wrong_length')
+})
+
+it('a two-minute episode still finishes and reports delivery', async () => {
+  const { player, video } = await open({
+    ...episode,
+    episode: { ...episode.episode!, runtime: 2 },
+  })
+  const stop = playlist(lasts(video, Infinity), false)
+  await act(async () => player().loaded(video))
+  video.currentTime = 120
+  await act(async () => player().end(video))
+  expect(player().ended).toBe(true)
+  expect(told.some((t) => t.deliveryResult === 'completed')).toBe(true)
+  expect(positions.at(-1)).toMatchObject({ completed: true, duration: 120000 })
+  stop()
+})
+
+it('recovers on the same episode without saving or advancing', async () => {
+  const { player, video, files: shown } = await open(hour)
+  const stop = playlist(lasts(video, 120), true)
+  await act(async () => player().loaded(video))
+  video.currentTime = 119
+  await act(async () => {
+    player().track(video)
+    Object.defineProperty(video, 'ended', { value: true })
+    player().save(video)
+    player().end(video)
+  })
+  await pass()
+  expect(player().ended).toBe(false)
+  expect(shown()[0]).toBe(B)
+  expect(player().resumes()).toBe(true)
+  expect(resolved.at(-1)).toMatchObject({ episodeId: hour.episode.episodeId })
+  expect(positions).toEqual([])
+  expect(told.some((t) => t.deliveryResult === 'completed')).toBe(false)
+  stop()
+})
+
+it('starts the direct deadline only after an active episode conversion gives way', async () => {
+  files = [{ ...file(1, 'a'), resolution: 2160 }]
+  const { result } = renderHook(() => usePlayer(episode, () => {}))
+  await act(() => result.current.chooseQuality(2160))
+  const video = element(0)
+  await act(async () => void result.current.attach(video))
+  const reader = result.current.fileStart()
+  await act(async () => {
+    reader.converting(true)
+    void result.current.source!.converted!.ask()
+  })
+  await pass(31_000)
+  expect(conversions).toHaveLength(1)
+  expect(resolved).toHaveLength(1)
+  expect(result.current.video()).toBe(video)
+  expect(result.current.failure).toBeUndefined()
+  await act(async () => reader.converting(false))
+  await pass(31_000)
+  expect(result.current.failure).toBeDefined()
+})
+
+it('keeps a ready HD alternative until eight seconds from the episode tap', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, besideReady } = await open(episode)
+  await pass(2999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await pass(4999)
+  expect(shown()).toEqual([A, B])
+  await pass(1)
+  expect(shown()).toEqual([B, undefined])
+})
+
+it.each(['ready', 'pending'])(
+  'keeps the current UHD when she picks 2160p with HD %s',
+  async (state) => {
+    files[0]!.resolution = 2160
+    const hd = Promise.withResolvers<void>()
+    if (state === 'pending') holds.set(B!, hd.promise)
+    const { player, files: shown, besideReady } = await open(episode)
+    const current = player().source!
+    const requests = vi.spyOn(server, 'resolver')
+    void current.converted!.ask()
+    await pass(3000)
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+    const signal = requests.mock.calls[0]![1]!.signal!
+    expect(signal.aborted).toBe(false)
+    if (state === 'ready') {
+      void player().replacement!.source.converted!.ask()
+      await besideReady()
+    }
+    await pass(1000)
+    await act(async () => player().chooseQuality(2160))
+    expect(player().pickedQuality).toBe(2160)
+    expect(signal.aborted).toBe(true)
+    expect(shown()).toEqual([A, undefined])
+    await pass(4000)
+    expect(shown()).toEqual([A, undefined])
+    hd.resolve()
+    await pass(1000)
+    expect(shown()).toEqual([A, undefined])
+    expect(player().source!.converted).toBe(current.converted)
+    expect(conversions.map((signal) => signal.aborted)).toEqual(
+      state === 'ready' ? [false, true] : [false],
+    )
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+  },
+)
+
+it('can return to automatic after picking the current UHD', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await act(async () => player().chooseQuality(2160))
+  await act(async () => void player().chooseQuality())
+  await pass()
+  expect(player().pickedQuality).toBeUndefined()
+  expect(resolved).toHaveLength(3)
+  expect(resolved.at(-1)).not.toHaveProperty('exactQuality')
+  expect(shown()).toEqual([A, undefined])
+})
+
+it('tries another UHD before HD, even if the HD row comes first', async () => {
+  files[0]!.resolution = files[2]!.resolution = 2160
+  const { files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+  await besideReady()
+  expect(shown()).toEqual([C, undefined])
+})
+
+it('keeps the alternative through canplay and cancels it on confirmed playback', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, firstReady, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await firstReady()
+  expect(shown()).toEqual([A, B])
+  await act(async () => {
+    player().recovered()
+  })
+  await pass(6000)
+  expect(shown()).toEqual([A, undefined])
+})
+
+it('only advancing buffered media renews inactivity, never the UHD deadline', async () => {
+  files[0]!.resolution = 2160
+  const { video, files: shown, besideReady } = await open(episode)
+  await pass(2000)
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 1 },
+  })
+  video.dispatchEvent(new Event('progress'))
+  await pass(2000)
+  video.dispatchEvent(new Event('progress'))
+  await pass(999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await pass(3000)
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('exhausts distinct compatible episode alternatives one at a time beyond three', async () => {
+  files.push(file(4, 'd'), file(5, 'e', ['en']), file(6, 'f'), file(7, 'b'))
+  const { files: shown, besideFails, besideReady } = await open(episode)
+  await pass(3000)
+  for (const id of [B, C, 'd'.repeat(64)]) {
+    expect(shown()).toEqual([A, id])
+    await besideFails()
+    await pass()
+  }
+  await pass(41000)
+  await besideReady()
+  expect(shown()).toEqual(['f'.repeat(64), undefined])
+  expect(resolved.map((r) => r.expectedFile)).toEqual([
+    undefined,
+    B,
+    C,
+    'd'.repeat(64),
+    'f'.repeat(64),
+  ])
+})
+
+it('releases ready HD immediately when the foreground UHD fails', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await act(() => player().play(1, true))
+  expect(shown()).toEqual([B, undefined])
+  expect(resolved).toHaveLength(2)
+})
+
+it('a promoted route never retries the stalled foreground before confirmation', async () => {
+  files.pop()
+  const { besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await pass(5000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+})
+
+async function originalEpisode(uhd = false) {
+  files = [file(1, 'a', ['ja']), file(2, 'b', ['ja']), file(3, 'c', ['ja'])]
+  if (uhd) files[0]!.resolution = 2160
+  for (const row of files) Object.assign(row, { originalAudio: ['ja'] })
+  return open({
+    ...hour,
+    profile: {
+      ...hour.profile,
+      preferredAudioLanguage: 'original',
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  })
+}
+
+it.each([
+  { current: 120, live: true, next: 3480, accepted: true },
+  { current: 3480, live: false, next: 3480, accepted: true },
+  { current: 3480, live: false, next: 120, accepted: true },
+  { current: 2400, live: false, next: 3480, accepted: false },
+])(
+  'compares confirmed original audio lengths ($current/$next, live $live)',
+  async ({ current, live, next, accepted }) => {
+    const { player, video, files: shown } = await originalEpisode()
+    const stop = playlist(lasts(video, current), live, current)
+    await pass(3000)
+    const candidate = Object.assign(lasts(element(), next), {
+      audioTracks: [{ language: 'ja', enabled: true }],
+    })
+    const release = playlist(candidate, false, 3480)
+    await act(async () => player().replacement!.check(candidate))
+    await pass()
+    release()
+    expect(resolved[1]?.requestedAudio).toBe('ja')
+    expect(shown()[0]).toBe(accepted ? B : A)
+    stop()
+  },
+)
+
+it.each([2400, 3480])(
+  'rechecks the original HD cut after waiting for %i s UHD',
+  async (seconds) => {
+    const { player, video, files: shown } = await originalEpisode(true)
+    const current = playlist(lasts(video, seconds), false, seconds)
+    await pass(3000)
+    const hd = Object.assign(lasts(element(), 120), {
+      audioTracks: [{ language: 'ja', enabled: true }],
+    })
+    const pending = playlist(hd, true)
+    await act(async () => player().replacement!.check(hd))
+    expect(shown()).toEqual([A, B])
+    Object.assign(pending.details, { live: false, totalduration: 3480 })
+    await pass(5000)
+    expect(shown()[0]).toBe(seconds === 3480 ? B : A)
+    pending()
+    current()
+  },
+)
+
+it('rejects an advertised original when the prepared episode only has a dub', async () => {
+  const { player, files: shown } = await originalEpisode()
+  await pass(3000)
+  const dub = Object.assign(element(), {
+    audioTracks: [{ language: 'en', enabled: true }],
+  })
+  await act(async () => player().replacement!.check(dub))
+  await pass()
+  expect(shown()).toEqual([A, C])
+  expect(resolved.at(-1)?.requestedAudio).toBe('ja')
+})
+
+async function pendingEpisode(hd?: Promise<void>) {
+  files = [{ ...file(1, 'a'), resolution: 2160 }, file(2, 'b')]
+  const offer = ({ next, fileId }: ReturnType<typeof file>) => ({
+    next,
+    fileId,
+    torrent: { infoHash: fileId.slice(0, 40), webTrackers: [] },
+  })
+  vi.spyOn(server, 'resolver').mockImplementation((body) => {
+    resolved.push(body)
+    const chosen = wantedFile(body)!
+    return Response.json({
+      ...chosen,
+      ...listing(files),
+      ...offer(chosen),
+      beside: body.manual ? [] : [offer(files[1]!)],
+    })
+  })
+  vi.spyOn(motor, 'findLocalService').mockResolvedValue(null)
+  vi.spyOn(torrents, 'browserTorrents').mockReturnValue(true)
+  const uhd = Promise.withResolvers<void>()
+  const closed: string[] = []
+  const opens = vi
+    .spyOn(torrents, 'openBrowserTorrent')
+    .mockImplementation(async ({ infoHash }) => {
+      const id = infoHash[0]!
+      if (id === 'a') await uhd.promise
+      else if (hd) await hd
+      return {
+        url: '/stream/' + id,
+        seen: () => ({ peers: 1, throughput: 100 }),
+        close: () => {
+          closed.push(id)
+        },
+      }
+    })
+  const play = await open(episode)
+  await pass(3000)
+  expect(opens).toHaveBeenCalledTimes(2)
+  return { ...play, uhd, closed, opens }
+}
+
+async function browserEpisode(hd?: Promise<void>) {
+  const { uhd, ...play } = await pendingEpisode(hd)
+  uhd.resolve()
+  await pass()
+  await pass()
+  return play
+}
+
+it('keeps the browser torrent with bytes through UHD decode failure', async () => {
+  const {
+    player,
+    files: shown,
+    besideReady,
+    closed,
+    opens,
+  } = await browserEpisode()
+  expect(closed).toEqual([])
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await act(() => player().play(1, true))
+  expect(shown()).toEqual([B, undefined])
+  expect(opens).toHaveBeenCalledTimes(2)
+  expect(closed).toEqual(['a'])
+})
+
+it('closes the other browser torrent on motion, not canplay', async () => {
+  const { player, firstReady, closed, unmount } = await browserEpisode()
+  await firstReady()
+  expect(closed).toEqual([])
+  await act(async () => {
+    player().recovered()
+  })
+  expect(closed).toEqual(['b'])
+  unmount()
+  expect(closed).toEqual(['b', 'a'])
+})
+
+it('closes both browser torrents when she leaves before motion', async () => {
+  const { closed, unmount } = await browserEpisode()
+  unmount()
+  expect(closed.sort()).toEqual(['a', 'b'])
+})
+
+it('prepares a fallback again when the same URL reopens after pagehide', async () => {
+  const { player, waits, files: shown, besideReady } = await open()
+  const url = player().source!.url
+  await waits()
+  for (const type of ['pagehide', 'pageshow']) {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event(type), { persisted: true }))
+    })
+  }
+  await act(async () => player().play(0))
+  await pass()
+  expect(player().source?.url).toBe(url)
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('allows replay after pagehide interrupted the first torrent race', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, uhd, opens } = await pendingEpisode(hd.promise)
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(opens.mock.calls[0]![1].aborted).toBe(true)
+  expect(opens.mock.calls[1]![1].aborted).toBe(true)
+  uhd.resolve()
+  hd.resolve()
+  await pass()
+  await act(async () => {
+    window.dispatchEvent(new Event('pageshow'))
+    void player().play(0)
+  })
+  await pass()
+  expect(player().source?.fileId).toBe(A)
+})
+
+it('aborts pending peers on pagehide and discards a late result after replay', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, closed, opens, unmount } = await browserEpisode(hd.promise)
+  const signal = opens.mock.calls[1]![1]
+  expect(signal.aborted).toBe(false)
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(signal.aborted).toBe(true)
+  expect(closed).toEqual(['a'])
+  await act(async () => {
+    window.dispatchEvent(new Event('pageshow'))
+    void player().play(0)
+  })
+  await pass()
+  expect(opens).toHaveBeenCalledTimes(3)
+  expect(opens.mock.calls[2]![1].aborted).toBe(false)
+  hd.resolve()
+  await pass()
+  expect(closed).toEqual(['a', 'b'])
+  unmount()
+  expect(closed).toEqual(['a', 'b', 'a'])
+})
+
+it('cancels a pending browser torrent and closes a late result', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, closed, opens } = await browserEpisode(hd.promise)
+  const signal = opens.mock.calls[1]![1]
+  expect(signal.aborted).toBe(false)
+  await act(async () => {
+    player().recovered()
+  })
+  expect(signal.aborted).toBe(true)
+  hd.resolve()
+  await pass()
+  expect(closed).toEqual(['b'])
+})
+
+it('keeps the resolved HD when the replacement UHD decoder fails before motion', async () => {
+  files[1]!.resolution = 2160
+  const { promise, resolve } = Promise.withResolvers<void>()
+  holds.set(B!, promise)
+  const { player, files: shown, besideReady } = await open(episode)
+  await act(async () => void player().play(1, true))
+  await pass(3000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B, C])
+  resolve()
+  await pass()
+  await pass()
+  expect(shown()).toEqual([B, C])
+  await besideReady()
+  await act(() => player().play(2, true))
+  expect(shown()).toEqual([C, undefined])
+  expect(resolved).toHaveLength(3)
+})
+
+it('reuses a pending HD request and releases it when the new UHD moves', async () => {
+  files[1]!.resolution = 2160
+  const uhd = Promise.withResolvers<void>()
+  const hd = Promise.withResolvers<void>()
+  holds.set(B!, uhd.promise)
+  holds.set(C!, hd.promise)
+  const { player, files: shown } = await open(episode)
+  await act(async () => void player().play(1, true))
+  await pass(3000)
+  uhd.resolve()
+  await pass()
+  await pass()
+  expect(shown()).toEqual([B, undefined])
+  hd.resolve()
+  await pass()
+  expect(shown()).toEqual([B, C])
+  expect(resolved).toHaveLength(3)
+  void player().replacement!.source.converted!.ask()
+  await act(async () => {
+    player().recovered()
+  })
+  expect(shown()).toEqual([B, undefined])
+  expect(conversions.at(-1)?.aborted).toBe(true)
+})

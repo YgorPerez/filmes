@@ -17,6 +17,7 @@ class PhoneVideo(
     private val host: Activity,
     private val allowed: () -> Boolean = { true }
 ) : FrameLayout(host) {
+    internal var playback: () -> TitlePlayback? = { null }
     private val action = host.packageName + ".toggle." + UUID.randomUUID()
     private var floating = false
     /** Told when the floating window opens or closes. */
@@ -26,7 +27,7 @@ class PhoneVideo(
             if (!floating || Build.VERSION.SDK_INT < 26) return
             if (!allowed()) return
             val media = view?.player ?: return
-            media.playWhenReady = !media.playWhenReady
+            media.requestPlay(playback(), !playingNow)
             refreshAction()
         }
     }
@@ -60,7 +61,7 @@ class PhoneVideo(
             Toast.makeText(host, "Janela flutuante indisponível.", Toast.LENGTH_SHORT).show()
     }
 
-    private val playingNow get() = view?.player?.playWhenReady == true
+    private val playingNow get() = view?.player?.wantsPlay(playback()) == true
 
     fun refreshAction() {
         if (allowed() && floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())

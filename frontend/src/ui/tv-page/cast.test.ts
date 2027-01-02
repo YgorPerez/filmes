@@ -421,7 +421,7 @@ test('only how long a direct file took to open by itself is remembered (#4961)',
       converts: true,
       remux: true,
     }),
-    conversao: () => ({}),
+    conversao: () => ({ audio: [] }),
   }
   expect(await after(300, converted, 'film')).toBeUndefined()
   expect(await after(9500, converted, 'film')).toBeUndefined()
@@ -705,7 +705,7 @@ test('a quality pick rejects a replacement above the device limit', async () => 
           ? [files[0], { ...files[1], resolution: 2160 }]
           : files,
       }),
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
     },
     fakeCast(),
     async () => () => ({
@@ -1322,11 +1322,16 @@ type Row = {
 async function castFrom(
   rows: Row[],
   film?: Parameters<typeof castTv>[0]['film'],
-  playbackProfile?: Partial<typeof tastes> & {
+  {
+    originalAudio,
+    ...playbackProfile
+  }: Partial<typeof tastes> & {
     onlyAudioLanguages?: boolean
     audioLanguages?: string[]
-  },
-  converter: (download: unknown) => object | number = () => ({}),
+    /** What the server says the title was made in. */
+    originalAudio?: string[]
+  } = {},
+  converter: (download: unknown) => object | number = () => ({ audio: [] }),
   /** What the grant says of the place; an older server leaves it out. */
   place?: { position: number },
 ) {
@@ -1380,7 +1385,7 @@ async function castFrom(
   }
   const receiver = chromecast(
     {
-      ...((playbackProfile || place) && {
+      ...((Object.keys(playbackProfile).length > 0 || place) && {
         receber: () => ({
           household: 'casa-do-bruno',
           playback: true,
@@ -1408,6 +1413,7 @@ async function castFrom(
           url: 'https://private.example/' + file.fileId,
           next: file.next,
           fileId: file.fileId,
+          originalAudio,
           sourceDetails: listing,
           ...(film ? { download: file.fileId } : { converts: false }),
           ...(body.successor === true && { nextEpisode: NEXT_ONE }),
@@ -1524,6 +1530,91 @@ test.each(['playing', 'paused'])(
       'Mudando para a qualidade 720p…',
       'Nenhuma fonte em 720p abriu. Tocando em 480p.',
     ])
+  },
+)
+
+const AIRED = { episodeId: 'tt9000601', season: 1, episode: 1 }
+
+// The nearest height plays by itself in an episode too (#5985).
+test.each(['playing', 'paused'])(
+  'over an episode in 1080p, %s, 480p takes over on Cast once no copy of 720p opened',
+  async (how) => {
+    const cast = await castFrom([FULL, B!, C!, LOW])
+    const { on, says, state, refused, video, plays, notices } = cast
+    cast.player.height = (label = 0) => label
+    on.hears({ ...title, ...AIRED, code: 'episode' })
+    await settle()
+    video.position = 147_000
+    refused.add('b').add('c')
+    await says('subtitles', 0)
+    if (how === 'paused') await says('pause')
+    await says('quality', 720)
+    expect(plays()).toBe('z')
+    expect(state()).toMatchObject({
+      quality: 480,
+      position: 147_000,
+      playing: how === 'playing',
+      audioNames: ['Inglês'],
+      selectedSubtitles: 0,
+      pick: 'Nenhuma fonte em 720p abriu. Tocando em 480p.',
+    })
+    expect(notices()).toEqual([
+      'Mudando para a qualidade 720p…',
+      'Nenhuma fonte em 720p abriu. Tocando em 480p.',
+    ])
+  },
+)
+
+test('an episode whose picked quality breaks on Cast goes on in the nearest height', async () => {
+  const cast = await castFrom([FULL, B!, LOW])
+  cast.player.height = (label = 0) => label
+  cast.on.hears({ ...title, ...AIRED, code: 'episode' })
+  await settle()
+  await cast.says('quality', 720)
+  expect(cast.plays()).toBe('b')
+  await cast.breaks()
+  expect(cast.plays()).toBe('z')
+  // An old app sends the other fields too: this one says that it is the TV.
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    anyAudio: true,
+    nearestQuality: true,
+  })
+})
+
+test.each([{}, AIRED])(
+  'a profile on original audio gets no dub on Cast in another height than the picked one (%o)',
+  async (episode) => {
+    const rows = [
+      { ...FULL, audio: 'ja' },
+      { ...B!, audio: 'ja' },
+      { fileId: 'y', resolution: 540, audio: 'en' },
+      { ...LOW, audio: 'ja' },
+    ]
+    const cast = await castFrom(rows, undefined, {
+      preferredAudioLanguage: 'original',
+      originalAudio: ['ja'],
+    })
+    cast.player.height = (label = 0) => label
+    cast.on.hears({ ...title, ...episode, code: 'original' })
+    await settle()
+    await cast.says('quality', 720)
+    expect(cast.plays()).toBe('b')
+    await cast.breaks()
+    expect(cast.plays()).toBe('z')
+    await cast.breaks()
+    expect(cast.plays()).toBe('a')
+    expect(cast.of('resolver').some((body) => body.expectedFile === 'y')).toBe(
+      false,
+    )
+    // Listed, it is left out before anything is asked for: the debrid would
+    // download it first. An episode asks for the voice that plays alone.
+    const picks = cast.asks().filter((asked) => asked.exactQuality === 720)
+    expect(picks.length).toBeGreaterThan(0)
+    for (const { failedFiles, requestedAudio } of picks)
+      expect([requestedAudio, ...(failedFiles as string[])]).toContain(
+        'episodeId' in episode ? 'ja' : 'y',
+      )
   },
 )
 
@@ -2074,7 +2165,7 @@ async function castWays(
     ],
     film,
     german1st,
-    () => (says === 200 ? {} : says),
+    () => (says === 200 ? { audio: [] } : says),
   )
   cast.refused.add('de-720')
   // The one <video> has the size of the file that is in it.
@@ -2602,6 +2693,7 @@ test.each([
       audioLanguages: ['de', 'fr'],
     })
     const { on, says, state, breaks, of } = cast
+    cast.player.height = () => Number(cast.video.url.split('-').at(-1))
     if (voice) await cast.picksVoice(voice)
     expect(state()).toMatchObject({
       qualities: [1080, 720, 480],
@@ -2784,7 +2876,7 @@ test('what the server skips and what the converter refused cost no turn on Cast,
     ],
     twoVoices(),
     german1st,
-    (download) => (bad.includes(download as string) ? 451 : {}),
+    (download) => (bad.includes(download as string) ? 451 : { audio: [] }),
   )
   for (const file of numbered('de-720', 8, 9)) cast.refused.add(file)
   await cast.says('quality', 720)
@@ -3330,7 +3422,7 @@ test('a file the converter refused is not asked of it again once a picked qualit
     [{ fileId: 'r', resolution: 480, codec: 'HEVC' }, FULL, B!, LOW],
     twoVoices(),
     undefined,
-    (download) => (download === 'r' ? 451 : {}),
+    (download) => (download === 'r' ? 451 : { audio: [] }),
   )
   const refusals = () =>
     cast.of('conversao').filter(({ download }) => download === 'r')
@@ -3480,9 +3572,10 @@ test('a file that stops on pause gives way paused, and the picture of the next o
 test.each(['another title', 'the next episode'])(
   'what a play learned of its qualities does not reach %s',
   async (next) => {
-    const { on, proofs, says } = await proving((fileId) =>
+    const { on, proofs, says, player, video } = await proving((fileId) =>
       fileId === 'd' ? 404 : undefined,
     )
+    player.height = () => [1080, 720, 720, 480][Number(video.url.at(-1))] ?? 0
     on.hears({
       ...title,
       code: 'episode',
@@ -3728,7 +3821,7 @@ test('a silent conversion gives way to a resumable copy and its late failure is 
           { ...files[1], next: 3 },
         ],
       }),
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
       legendas: () => ({ subtitles: [] }),
     },
     fakeCast(),
@@ -4160,7 +4253,7 @@ function convertedTrack() {
         converts: true,
         remux: true,
       }),
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
     },
     fakeCast(),
     async () => () => ({
@@ -4229,7 +4322,7 @@ test('Voz tries the track before resolving another copy of its language', async 
               converts: true,
               remux: true,
             },
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
     },
     fakeCast(),
     async () => () => ({
@@ -4328,7 +4421,7 @@ test('a compatible MP4 with multiple voices needs conversion for the requested t
           { ...files[1], audio: ['en', 'de'] },
         ],
       }),
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
     },
     fakeCast(),
     async () =>
@@ -4361,7 +4454,7 @@ test('a failed switch from a converted file restores its picture and position', 
         download: 'private',
         sourceDetails: [{ ...files[0], codec: 'HEVC' }, files[1]],
       }),
-      conversao: () => ({}),
+      conversao: () => ({ audio: [] }),
     },
     fakeCast(),
     async () => () => ({
@@ -6762,7 +6855,7 @@ test.each([
           next: 1,
           sourceDetails: [files[0]],
         }),
-        conversao: () => ({}),
+        conversao: () => ({ audio: [] }),
       },
       fakeCast(),
       async () => asyncFilm,

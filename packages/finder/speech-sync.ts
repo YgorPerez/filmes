@@ -327,12 +327,24 @@ function selected(video: HTMLVideoElement) {
 export function useSpeechSync(
   video: HTMLVideoElement | null,
   source: Source | undefined,
-  raw: Record<string, boolean>,
+  {
+    listed,
+    raw,
+    changes,
+  }: {
+    listed?: Source
+    raw: Record<string, boolean>
+    changes?: Record<string, boolean>
+  },
   ask: Ask,
   swap: Swap,
   read?: SpeechReader,
   said?: (outcome: string, ms: number) => void,
 ) {
+  // A later batch changes the list, not the file or its current correction.
+  // Only an explicit timing change should restart the same track.
+  const listing = useEffectEvent(() => listed ?? source!)
+  const undone = useEffectEvent(() => raw)
   const request = useEffectEvent(ask)
   const tellOutcome = useEffectEvent((outcome: string, ms: number) =>
     said?.(outcome, ms),
@@ -404,21 +416,21 @@ export function useSpeechSync(
     /** Between two lines, or at once when she asked for it. */
     function change(track: TextTrack, key: string, to: () => void) {
       giveUp()
-      if (raw[key] === false) to()
+      if (changes?.[key] === false) to()
       else giveUp = betweenLines(video!, track, to)
     }
     const another = new AnotherSubtitle(
       {
         now() {
           const track = selected(video!)
-          if (!track || !fromAudio(source!, track) || settled || previous)
+          if (!track || !fromAudio(listing(), track) || settled || previous)
             return
-          const asked = raw[trackKey(video!, track)]
+          const asked = undone()[trackKey(video!, track)]
           // On mobile data only the server reads the file (#5487).
           if (asked) return
           if (asked === undefined && isMetered() && !source!.fileLines) return
           return {
-            others: othersOf(source!, track, raw),
+            others: othersOf(listing(), track, undone()),
             picked: isPicked(),
             known: {
               ...(references.length
@@ -442,11 +454,11 @@ export function useSpeechSync(
     /** Its lines come first, then it takes the place between two of them. */
     function takesPlace({ subtitle, alignment, sure = false }: AnotherFound) {
       const from = current
-      const external = source!.subtitles!.find(
+      const external = listing().subtitles!.find(
         ({ url }) => subtitleId(url) === subtitle,
       )
       const element = Array.from(video!.querySelectorAll('track')).find(
-        ({ id }) => subtitleFor(source, id) === external,
+        ({ id }) => subtitleFor(listing(), id) === external,
       )
       if (!from || !external || !element) return
       const { track } = element
@@ -464,7 +476,7 @@ export function useSpeechSync(
           adopted.current = { track, fit, sure }
           setReplaced({
             own: ownFile(external),
-            before: ownFile(subtitleFor(source, from.id)!),
+            before: ownFile(subtitleFor(listing(), from.id)!),
           })
           setNotice({ text: switchNotice({ kind: 'another-subtitle' }) })
           show(track)
@@ -480,9 +492,9 @@ export function useSpeechSync(
     }
     /** What is on now is looked after for as long as it has no time. */
     function watch(track?: TextTrack) {
-      const external = track && subtitleFor(source, track.id)
+      const external = track && subtitleFor(listing(), track.id)
       const id =
-        external && fromAudio(source!, track) && subtitleId(external.url)
+        external && fromAudio(listing(), track) && subtitleId(external.url)
       if (id) another.begin(id)
       else another.end()
       const kept = adopted.current
@@ -506,7 +518,7 @@ export function useSpeechSync(
       void compareWithFile(source!, subtitle, request, events.signal, {
         metered,
         from:
-          raw[key] === false
+          changes?.[key] === false
             ? Math.round(video!.currentTime * 1000)
             : undefined,
         failed: (kind) => tellOutcome(`file not read ${kind}`, 0),
@@ -569,17 +581,17 @@ export function useSpeechSync(
       if (
         !track ||
         settled ||
-        raw[trackKey(video, track)] ||
+        undone()[trackKey(video, track)] ||
         !track.cues?.length ||
         video.seeking ||
         video.currentTime < next
       )
         return
       const key = trackKey(video, track)
-      const again = raw[key] === false
-      const target = reference(source, track, again)
+      const again = changes?.[key] === false
+      const target = reference(listing(), track, again)
       if (!target) return
-      const byTitle = fromAudio(source, track, again)
+      const byTitle = fromAudio(listing(), track, again)
       // Mobile data pays for nothing she did not ask for (#5457).
       const metered = !again && isMetered()
       if (
@@ -683,7 +695,7 @@ export function useSpeechSync(
       stop?.abort()
       giveUp()
     }
-  }, [source, video, raw, reads])
+  }, [source, video, changes, reads])
   return {
     fit: fit && fit.source === source && !raw[fit.key] ? fit : undefined,
     replaced,

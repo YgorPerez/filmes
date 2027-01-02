@@ -12,7 +12,11 @@ import type {
   OpenSubtitlesAccount,
   ServiceStatus,
 } from '@filmes/finder/administration'
-import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import {
+  subtitleNames,
+  type Offer,
+  type SubtitleQuery,
+} from './opensubtitles-v3'
 
 export type OpenSubtitlesLogin = { username: string; password: string }
 /** The Casa's login, read only when a download needs it. */
@@ -197,7 +201,7 @@ export async function openSubtitlesCom(
 const madeBy = (a: NonNullable<Listed['attributes']>) => ({
   provider: 'OpenSubtitles',
   fps: frameRate(a.fps),
-  release: releaseName(a.release, a.files?.[0]?.file_name),
+  names: subtitleNames(a.release, a.files?.[0]?.file_name),
   hearingImpaired: a.hearing_impaired === true,
 })
 
@@ -276,7 +280,7 @@ export async function downloadOpenSubtitles(
   signal: AbortSignal,
   reader?: LoginReader,
 ): Promise<string | null> {
-  const file = Number(source.slice('opensubtitles:'.length))
+  const file = Number(source.slice('opensubtitles:'.length).split('#')[0])
   if (!key() || !Number.isInteger(file)) return null
   const login = await reader?.()
   const reply = login

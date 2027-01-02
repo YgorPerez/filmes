@@ -266,6 +266,37 @@ void test('the remote stays on the player while the TV loads a title, and hears 
   assert.equal(shownFace(FIRST_FACES, closed), 'keys')
 })
 
+void test('a film that waits for its only file is controlled beside the buttons of the loading screen', () => {
+  const player = { type: 'screen' as const, at: 'player' as const }
+  const film = 'tt9050701'
+  const held = {
+    type: 'state' as const,
+    film,
+    generation: 1,
+    playing: true,
+    buffering: true,
+    position: 60_000,
+    duration: 600_000,
+    nonce: 'a',
+  }
+  const choices = ['Escolher fonte', 'Cancelar']
+  const frame = { type: 'idle' as const, loading: { film, choices, held } }
+  const now = remoteNow(player, frame)
+  assert.deepEqual(now.playing, held)
+  assert.deepEqual(now.loading?.choices, choices)
+  assert.equal(shownFace(FIRST_FACES, now), 'player')
+  assert.equal(remoteNow({ ...player, at: 'app' }, frame).playing, undefined)
+  const sent: object[] = []
+  const remote = liveController((said) => sent.push(said))
+  remote.receive(frame)
+  remote.command(now.playing, 'seek', 90_000)
+  assert.deepEqual(sent, [{ type: 'seek', nonce: 'a', position: 90_000 }])
+  // A TV from before says the title and the buttons alone.
+  const older = remoteNow(player, { type: 'idle', loading: { film, choices } })
+  assert.equal(older.playing, undefined)
+  assert.deepEqual(older.loading?.choices, choices)
+})
+
 void test('the remote says where the title plays, and that the TV loads it', () => {
   assert.equal(whereItPlays('TV da sala'), 'Tocando na TV da sala')
   assert.equal(

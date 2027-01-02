@@ -22,6 +22,7 @@ import {
   type EpisodeJson,
   type EpisodeViewer,
 } from '../episodes/actions.ts'
+import { isShortEpisode } from '../episodes/duration.ts'
 import { sendEpisodesToTrakt } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
@@ -2340,23 +2341,81 @@ function validReport(
   return validPosition(position, completed)
 }
 
-/** Whether what ended is the title. A file far shorter is an addon's notice in
- * its place, a minute long, and no viewing of it (#5130). An episode goes by
- * its own length: a show's is often of all its episodes together. */
-const watchedWhole = Effect.fnUntraced(function* (
+/** Whether the last report of every viewer is the one that left
+ * `checkpoint`. */
+const isLast = (
+  saved: readonly (Point | undefined)[],
+  household: string,
+  checkpoint: string | undefined,
+) =>
+  !!checkpoint &&
+  saved.every((p) => p?.household === household && p.checkpoint === checkpoint)
+
+/** Whether every viewer still has the report that left `receipt`, saved over
+ * the revisions it expected. */
+function isReceived(
+  saved: readonly (Point | undefined)[],
+  household: string,
+  receipt: string | undefined,
+  expected: readonly number[] | undefined,
+) {
+  if (!receipt || expected?.length !== saved.length) return false
+  return saved.every(
+    (p, i) =>
+      p?.household === household &&
+      p.checkpoint === receipt &&
+      p.revision === expected[i] + 1,
+  )
+}
+
+/** Without an episode runtime the historical fallback only gates completion. */
+function isPlayedThrough(duration: number, minutes?: number | null) {
+  return duration >= (minutes ? minutes * 6000 : 90_000)
+}
+
+const runtimeOf = Effect.fnUntraced(function* (
   db: Connection,
   { film, episode }: { film: string; episode?: string },
-  ended: boolean | undefined,
-  duration: number | undefined,
 ) {
-  if (!ended || duration === undefined) return ended
   const table = episode === undefined ? 'filmes' : 'episodios'
   const row = yield* db.get(
     `SELECT duracao_min FROM ${table} WHERE id=?`,
     episode ?? film,
   )
-  const minutes = row && numOrNull(row, 'duracao_min')
-  return duration >= (minutes ? minutes * 6000 : 90_000)
+  return row && numOrNull(row, 'duracao_min')
+})
+
+/** A short substitute must not replace a pause, even before it ends. */
+const playbackCompletion = Effect.fnUntraced(function* (
+  db: Connection,
+  played: { film: string; episode?: string },
+  ended: boolean | undefined,
+  duration: number | undefined,
+) {
+  if (duration === undefined || (!played.episode && !ended)) return ended
+  const minutes = yield* runtimeOf(db, played)
+  if (played.episode && minutes)
+    return isShortEpisode(duration, minutes) ? ('ignore' as const) : ended
+  return ended && isPlayedThrough(duration, minutes)
+})
+
+/** Saves `point` for each viewer, under the revision of their place in the
+ * list. */
+const savePoints = Effect.fnUntraced(function* (
+  db: Connection,
+  viewers: readonly Person[],
+  point: Omit<Position, 'revision'>,
+  revisions: readonly number[],
+) {
+  for (const [i, viewer] of viewers.entries()) {
+    yield* savePerson(
+      withEpisode(restoreProgress(viewer, db.releases().shown(point.film)), {
+        ...point,
+        revision: revisions[i],
+      }),
+    )
+    yield* endByPlaying(db, viewer.slug, point)
+  }
 })
 
 // Revisions always follow attendee order, independent of the starting point.
@@ -2370,6 +2429,7 @@ export const tvPosition = Effect.fnUntraced(function* (
   selection?: EpisodeReport | string,
   chooser = attendees[0],
   duration?: number,
+  deviceCheckpoint?: string,
 ) {
   const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
@@ -2379,7 +2439,28 @@ export const tvPosition = Effect.fnUntraced(function* (
   const scoped = (id?: string) =>
     id && digest(JSON.stringify([browser, session, film, target?.episode, id]))
   const previous = scoped(ids?.previous)
-  const checkpoint = scoped(ids?.checkpoint)
+  // A paired device retries the exact request after a lost reply. Bind the
+  // receipt to its grant, ordered group and sample, including the old revisions.
+  const receipt =
+    typeof access === 'string' && deviceCheckpoint && target
+      ? digest(
+          JSON.stringify([
+            access.split('.').slice(0, 2),
+            deviceCheckpoint,
+            attendees,
+            chooser,
+            film,
+            target.episode,
+            target.season,
+            target.number,
+            ended,
+            position,
+            duration,
+            expected,
+          ]),
+        )
+      : undefined
+  const checkpoint = receipt ?? scoped(ids?.checkpoint)
   const reading = position === undefined && !ended
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
@@ -2393,33 +2474,34 @@ export const tvPosition = Effect.fnUntraced(function* (
     const start = startOf(saved[index], h.slug, episode)
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
-    const follows = saved.every(
-      (p) => p?.household === h.slug && p.checkpoint === previous,
-    )
-    if (
-      !validReport(position, ended, duration) ||
-      !currentRevisions(revisions, expected, !!previous && follows)
-    )
-      return yield* invalid()
-    const next = revisions.map((r) => r + 1)
-    const at = yield* Clock.currentTimeMillis
-    const completed = yield* watchedWhole(
+    if (!validReport(position, ended, duration))
+      return yield* engineError(
+        'invalid_usage',
+        'Confira a posição e a duração.',
+        'invalid_progress',
+      )
+    if (isReceived(saved, h.slug, receipt, expected))
+      return { result: { film, position, revisions }, due: undefined }
+    const follows = isLast(saved, h.slug, previous)
+    if (!currentRevisions(revisions, expected, follows))
+      return yield* engineError(
+        'invalid_usage',
+        'A posição mudou.',
+        'stale_revisions',
+      )
+    const completed = yield* playbackCompletion(
       db,
       { film, episode },
       ended,
       duration,
     )
+    if (completed === 'ignore')
+      return { result: { film, position: start, revisions }, due: undefined }
+    const next = revisions.map((r) => r + 1)
+    const at = yield* Clock.currentTimeMillis
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
-    for (const [i, viewer] of viewers.entries()) {
-      yield* savePerson(
-        withEpisode(restoreProgress(viewer, db.releases().shown(film)), {
-          ...point,
-          revision: next[i],
-        }),
-      )
-      yield* endByPlaying(db, viewer.slug, point)
-    }
+    yield* savePoints(db, viewers, point, next)
     const added =
       completed && (yield* recordEpisode(db, attendees, film, item, at))
     const due = added ? { person: viewers[0], history: [added] } : undefined

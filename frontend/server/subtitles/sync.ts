@@ -100,11 +100,13 @@ export function forgetSync(path = ':memory:') {
 async function referenceOf(
   query: SubtitleQuery,
   listed: Listed[],
-  asker: ForHousehold,
+  asker: ForHousehold | undefined,
 ) {
   const own = listed.find((s) => s.match === 'hash')
   if (own || !query.hash) return own
-  const english = await findSubtitles(query, 'en', asker)
+  // A multilingual batch already includes its references. Another lookup
+  // could stall the initial batch and spend a search outside its budget.
+  const english = asker ? await findSubtitles(query, 'en', asker) : []
   return english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query)
 }
 
@@ -219,8 +221,9 @@ function byFile<T extends Listed>(
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
-  asker: ForHousehold,
+  asker: ForHousehold | undefined,
 ): Promise<Synced<T>[]> {
+  if (!listed.some((s) => s.match === 'imdb')) return listed
   const file = fileKey(query)
   const done = new Map<string, Synced<T>>()
   /** Fills what is left by `find`; false once nothing is. */
@@ -454,7 +457,11 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   const answer = {
     ...found,
     subtitles: autosync
-      ? await syncedSubtitles(query, subtitles, asker)
+      ? await syncedSubtitles(
+          query,
+          subtitles,
+          'coverage' in found ? undefined : asker,
+        )
       : subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }

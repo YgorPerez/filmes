@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import {
   names,
   link,
@@ -23,12 +25,119 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { stremioAddon } from '../../server/addons/stremio'
-import { forgetDirectLinks } from '../../server/direct-probe'
+import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
+import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
+import { tvOrigin, tvOwner } from '../../test/finder'
+import * as owners from './owners'
+import { serveVideo } from './video-proxy'
+import { setRequestAccount, withRequestScope } from './server-env'
 import { hashOf, type Listed } from '../../test/real-debrid'
 import { type TorBoxFile } from '../../test/torbox'
+
+const account = '00000000-0000-4000-8000-000000000001'
+vi.mock('../../server/addons/index', async (original) => {
+  const known = await original<typeof import('../../server/addons/index')>()
+  const { withConfigured } = await import('../../server/addons/configured')
+  return {
+    ...known,
+    addons: withConfigured(
+      known.addons,
+      JSON.stringify([
+        {
+          name: 'personal',
+          ownerAccount: '00000000-0000-4000-8000-000000000001',
+          url: 'https://personal.example/SECRET-key/',
+        },
+      ]),
+    ),
+  }
+})
+
+test('Cast and malformed capabilities never query the personal addon', async () => {
+  const { site, personalLookup } = await casa(useFixture(), [])
+  const play = (capabilities: unknown) =>
+    withRequestScope(() => {
+      setRequestAccount(account)
+      return site({ capabilities })
+    })
+  for (const capabilities of [
+    { cast: true, audio: 42 },
+    { cast: true },
+    { cast: 'true' },
+    { audio: 42 },
+    { extension: 1 },
+    null,
+    [],
+  ]) {
+    const answer = await play(capabilities)
+    expect(personalLookup).not.toHaveBeenCalled()
+    expect(answer.url).toBeUndefined()
+  }
+  await play({ audio: ['AAC'] })
+  expect(personalLookup).toHaveBeenCalledOnce()
+})
+
+test('only the signed-in account can play its addon redirect, even after a cache hit', async () => {
+  const final = at('personal.mp4?ticket=temporary')
+  const start = 'https://personal.example/SECRET-key/play'
+  const { site, device, asked } = await casa(useFixture(), [], {
+    probe: ({ url }) => (url === start ? redirect(final) : video()),
+    personal: [link('', { url: start })],
+  })
+  const play = (id: string) =>
+    withRequestScope(() => {
+      setRequestAccount(id)
+      return site({ ownerAccount: account })
+    })
+  const answer = await play(account)
+  expect(JSON.stringify(answer)).not.toContain(account)
+  expect(JSON.stringify(answer)).not.toContain('SECRET-key')
+  expect(answer).toMatchObject({
+    url: final,
+    proxy: expect.stringMatching(/^\/api\/video\//),
+  })
+  expect(await play(account)).toMatchObject({ url: final })
+  vi.spyOn(owners, 'currentActor').mockResolvedValue(tvOwner)
+  const fallback = (id: string) =>
+    withRequestScope(() => {
+      setRequestAccount(id)
+      const path = answer.proxy!
+      return serveVideo(new Request(tvOrigin + path), path.split('/').at(-1)!)
+    })
+  expect((await fallback(account)).status).toBe(200)
+  const before = asked.length
+  const other = account.slice(0, -1) + '2'
+  expect((await fallback(other)).ok).toBe(false)
+  expect((await play(other)).url).toBeUndefined()
+  const cast = await withRequestScope(() => {
+    setRequestAccount(account)
+    return site({ capabilities: { cast: true } })
+  })
+  expect(cast.url).toBeUndefined()
+  expect((await device({ ownerAccount: account })).url).toBeUndefined()
+  expect(asked).toHaveLength(before)
+})
+
+test.each(['public', 'personal'])(
+  'the site gets no handle for the lines inside a %s link of an addon',
+  async (whose) => {
+    const offer = [link('one.mp4')]
+    const { site } = await casa(
+      useFixture(),
+      whose === 'public' ? offer : [],
+      whose === 'public' ? {} : { personal: offer },
+    )
+    const answer = await withRequestScope(() => {
+      setRequestAccount(account)
+      return site({ browser: true, ownerAccount: account })
+    })
+    expect(answer.url).toBe(at('one.mp4'))
+    expect(answer).not.toHaveProperty('fileLines')
+  },
+)
 
 test("a Casa without debrid plays a link ahead of the device's own peers", async () => {
   const { device, asked } = await casa(useFixture(), [
@@ -660,7 +769,7 @@ test('the website takes only a link its browser opens as it is', async () => {
   expect(JSON.stringify(none)).not.toContain('SECRET')
 })
 
-test('a link under the address of the addon, which may carry a key, is left out', async () => {
+test('discovery retains configured links without resolving them', async () => {
   const base = 'https://addon.example/SECRET-key/'
   vi.stubGlobal('fetch', async () =>
     Response.json({
@@ -676,10 +785,13 @@ test('a link under the address of the addon, which may carry a key, is left out'
     { film: 'tt9000102', from: 0 },
     new AbortController().signal,
   )
-  expect(streams.map(({ direct }) => direct?.url)).toEqual([
-    'https://addon.example/play/two.mp4',
+  expect(streams.map(({ direct }) => direct?.serverOnly)).toEqual([
+    true,
+    undefined,
+    true,
+    true,
   ])
-  expect(logged).toEqual(['Addon one: links left out: addon address, 3'])
+  expect(logged).toEqual([])
 })
 
 test('the key alone, out of the settings in the address of the addon, is found too', async () => {
@@ -692,10 +804,437 @@ test('the key alone, out of the settings in the address of the addon, is found t
     'one',
     'https://addon.example/sort=size%7Cdebrid=SECRETKEY/',
   ).streams({ film: 'tt9000102', from: 0 }, new AbortController().signal)
-  expect(streams).toEqual([])
+  expect(streams[0]?.direct?.serverOnly).toBe(true)
 })
 
-test('a link that ends at the address of its addon is dead, and the log names the addon', async () => {
+test.each([
+  ['sort=size', 'movie.mp4?size=1234', 'size', 'SECRETKEY'],
+  ['quality=1080p', 'Movie.1080p.mp4', '1080p', 'SECRET'],
+])(
+  'public %s survives listing, labels, subtitles and redirects',
+  async (setting, path, value, key) => {
+    const base = 'https://addon.example/' + setting + '%7Cdebrid=' + key + '/'
+    const final = 'https://video.example/' + path
+    const title = 'Movie.' + value
+    const subtitle = 'https://subs.example/' + title + '.srt'
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.startsWith(base + 'stream/'))
+        return Response.json({
+          streams: [
+            { url: final },
+            {
+              url: base + 'play',
+              title,
+              subtitles: [
+                { lang: 'eng', url: subtitle },
+                { lang: 'eng', url: subtitle + '?key=' + key },
+              ],
+            },
+          ],
+        })
+      return url === base + 'play' ? redirect(final) : video()
+    })
+    const streams = await stremioAddon('one', base).streams(
+      { film: 'tt9000102', from: 0 },
+      new AbortController().signal,
+    )
+    const configured = streams.filter((stream) => stream.direct?.serverOnly)
+    expect
+      .soft(streams.map((stream) => stream.direct?.url))
+      .toEqual([final, base + 'play'])
+    expect.soft(configured[0]?.release).toBe(title)
+    expect.soft(configured[0]?.privateNames).toBeUndefined()
+    expect
+      .soft(configured[0]?.inline?.map((offer) => offer.source))
+      .toEqual([subtitle])
+    const result = await firstAnswering(configured, { language: 'pt-BR' })
+    expect(result.link?.url).toBe(final)
+  },
+)
+
+test.each([
+  ['sort=size%7Cdebrid=size', 'size'],
+  ['quality=1080p%7Ctoken=1080p', '1080p'],
+  ['quality=1080p/1080p', '1080p'],
+  ['sort=SECRET', 'SECRET'],
+])('a private value stays private in %s', async (settings, key) => {
+  const base = 'https://addon.example/' + settings + '/'
+  const title = 'Movie.' + key
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [
+        { url: 'https://video.example/' + title + '.mp4' },
+        { url: 'https://addon.example/' + title + '.mp4', title },
+      ],
+    }),
+  )
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  expect(streams).toHaveLength(1)
+  expect(streams[0]?.direct?.serverOnly).toBe(true)
+  expect(streams[0]?.privateNames?.has(title)).toBe(true)
+})
+
+test('private episode names still prove identity and veto conflicting releases', async () => {
+  const base = 'https://addon.example/SECRET/'
+  const filename = 'Black.Clover.S02E13.Final.Declaration.183.SECRET.mp4'
+  const media = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [
+        { url: base + filename },
+        {
+          url: base + 'other',
+          behaviorHints: { filename },
+          title: 'Black.Clover.S02E12.SECRET.mp4',
+        },
+      ],
+    }),
+  )
+  const streams = await stremioAddon('one', base).streams(
+    media,
+    new AbortController().signal,
+  )
+  expect(streams).toHaveLength(2)
+  expect(matchedFiles(media, streams)).toMatchObject([{ filename }])
+})
+
+test('configured names stay out of the serialized source list and diagnostics', async () => {
+  // The configured MediaFusion path in this fixture is /public/.
+  const base = 'https://mediafusion.test/public/'
+  const final = 'https://video.example/movie.mp4'
+  const { deviceResponse } = await casa(useFixture(), [], {
+    theirs: [
+      { url: base + 'movie.public.mp4' },
+      { url: base + 'two', title: 'Movie.p%75blic' },
+      { url: base + 'three', description: 'Movie.p%2575blic' },
+      { url: base + 'four', behaviorHints: { filename: 'Movie.public.mkv' } },
+      { url: base + 'five.public.mp4', title: 'Clean title' },
+      { url: base + 'clean.mp4' },
+    ],
+    probe: ({ url }) => (url === final ? video() : redirect(final)),
+  })
+  const response = await deviceResponse({ sources: true })
+  const body = await response.text()
+  const played = JSON.parse(body) as Answer
+  expect(played.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
+  expect(played.sourceDetails).toHaveLength(6)
+  expect(played.sourceDetails).toContainEqual(
+    expect.objectContaining({ release: 'Clean title' }),
+  )
+  expect(played.sourceDetails).toContainEqual(
+    expect.objectContaining({ release: 'clean.mp4' }),
+  )
+  expect([body, ...response.headers.values(), ...logged].join(' ')).not.toMatch(
+    /p(?:u|%75|%2575)blic/i,
+  )
+})
+
+test('a configured torrent keeps its identity but exposes only clean trackers', async () => {
+  const { device, download } = await casa(useFixture(), [], {
+    theirs: [
+      {
+        ...torrent('b'),
+        title: 'Movie.public',
+        behaviorHints: { filename: 'Movie.p%75blic.mkv' },
+        sources: [
+          'tracker:https://tracker.example/public/announce',
+          'tracker:https://tracker.example/announce',
+        ],
+      },
+    ],
+  })
+  const played = await device()
+  expect(played.torrent).toMatchObject({
+    infoHash: hashOf('b'),
+    trackers: expect.arrayContaining(['https://tracker.example/announce']),
+  })
+  const listed = await download()
+  expect(listed.error).toBe('torrent_only')
+  expect(JSON.stringify([played, listed, logged])).not.toMatch(
+    /p(?:u|%75)blic/i,
+  )
+})
+
+test('a deployment credential stays private after a redirect to a signed CDN URL', async () => {
+  const start = 'https://mediafusion.test/public/SECRET/play'
+  const final = at('movie.mp4?ticket=temporary')
+  const { site } = await casa(useFixture(), [], {
+    theirs: [link('', { url: start })],
+    probe: ({ url }) => (url === start ? redirect(final) : video()),
+  })
+  const answer = await site({ ownerAccount: account })
+  expect(answer.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
+  expect(JSON.stringify(answer)).not.toMatch(/temporary|SECRET|vod\.example/)
+})
+
+test('only the winning configured link is followed to its independent video', async () => {
+  const base = 'https://mediafusion.test/public/SECRET/'
+  const final = 'https://video.example/episode.mp4'
+  const { device, asked } = await casa(useFixture(), [], {
+    theirs: ['one', 'two', 'three'].map((id) =>
+      link('', { url: base + id + '.mp4' }),
+    ),
+    probe: ({ method, url }) => {
+      if (method === 'HEAD') return found({ status: 501 })
+      return url === final ? video() : redirect(final)
+    },
+  })
+  const played = await device()
+  expect(played.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
+  expect(
+    asked.map(({ method, url, headers }) => [method, url, headers.range]),
+  ).toEqual([
+    ['HEAD', base + 'one.mp4', undefined],
+    ['GET', base + 'one.mp4', 'bytes=0-0'],
+    ['GET', final, 'bytes=0-0'],
+  ])
+  expect(JSON.stringify([played, logged])).not.toContain('SECRET')
+})
+
+test('Torrentio warning clips are skipped only on its own video routes', async () => {
+  const host = 'https://provider.example'
+  const base = host + '/SECRET-key/'
+  const path = '/videos/downloading_v3.mp4'
+  const other = 'https://movie.example' + path
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: base + 'play' }),
+          link('', { url: host + '/videos/failed_access_v3.mp4' }),
+          link('', { url: other }),
+          link('', { url: host + '/films' + path }),
+        ],
+      })
+    return url === base + 'play' ? redirect(path) : video()
+  })
+  const streams = await stremioAddon('torrentio', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const asked = { language: 'pt-BR' }
+  const result = await firstAnswering(streams, asked)
+  expect(result.link?.url).toBe(other)
+  expect(logged.filter((line) => line.endsWith(' notice'))).toHaveLength(2)
+  expect((await firstAnswering(streams.slice(-1), asked)).link?.url).toBe(
+    host + '/films' + path,
+  )
+})
+
+/** What a server says of a file of `size` bytes, by either way of asking. */
+const sized =
+  (size: number | undefined, type = 'video/mp4', head = true): Probe =>
+  ({ method }) => {
+    if (method === 'HEAD' && !head) return found({ status: 405 })
+    const length = size === undefined ? {} : { 'content-length': String(size) }
+    if (method === 'HEAD')
+      return found({ headers: { 'content-type': type, ...length } })
+    const range = `bytes 0-0/${size ?? '*'}`
+    return found({
+      status: 206,
+      headers: {
+        'content-type': type,
+        'content-length': '1',
+        'content-range': range,
+      },
+    })
+  }
+
+test('a clip too small for any title is skipped by its size, whatever its source is called (#6083)', async () => {
+  const mpegurl = 'application/vnd.apple.mpegurl'
+  const cases: [name: string, file: string, probe: Probe, skips: boolean][] = [
+    ['clip', 'one.mp4', sized(118_743), true],
+    ['clip, HEAD refused', 'one.mp4', sized(118_743, 'video/mp4', false), true],
+    ['clip in MKV', 'one.mkv', sized(174_313, 'video/x-matroska'), true],
+    ['file', 'one.mp4', sized(300_000_000), false],
+    ['file, HEAD refused', 'one.mp4', sized(3e8, 'video/mp4', false), false],
+    ['no size', 'one.mp4', sized(undefined), false],
+    [
+      'no size, HEAD refused',
+      'one.mp4',
+      sized(undefined, 'video/mp4', false),
+      false,
+    ],
+    ['zero', 'one.mp4', sized(0), false],
+    ['playlist', 'one.m3u8', sized(4000, mpegurl), false],
+  ]
+  for (const [name, file, probe, skips] of cases) {
+    forgetDirectLinks()
+    forgetAddonAnswers()
+    logged.length = 0
+    const { device, asked } = await casa(
+      useFixture(),
+      [link(file), link('next.mp4')],
+      {
+        probe: (one, signal) =>
+          one.url === at(file) ? probe(one, signal) : video(),
+      },
+    )
+    const { url } = await device()
+    const own = asked.filter((one) => one.url === at(file)).length
+    const told = logged.filter((line) => line.endsWith(' notice')).length
+    // The second request is the first byte, or the text of the playlist.
+    const asks = /refused|playlist/.test(name) ? 2 : 1
+    expect({ name, url, told, own }).toEqual({
+      name,
+      url: at(skips ? 'next.mp4' : file),
+      told: skips ? 1 : 0,
+      own: asks,
+    })
+  }
+})
+
+test('cancellation stops the range fallback without resting the configured link', async () => {
+  const url = 'https://addon.example/SECRET-key/play.mp4'
+  const stop = new AbortController()
+  const methods: string[] = []
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    if (!init.method) return Response.json({ streams: [link('', { url })] })
+    methods.push(init.method)
+    stop.abort()
+    return found({ status: 405 })
+  })
+  const addon = stremioAddon('one', 'https://addon.example/SECRET-key/')
+  const streams = await addon.streams(
+    { film: 'tt9000102', from: 0 },
+    stop.signal,
+  )
+  const asked = { language: 'pt-BR', signal: stop.signal }
+  const cancelled = firstAnswering(streams, asked)
+  await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
+  expect(methods).toEqual(['HEAD'])
+  vi.stubGlobal('fetch', async (input: string) =>
+    input === url ? redirect(at('episode.mp4')) : video(),
+  )
+  expect((await firstAnswering(streams, { language: 'pt-BR' })).link?.url).toBe(
+    at('episode.mp4'),
+  )
+})
+
+test('a private playlist cannot expose its segments, even behind a video name', async () => {
+  const { device } = await casa(useFixture(), [torrent('a')], {
+    theirs: [link('', { url: 'https://mediafusion.test/public/SECRET/a.mp4' })],
+    probe: () =>
+      found({ headers: { 'content-type': 'application/vnd.apple.mpegurl' } }),
+  })
+  expect((await device()).torrent?.infoHash).toBe(hashOf('a'))
+  expect(logged).toContain('Finder resolver direct unplayable')
+})
+
+test('short addon keys stay out of requests to other origins and the player', async () => {
+  const base = 'https://addon.example/public/SECRET/'
+  const safe = 'https://movie.example/safe.mp4'
+  const sent: [string, HeadersInit | undefined][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: safe + '?key=SECRET' }),
+          link('', { url: safe + '?key=SE%43RET&bad=%' }),
+          link('', { url: 'https://addon.example:8443/SE%43RET/two.mp4' }),
+          link('', {
+            url: safe + '?ua',
+            headers: { 'User-Agent': 'Player/SECRET' },
+          }),
+          link('', { url: safe }),
+        ],
+      })
+    sent.push([url, init.headers])
+    return video()
+  })
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const { link: opened } = await firstAnswering(streams, { language: 'pt-BR' })
+  expect(sent).toEqual([[safe, {}]])
+  expect(opened?.url).toBe(safe)
+  expect(JSON.stringify([opened, logged])).not.toContain('SECRET')
+})
+
+test('a redirect cannot publish the addon key in another host or a header', async () => {
+  const base = 'https://addon.example/SECRET-key/'
+  const safe = 'https://movie.example/episode.mp4'
+  const sent: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: base + 'one' }),
+          link('', { url: base + 'two', headers: { Referer: base } }),
+          link('', { url: safe }),
+        ],
+      })
+    sent.push(url)
+    if (url === base + 'one') return redirect(safe + '?key=SECRET%2Dkey')
+    if (url === base + 'two') return redirect(safe)
+    return video()
+  })
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const result = await firstAnswering(streams, { language: 'pt-BR' })
+  expect(sent).toEqual([base + 'one', safe])
+  expect(result.link?.url).toBe(safe)
+  expect(result.link?.headers).toBeUndefined()
+  expect(JSON.stringify(result.link)).not.toContain('SECRET')
+})
+
+test.each(['tracks', 'fallback'])(
+  'the %s GET stops before a private redirect on another port',
+  async (step) => {
+    const base = 'https://addon.example/public/SECRET/'
+    const first = 'https://movie.example/video.mkv'
+    const next = 'https://movie.example/next'
+    const sent: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith(base + 'stream/'))
+        return Response.json({ streams: [link('', { url: first })] })
+      sent.push(init.method + ' ' + url)
+      if (init.method === 'HEAD')
+        return step === 'tracks' ? video() : found({ status: 405 })
+      if (url === first) return redirect(next)
+      if (url === next)
+        return redirect('https://addon.example:8443/play?k=SE%43RET')
+      return redirect('https://movie.example/final.mp4')
+    })
+    const streams = await stremioAddon('one', base).streams(
+      { film: 'tt9000102', from: 0 },
+      new AbortController().signal,
+    )
+    const result = await firstAnswering(streams, { language: 'pt-BR' })
+    expect(sent).toEqual(['HEAD ' + first, 'GET ' + first, 'GET ' + next])
+    expect(result.link).toBeUndefined()
+  },
+)
+
+test('a configured loop, DASH redirect and JSON error give way to video', async () => {
+  const base = 'https://mediafusion.test/public/SECRET/'
+  const final = 'https://movie.example/episode.mp4'
+  const { device, asked } = await casa(useFixture(), [], {
+    theirs: ['loop', 'dash', 'error', 'video'].map((id) =>
+      link('', { url: base + id }),
+    ),
+    probe: ({ url }) => {
+      if (url === base + 'loop') return redirect(url)
+      if (url === base + 'dash') return redirect(final + '.mpd')
+      if (url.endsWith('.mpd')) return video()
+      if (url === base + 'error') return Response.json({ error: true })
+      return url === final ? video() : redirect(final)
+    },
+  })
+  expect((await device()).url).toMatch(
+    /^https:\/\/finder\.example\/api\/video\//,
+  )
+  expect(asked.filter(({ url }) => url === base + 'loop')).toHaveLength(4)
+  expect(logged).toContain('Finder resolver direct page')
+})
+
+test('a redirect to a private destination plays before peers without exposing either address', async () => {
   const { device } = await casa(useFixture(), [torrent('a')], {
     theirs: [link('one.mp4')],
     probe: ({ url }) =>
@@ -704,9 +1243,12 @@ test('a link that ends at the address of its addon is dead, and the log names th
         : video(),
   })
   const played = await device()
-  expect(played).toMatchObject({ torrent: { infoHash: hashOf('a') } })
-  expect(JSON.stringify(played)).not.toContain('SECRET')
-  expect(logged).toContain('Finder resolver direct addon mediafusion')
+  expect(played.url).toMatch(
+    /^https:\/\/finder\.example\/api\/video\/[\w-]{43}$/,
+  )
+  expect(JSON.stringify([played, logged])).not.toMatch(
+    /SECRET|mediafusion\.test|vod\.example/,
+  )
 })
 
 test('a play that goes file by file hears that links are left after the last file of the debrid', async () => {
@@ -830,3 +1372,171 @@ test('a ready dub from the late addon plays on the next preparation check', asyn
     url: cdn('c'),
   })
 })
+
+async function staleEpisode(
+  fixture: Fixture,
+  client: 'device' | 'site',
+  available = true,
+) {
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`
+    INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+  `)
+  const entry = (path: string, filename: string) =>
+    link(path, { name: '1080p Japanese', filename, title: filename })
+  const streams: object[] = [entry('stale.mkv', 'Black Clover S05E13.mkv')]
+  if (client === 'site')
+    streams.push({
+      ...torrent('a', '1080p Japanese'),
+      title: 'Black Clover S05E13 Japanese',
+      behaviorHints: { filename: 'Black Clover S05E13.mkv' },
+    })
+  const { device, site, asked } = await casa(fixture, streams, {
+    probe: ({ url, method }) => {
+      if (url.endsWith('stale.mkv')) {
+        streams.splice(
+          0,
+          streams.length,
+          entry('former.mkv', 'Black Clover S02E13 2018 64.mkv'),
+        )
+        if (available)
+          streams.push(
+            entry('right.mkv', 'Black Clover S02E13 Final Declaration 183.mkv'),
+          )
+        return new Response(null, { status: 404 })
+      }
+      return new Response(
+        method === 'HEAD'
+          ? null
+          : matroska([
+              videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+              audioTrack({ codec: 'A_AAC', language: 'ja' }),
+            ]),
+        { headers: { 'content-type': 'video/x-matroska' } },
+      )
+    },
+  })
+  const play = client === 'site' ? site : device
+  const played = await play({
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+    },
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    requestedAudio: 'ja',
+  })
+  return { played, asked }
+}
+
+test('an inaccessible torrent stays available when recovery fails', async () => {
+  const { played, asked } = await staleEpisode(useFixture(), 'site', false)
+  expect(played).toMatchObject({ status: 422, error: 'torrent_only' })
+  expect(asked.map(({ url }) => url)).toEqual([at('stale.mkv')])
+})
+
+test.each(['site', 'device'] as const)(
+  'a stale direct link recovers Final Declaration without debrid on %s',
+  async (client) => {
+    const { played, asked } = await staleEpisode(useFixture(), client)
+    expect(played).toMatchObject({ status: 200, audio: ['ja'] })
+    expect(asked.map(({ url }) => url)).toEqual([
+      at('stale.mkv'),
+      at('right.mkv'),
+      at('right.mkv'),
+    ])
+  },
+)
+
+test.each([
+  ['Black Clover', 5, 13, 'ja'],
+  ['The Body', 1, 5, 'en'],
+  ['The Body', 1, 6, 'en'],
+  ['Rick and Morty', 1, 3, 'en'],
+  ['Rick and Morty', 1, 4, 'en'],
+  ['Rick and Morty', 9, 3, 'en'],
+] as const)(
+  'private fallback and diagnostics for %s S%iE%i',
+  async (show, season, episode, language) => {
+    const fixture = useFixture()
+    const mapped = show === 'Black Clover'
+    const film = mapped ? 'tt7441658' : 'tt9895819'
+    const id = mapped ? 'tt54016008' : 'tt9895820'
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      "INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES (?,?,2017,'show',?)",
+    ).run(film, show, show.toLowerCase())
+    db.prepare('INSERT INTO episodios VALUES (?,?,?,?,?,2026,24)').run(
+      id,
+      film,
+      season,
+      episode,
+      mapped ? 'Final Declaration' : 'Episode',
+    )
+    const base = 'https://mediafusion.test/public/SECRET/'
+    const code = mapped ? 'S02E13' : 'S0' + season + 'E0' + episode
+    const name = show + '.' + code + '.' + id + '.public.1080p.mkv'
+    const entry = (path: string, filename = name) =>
+      link('', {
+        name: mapped ? '1080p Japanese' : '1080p English',
+        url: base + path + '.mkv',
+        filename,
+        title: name,
+      })
+    const { deviceResponse, asked } = await casa(fixture, [], {
+      theirs: [
+        ...(mapped
+          ? [
+              entry('double', name.replace(code, code + '-14')),
+              entry('folder', 'Season03/' + name),
+            ]
+          : []),
+        entry('stale'),
+        entry('right'),
+      ],
+      probe: ({ url, method }) => {
+        if (url.endsWith('stale.mkv'))
+          return new Response(null, { status: 410 })
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    })
+    const response = await deviceResponse({
+      film,
+      season,
+      episode,
+      requestedAudio: language,
+    })
+    const body = await response.text()
+    const evidence = response.headers.get('Finder-Discovery')
+    expect([body, evidence, ...logged].join(' ')).not.toMatch(
+      /mediafusion\.test|SECRET|public|tt\d{7}/,
+    )
+    expect(response.status).toBe(200)
+    expect(asked.map(({ url }) => url)).toEqual([
+      base + 'stale.mkv',
+      base + 'right.mkv',
+      base + 'right.mkv',
+    ])
+    expect(JSON.parse(body)).toMatchObject({
+      url: expect.stringMatching(/^https:\/\/finder\.example\/api\/video\//),
+      audio: [language],
+    })
+    expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+      inspected: 1,
+      providers: expect.arrayContaining([
+        expect.objectContaining({ matched: 2, selected: 1 }),
+      ]),
+    })
+  },
+)

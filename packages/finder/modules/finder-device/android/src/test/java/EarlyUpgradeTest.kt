@@ -13,6 +13,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -48,6 +49,7 @@ class EarlyUpgradeTest {
     class Waiting {
         companion object {
             lateinit var listener: Player.Listener
+            var episodeTracks: Tracks? = null
             var stuck = false
             var wantsPlay = true
             var ahead = 50_000L
@@ -55,6 +57,8 @@ class EarlyUpgradeTest {
         @RealObject lateinit var real: ExoPlayer
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
+        @Implementation fun getCurrentTracks(): Tracks = episodeTracks ?: directlyOn(real, IMPL, "getCurrentTracks")
+        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.getTrackFormat(0) ?: directlyOn(real, IMPL, "getVideoFormat")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
         // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
         @Implementation fun getPlayWhenReady() = wantsPlay
@@ -62,8 +66,11 @@ class EarlyUpgradeTest {
 
     class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+        internal val readsByUrl = mutableMapOf<String, RaceCancel>()
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
+            if (reads != null) readsByUrl[url] = reads
+            return FoundSubtitles(emptyList())
+        }
         override val torrentEngine by lazy { if (torrents) TorrentEngine(engine, OkHttpClient()) else null }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
@@ -95,7 +102,7 @@ class EarlyUpgradeTest {
         val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
             else {
                 probes += body
@@ -112,16 +119,18 @@ class EarlyUpgradeTest {
         var torrents = false
     }
 
-    private data class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
+    private data class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false,
+                            /** Its second voice. */ val also: String? = null) {
+        val voices get() = JSONArray(listOfNotNull(audio, also))
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
-        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", JSONArray().put(audio))
+        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", voices)
             .also { if (torrent) it.put("torrent", hash()) }
         fun hash() = JSONObject().put("infoHash", "$n".repeat(40)).put("fileIdx", 2).put("trackers", JSONArray())
     }
 
     private var files = emptyList<File>()
-    private fun answer(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("audio", JSONArray().put(file.audio))
+    private fun answer(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("audio", file.voices)
         .put("sources", JSONArray(files.map { it.n })).put("sourceDetails", JSONArray(files.map { it.detail() }))
         .also { if (file.torrent) it.put("torrent", file.hash()) else it.put("url", file.url) }
 
@@ -135,6 +144,7 @@ class EarlyUpgradeTest {
         connected(NetworkCapabilities.TRANSPORT_WIFI)
     }
     @After fun reset() {
+        Waiting.episodeTracks = null
         Waiting.stuck = false
         Waiting.wantsPlay = true
         Waiting.ahead = 50_000L
@@ -142,17 +152,29 @@ class EarlyUpgradeTest {
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
-    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null): Viewing {
+    private var title = "tt9000101"
+    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null, episode: Boolean = false,
+                        asks: String = "de", remembers: Int? = null): Viewing {
         files = listed.toList()
+        remembers?.let { KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, it) }
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101","household":"home",
-            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+        val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"$title",$item"household":"home",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
+        // Start in Full HD before the slower add-on lists a separate UHD file.
+        if (episode) first.put("more", true).put("sources", JSONArray().put(listed[0].n))
+            .put("sourceDetails", JSONArray().put(listed[0].detail()))
         viewing.answer(first)
         idle()
         plays()
+        if (episode) {
+            viewing.lists.single().second(JSONObject().put("sources", JSONArray(files.map { it.n }))
+                .put("sourceDetails", JSONArray(files.map { it.detail() })))
+            idle()
+        }
         return viewing
     }
 
@@ -196,6 +218,45 @@ class EarlyUpgradeTest {
     private val hd = File(1, 720)
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
+
+    private fun improvingEpisode(): Pair<Player, TrackGroup> {
+        val viewing = playing(fullHd, fourK, original = "de", episode = true)
+        val player = viewing.player()
+        fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
+            .setWidth(width).setHeight(height).setAverageBitrate(height * 1000).build()
+        val video = TrackGroup(picture(1920, 1080), picture(3840, 2160),
+            picture(7680, 4320), picture(2560, 1440).buildUpon().setCodecs("avc1.640033").build())
+        val sound = TrackGroup(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build())
+        Waiting.episodeTracks = Tracks(listOf(
+            Tracks.Group(video, true, IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 0 }),
+            Tracks.Group(sound, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        Waiting.wantsPlay = false
+        viewing.watch(2)
+        assertNull(player.trackSelectionParameters.overrides[video])
+        Waiting.wantsPlay = true
+        viewing.watch(2)
+        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertEquals(fullHd.url, player.url)
+        assertEquals(4000L, player.currentPosition)
+        assertTrue(viewing.beside.isEmpty())
+        return player to video
+    }
+
+    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
+        val (player, video) = improvingEpisode()
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+    }
+
+    @Test fun pausingLeavesANewerManualEpisodeSelectionAlone() {
+        val (player, video) = improvingEpisode()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(video, 1)).build()
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+    }
 
     @Test fun aBetterFilePreparedAtAnOldSceneLeavesTheFilmPlaying() {
         val viewing = playing(fullHd, fourK)
@@ -665,8 +726,12 @@ class EarlyUpgradeTest {
         viewing.stops(2_000)
         viewing.watch(2)
         assertEquals(fourK.url, viewing.player().url)
+        val original = viewing.readsByUrl.getValue(fullHd.url)
+        assertFalse(original.cancelled)
         viewing.stops(2_000)
         plays()
+        assertFalse(original.cancelled)
+        assertTrue(viewing.readsByUrl.getValue(fourK.url).cancelled)
         assertEquals(fullHd.url, viewing.player().url)
         assertEquals(11_000, viewing.player().currentPosition)
         viewing.beside.clear()
@@ -742,6 +807,100 @@ class EarlyUpgradeTest {
         idle()
         assertEquals(1, viewing.probes.size)
         assertEquals(a.url, viewing.player().url)
+    }
+
+    /** The rescue of a file that keeps stopping, with 1080p remembered from another play (#5985). */
+    @Test fun aRescuedFilmKeepsTheDubSheHears() = rescues(listOf("de", "ja", "de"), gives = 3)
+    @Test fun aRescuedEpisodeKeepsTheDubSheHears() = rescues(listOf("de", "ja", "de"), gives = 3, episode = true)
+    @Test fun aRescuedFilmPlaysTheOriginalWithNoGermanLeft() = rescues(listOf("de", "ja"), gives = 2, tells = true)
+    @Test fun aRescuedEpisodePlaysTheOriginalWithNoGermanLeft() = rescues(listOf("de", "ja"), gives = 2, episode = true, tells = true)
+    @Test fun aRescuedFilmGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = rescues(listOf("en", "en", "ja"), gives = 3, asks = "original")
+
+    private fun rescues(voices: List<String>, gives: Int, episode: Boolean = false, asks: String = "de", tells: Boolean = false) {
+        val listed = voices.mapIndexed { at, voice -> File(at + 1, 1080, voice) }
+        val viewing = playing(*listed.toTypedArray(), original = "ja", episode = episode, asks = asks, remembers = 1080)
+        assertEquals(listed[0].url, viewing.player().url)
+        viewing.watch(2)
+        viewing.stops(3500)
+        val next = listed[gives - 1]
+        assertEquals(next.id, viewing.probes.single().getString("expectedFile"))
+        assertEquals(next.audio, viewing.probes.single().getString("requestedAudio"))
+        viewing.gotReady(next)
+        viewing.stops(5000)
+        assertEquals(next.url, viewing.player().url)
+        org.robolectric.shadows.ShadowToast.reset()
+        plays()
+        assertEquals(tells, org.robolectric.shadows.ShadowToast.showedToast("Nenhuma fonte abriu em alemão. Tocando em japonês."))
+    }
+
+    /** The rescue's part of the table in ExactQualityTest: how the voice is known, for both kinds of profile, films and episodes. */
+    @Test fun theVoiceAfterARescue() {
+        val wrong = mutableListOf<String>()
+        var case = 0
+        for (known in listOf("only voice", "selected track", "her pick")) for (asks in listOf("de", "original"))
+            for (episode in listOf(false, true)) for (dubLeft in listOf(true, false)) {
+                // What one play learns of its files is kept by title.
+                title = "tt90600${10 + case++}"
+                val hears = if (asks == "de") "de" else "en"
+                val film = File(1, 1080, hears, also = "ja".takeIf { known != "only voice" })
+                val original = File(2, 1080, "ja")
+                val dub = File(3, 1080, hears)
+                val listed = listOfNotNull(film, original, dub.takeIf { dubLeft })
+                val keeps = asks == "de" || known == "her pick"
+                val expected = if (keeps && dubLeft) dub else original
+                val viewing = playing(*listed.toTypedArray(), original = "ja", episode = episode, asks = asks, remembers = 1080)
+                // The dub of a profile on the original opens once no original did.
+                for (step in 0 until 4) {
+                    if (viewing.playingUrl() != null) break
+                    val voice = viewing.asked.last().optString("requestedAudio")
+                    viewing.answer(if (voice.isEmpty() || voice in film.voices.strings()) answer(film).put("originalAudio", JSONArray().put("ja")) else JSONObject().put("error", "no_source"))
+                    idle()
+                    if (viewing.playingUrl() != null) plays()
+                }
+                if (film.also != null) Waiting.episodeTracks = Tracks(film.voices.strings().mapIndexed { n, voice ->
+                    Tracks.Group(TrackGroup("$n", Format.Builder().setId("$n").setSampleMimeType("audio/mp4a-latm").setLanguage(voice).build()),
+                        false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+                }).also(Waiting.listener::onTracksChanged)
+                if (known == "her pick") {
+                    viewing.tap { it.contentDescription == "Voz" }
+                    viewing.tap { it is Button && it.text.lines().first().removePrefix("✓  ") == if (hears == "de") "Alemão" else "Inglês" }
+                }
+                viewing.watch(2)
+                for (step in 0 until 12) {
+                    if (viewing.playingUrl() != film.url) break
+                    viewing.stops(1500)
+                    for ((file, done) in viewing.beside.toList()) {
+                        viewing.beside -= file
+                        done(answer(listed.single { it.id == file }))
+                        idle()
+                    }
+                }
+                Waiting.stuck = false
+                Waiting.episodeTracks = null
+                for (step in 0 until 4) {
+                    if (viewing.playingUrl() != null) break
+                    val out = viewing.asked.last().optJSONArray("failedFiles").strings()
+                    val voice = viewing.asked.last().optString("requestedAudio")
+                    viewing.answer(listed.firstOrNull { it.id !in out && (voice.isEmpty() || voice in it.voices.strings()) }?.let(::answer) ?: JSONObject().put("error", "no_source"))
+                    idle()
+                }
+                ShadowToast.reset()
+                plays()
+                val name = "$known, profile on $asks, ${if (episode) "episode" else "film"}, ${if (dubLeft) "a dub left" else "no dub left"}"
+                if (viewing.playingUrl() != expected.url) wrong += "$name: ${viewing.playingUrl()}, not ${expected.url}"
+                val told = ShadowToast.showedToast("Nenhuma fonte abriu em ${if (asks == "de") "alemão" else "inglês"}. Tocando em japonês.")
+                if (told != (keeps && !dubLeft)) wrong += "$name: ${ShadowToast.getTextOfLatestToast()}"
+                screens.close(viewing)
+            }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+    private fun Viewing.playingUrl() = screen().allViews.filterIsInstance<PlayerView>().singleOrNull()?.player?.url
+
+    @Test fun aRescueLeavesTheGermanOf720pToTheSearchBeforeTheOriginal() {
+        val viewing = playing(File(1, 1080), File(2, 1080, "ja"), File(3, 720), original = "ja", remembers = 1080)
+        viewing.watch(2)
+        viewing.stops(3500)
+        assertTrue(viewing.probes.isEmpty())
     }
 
     @Test fun directLinkReaches720WithinThreeProbesDespiteThreeBroken1080Alternatives() {
@@ -936,6 +1095,24 @@ class EarlyUpgradeTest {
     @Test fun aFilmThatKeepsStoppingGoesOnFromTheOneThatIsReady() {
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        viewing.watch(1)
+        assertEquals(files[2].url, viewing.player().url)
+        repeat(3) {
+            viewing.stops(3_000)
+            viewing.watch(1)
+        }
+        idle()
+        assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** The same in a remembered quality of a title made in another language: the one ready speaks what she hears (#5985). */
+    @Test fun aFilmInARememberedQualityGoesOnFromTheSameDubThatIsReady() {
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080), original = "ja", remembers = 1080)
         fails()
         viewing.gotReady(files[2])
         plays()

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { audioTrack, matroska, videoTrack } from '../test/matroska'
+import { closeFileTracks } from './file-tracks'
 import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
@@ -24,6 +26,40 @@ beforeEach(() => {
   forgetKeptLists()
   forgetAddonAnswers()
 })
+
+function debridReply(
+  url: URL,
+  init: RequestInit,
+  held: string[],
+  asked: string[],
+  episodeFile?: string,
+) {
+  expect(url.host).toBe('api.real-debrid.com')
+  if (url.pathname.endsWith('/torrents'))
+    return Response.json(
+      held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
+    )
+  if (url.pathname.endsWith('/addMagnet')) {
+    const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+    asked.push(magnet)
+    return Response.json({ id: 'RD1' })
+  }
+  if (
+    url.pathname.endsWith('/info/RD1') ||
+    (episodeFile &&
+      held.some((_, i) => url.pathname.endsWith('/info/HELD' + i)))
+  )
+    return Response.json({
+      status: 'downloaded',
+      files: Array.from({ length: 8 }, (_, id) => ({
+        id,
+        path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
+        selected: 1,
+      })),
+      links: Array.from({ length: 8 }, () => 'https://real-debrid.com/d/FILM'),
+    })
+  return Response.json({ download: 'https://cdn.example/film.mkv' })
+}
 
 type Answer = () => Response
 /** The three addons answer from their recordings (Brazuca's is the 500 it
@@ -57,30 +93,15 @@ function stub(
     if (url.host === 'torrentio.test') return reply.torrentio()
     if (url.host.endsWith('brazuca.test')) return reply.brazuca()
     if (url.host === 'mediafusion.test') return reply.mediafusion()
-    expect(url.host).toBe('api.real-debrid.com')
-    if (url.pathname.endsWith('/torrents'))
-      return Response.json(
-        held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
+    if (episodeFile && input === 'https://cdn.example/film.mkv')
+      return new Response(
+        matroska([
+          videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080),
+          audioTrack({ codec: 'A_AAC', language: 'eng' }),
+          audioTrack({ codec: 'A_AAC', language: 'ger' }),
+        ]),
       )
-    if (url.pathname.endsWith('/addMagnet')) {
-      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
-      asked.push(magnet)
-      return Response.json({ id: 'RD1' })
-    }
-    if (url.pathname.endsWith('/info/RD1'))
-      return Response.json({
-        status: 'downloaded',
-        files: Array.from({ length: 8 }, (_, id) => ({
-          id,
-          path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
-          selected: 1,
-        })),
-        links: Array.from(
-          { length: 8 },
-          () => 'https://real-debrid.com/d/FILM',
-        ),
-      })
-    return Response.json({ download: 'https://cdn.example/film.mkv' })
+    return debridReply(url, init, held, asked, episodeFile)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -288,6 +309,7 @@ test('Latin American Spanish is told apart when the release says so, and still r
 })
 
 test('a browser on Real-Debrid plays a held 1080p German release before uncached ones, but not a held 720p ahead of 1080p (#2638, #3735)', async () => {
+  onTestFinished(closeFileTracks)
   const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({
     name: 'Torrentio\n' + (title === filmesDuna ? '720p' : '1080p'),
@@ -306,7 +328,8 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     options: Parameters<typeof resolveAddon>[2],
     held: string[],
   ) => {
-    stub(
+    closeFileTracks()
+    const asked = stub(
       { torrentio: () => Response.json({ streams }) },
       held,
       '/Show.S01E02.mkv',
@@ -316,10 +339,12 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     ])
     if (resolved instanceof Response || !('url' in resolved))
       throw new Error(JSON.stringify(resolved))
-    return resolved
+    return { ...resolved, asked }
   }
   // A held 1080p German file leads an uncached 1080p with more seeds.
   const opened = await resolve(browser, [held1080, english])
+  expect(opened.asked.some((path) => path.endsWith('/info/HELD0'))).toBe(true)
+  expect(magnets(opened.asked)).toEqual([])
   expect(opened.choices?.map((c) => c.hash).slice(0, 2)).toEqual([
     held1080,
     german,
@@ -1360,6 +1385,18 @@ const observedAt = (
   )
 const german = { ...pt, requestedAudio: 'de', browser: true }
 
+test('A browser prefers a received 720p torrent over an unobserved 1080p torrent', async () => {
+  const streams = [
+    { name: '720p', title: 'Film 🇩🇪', file: 'ready.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪', file: 'unknown.mp4' },
+  ]
+  const observed = observedAt({ 0: { throughput: 1_000_000, peers: 3 } })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'ready.mp4',
+    'unknown.mp4',
+  ])
+})
+
 test('Peers the device reached and the throughput it saw come before the seeds an addon advertises', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'no-peers.mp4' },
@@ -1415,6 +1452,41 @@ const heights = [
 ]
 /** The app beside Real-Debrid: it plays any torrent itself (#2578). */
 const app = { ...pt, requestedAudio: 'de', independent: () => true }
+
+test('original dialogue ranks native UHD, uncertain UHD, ready HD and upscale in that order', async () => {
+  const releases = [
+    { ...heights[0]!, file: 'Film.2160p.AI.Upscaled.mkv' },
+    heights[2]!,
+    heights[0]!,
+    { ...heights[0]!, file: 'Film.Native.4K.mkv' },
+    { ...heights[3]!, name: '2160p', file: 'Dub.Native.4K.mkv' },
+  ]
+  const original = { ...app, original: ['de'], verifyOriginal: true }
+  expect(await ranking(releases, original, [hashOf(1)])).toEqual([
+    'Film.Native.4K.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'Film.2160p.AI.Upscaled.mkv',
+    'Dub.Native.4K.mkv',
+  ])
+  expect(await ranking(releases, { ...original, cap: 1080 })).toEqual([
+    'de-1080.mkv',
+  ])
+  forgetAddonAnswers()
+  const limited = { ...original, capabilities: { tenBits: [] } }
+  const hevc = { ...releases[3]!, title: heights[0]!.title + ' x265 HDR10' }
+  expect((await ranking([hevc, heights[2]!], limited))[0]).toBe('de-1080.mkv')
+})
+
+test('a native release claim breaks a UHD tie without requiring original-only audio', async () => {
+  const native = { ...heights[0]!, file: 'Film.4K.Native.mkv' }
+  const unclear = { ...heights[0]!, file: 'Film.Non-Native.4K.mkv' }
+  expect(await ranking([heights[0]!, unclear, native], app)).toEqual([
+    'Film.4K.Native.mkv',
+    'de-2160.mkv',
+    'Film.Non-Native.4K.mkv',
+  ])
+})
 
 test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and below it does not pass a 1080p one', async () => {
   const highest = ['de-2160.mkv', 'de-1080.mkv', 'de-720.mkv', 'en-1080.mkv']
@@ -1676,7 +1748,7 @@ test('Two copies of a picked quality: the direct one before the converted one, b
 })
 
 // With nothing left at her pick or below it, the nearest above plays (#4669).
-test('Above a quality she picked for this play the nearest one comes first, and above one she kept the usual order', async () => {
+test('Above her quality the nearest one comes first, picked for this play or kept from another', async () => {
   const above = [
     { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
     { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
@@ -1694,12 +1766,7 @@ test('Above a quality she picked for this play the nearest one comes first, and 
     'de-1080.mkv',
     'en-1080.mkv',
   ])
-  expect(await ranking(above, kept)).toEqual([
-    'de-480.mkv',
-    'de-2160.mkv',
-    'de-1080.mkv',
-    'en-1080.mkv',
-  ])
+  expect(await ranking(above, kept)).toEqual(nearest)
 })
 
 test('A file the device cannot play says so, once it told what it plays', async () => {
@@ -1771,7 +1838,7 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   ).toEqual(['de-2160.mkv', ...underFullHd])
 })
 
-test('A quality kept from another play has only the usual order among higher ones, in her language before another', async () => {
+test('Among higher ones a quality takes the nearest first, in her language before another, however she came to ask', async () => {
   const above = [
     { name: '720p', title: 'Film 🇩🇪 👤 9', file: 'de-720.mkv' },
     { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
@@ -1779,20 +1846,14 @@ test('A quality kept from another play has only the usual order among higher one
     { name: '480p', title: 'Film 🇬🇧 👤 9', file: 'en-480.mkv' },
   ]
   const kept = { ...app, exactQuality: 480 }
-  expect(await ranking(above, kept)).toEqual([
-    'de-2160.mkv',
-    'de-1080.mkv',
-    'de-720.mkv',
-    'en-480.mkv',
-  ])
-  // Picked in this play, the nearest goes first.
   const picked = { ...kept, anyAudio: true, marksAudio: true }
-  expect(await ranking(above, picked)).toEqual([
-    'de-720.mkv',
-    'de-1080.mkv',
-    'de-2160.mkv',
-    'en-480.mkv',
-  ])
+  for (const asked of [kept, picked])
+    expect(await ranking(above, asked)).toEqual([
+      'de-720.mkv',
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'en-480.mkv',
+    ])
 })
 
 test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {

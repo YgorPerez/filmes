@@ -402,6 +402,52 @@ export const Loading: Story = {
   },
 }
 
+/** The only file of the title still loads: one player, which still pauses and
+ * moves, with what the TV offers in it (#6050). */
+export const WaitsForItsFile: Story = {
+  args: {
+    title: film,
+    screen: { ...app, at: 'player' },
+    frame: {
+      type: 'idle',
+      loading: {
+        film: playing.film,
+        choices: ['Escolher fonte', 'Cancelar'],
+        held: { ...playing, buffering: true },
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const once = async (name: string) => {
+      await expect(canvas.getAllByRole('button', { name })).toHaveLength(1)
+      await userEvent.click(canvas.getByRole('button', { name }))
+      await expect(args.choose).toHaveBeenLastCalledWith(name)
+    }
+    const titles = () => canvas.getAllByRole('heading', { name: film.title })
+    const player = canvas.getByRole('region', { name: 'Player da TV' })
+    await expect(
+      within(player).getByText('Carregando na TV da sala…'),
+    ).toBeVisible()
+    await expect(within(player).getByRole('slider')).toBeInTheDocument()
+    await expect(pause(canvas)).toBeVisible()
+    await expect(titles()).toHaveLength(1)
+    await once('Escolher fonte')
+    await once('Cancelar')
+    // A computer has the keys beside it.
+    if (!matchMedia(PHONE).matches) return
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Controle completo' }),
+    )
+    await expect(pad(canvas)).toBeVisible()
+    await expect(titles()).toHaveLength(1)
+    await once('Escolher fonte')
+    await once('Cancelar')
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Voltar ao player' }),
+    )
+  },
+}
+
 /** The one button changes the face, the TV's field takes the keys for as long
  * as it is there, and the focus stays in the remote. */
 export const Faces: Story = {

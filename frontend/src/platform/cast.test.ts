@@ -9,6 +9,7 @@ vi.hoisted(() => {
 
 import {
   acceptPlaybackTerms,
+  castProfile,
   householdTvs,
   PLAYBACK_TERMS,
   provenTvKinds,
@@ -242,6 +243,59 @@ test('the grant only plays: nothing else of the site takes it', async () => {
   expect((await it.fixture.ok(householdTvs(CASA), {}, AS_BRUNO)).length).toBe(0)
 })
 
+test('only the receiver grant given a private video can read its bytes', async () => {
+  const it = await casting(useFixture())
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
+  const { tv } = await it.connected()
+  const { serveCastReceiver } = await import('./cast')
+  const { issueVideo, personViewer } = await import('../../server/video-proxy')
+  const { serveVideo } = await import('./video-proxy')
+  const path = issueVideo({
+    viewer: personViewer('vera'),
+    serverOnly: true,
+    url: 'https://93.184.215.14/film',
+    source: 'direct',
+  })
+  const headers = tv.request('/').headers
+  const req = new Request(ORIGIN + '/api/tv/resolver', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(it.place('vera')),
+  })
+  const answer = await it.scope.withRequestScope(() =>
+    serveCastReceiver(req, 'resolver', {
+      casas: (household, person) =>
+        it.fixture.ok(castProfile(household), {}, { owner: person }),
+      play: async () => Response.json({ url: ORIGIN + path }),
+    }),
+  )
+  expect(answer.status).toBe(200)
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('\0\0\0\x10ftypisomfilm', {
+        headers: { 'content-type': 'video/mp4' },
+      }),
+  )
+  const read = (device: Browser) =>
+    it.scope.withRequestScope(() =>
+      serveVideo(device.request(path), path.split('/').at(-1)!),
+    )
+  expect(await (await read(tv)).text()).toBe('\0\0\0\x10ftypisomfilm')
+  expect((await read(it.browser())).status).toBe(401)
+  await it.receives(tv, 'sair')
+  expect((await read(tv)).status).toBe(401)
+})
+
 test('it plays that title, for whoever sent it, in that Casa', async () => {
   const it = await casting(useFixture())
   const { tv } = await it.connected()
@@ -337,6 +391,77 @@ test('another PIN ends what the one before opened', async () => {
   const { tv } = await it.connected()
   await it.pin('bruno', '1357')
   expect(await it.reads(tv, 'bruno')).toBe(401)
+})
+
+test('a private subtitle follows one live Cast grant without a login cookie', async () => {
+  const it = await casting(useFixture())
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
+  const { tv } = await it.connected()
+  const other = await it.connected()
+  const { inlineToken, streamOffers } =
+    await import('../../server/subtitles/inline')
+  const { Route } = await import('../routes/api/legendas/i-{$id}[.]vtt')
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    [{ lang: 'pob', url: host + 'cue' }],
+    'Torrentio',
+    host + 'secret',
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url === host + 'cue'
+      ? new Response('00:00:02,000 --> 00:00:04,000\nAté amanhã!')
+      : Response.json({ subtitles: [] }),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const answer = await it.receives(
+    tv,
+    'legendas',
+    it.place('vera', {
+      inline: inlineToken(CASA, inline),
+      language: 'pt-BR',
+      subtitleFallbacks: [],
+      autosync: false,
+    }),
+  )
+  expect(answer.status).toBe(200)
+  const { subtitles } = (await answer.json()) as {
+    subtitles: { url: string }[]
+  }
+  const url = subtitles.find((track) =>
+    track.url.startsWith('/api/legendas/i-'),
+  )?.url
+  expect(url).toBeTruthy()
+  const handlers = Route.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { id: string }
+    }) => Promise<Response>
+  }
+  const get = (cookie: string) =>
+    it.scope.withRequestScope(() =>
+      handlers.GET({
+        request: new Request(ORIGIN + url, { headers: { cookie } }),
+        params: { id: /i-(.+)\.vtt$/.exec(url!)![1]! },
+      }),
+    )
+  const cookie = COOKIE + '=' + tv.jar.get(COOKIE)!
+  expect((await get(COOKIE + '=' + other.tv.jar.get(COOKIE)!)).status).toBe(404)
+  expect(await (await get(cookie)).text()).toContain(
+    '00:00:02.000 --> 00:00:04.000\nAté amanhã!',
+  )
+  await it.receives(tv, 'sair')
+  expect((await get(cookie)).status).toBe(404)
 })
 
 test('it ends with the Cast session, by the word of either side', async () => {

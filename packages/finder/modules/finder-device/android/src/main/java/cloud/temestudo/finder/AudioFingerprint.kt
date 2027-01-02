@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.util.Base64
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -230,7 +231,7 @@ internal class HeardAudio(val file: String) : Heard {
         val heard = points() ?: return null
         val bytes = ByteBuffer.allocate(heard.size * 4).order(ByteOrder.LITTLE_ENDIAN)
         heard.forEach { bytes.putInt(it) }
-        return android.util.Base64.encodeToString(bytes.array(), android.util.Base64.NO_WRAP)
+        return Base64.encodeToString(bytes.array(), Base64.NO_WRAP)
     }
 
     private companion object {

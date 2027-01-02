@@ -5,6 +5,8 @@ import {
   shownSubtitle,
   stubAudioTracks,
   openPlayerPanel,
+  serveLoopedEpisode,
+  playsOn,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, Route, TestInfo } from '@playwright/test'
@@ -268,6 +270,7 @@ for (const outcome of [
   }, info) => {
     const success = outcome === 'success' || outcome === 'late'
     if (success) await stubAudioTracks(page, true)
+    await serveLoopedEpisode(page)
     await loginAsBruno(page)
     await isolateEpisodePosition(page)
     const details = [
@@ -384,9 +387,7 @@ for (const outcome of [
     await reactHydrated(start)
     await start.click()
     const video = page.getByLabel('Reprodução de T1E2')
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(0)
+    await playsOn(video)
     await pauseWithSubtitles(video, 10)
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()
@@ -799,6 +800,7 @@ test('a file of this device or an authorized link replaces the video only once i
 test('an episode takes her own file from its sheet, before anything plays', async ({
   page,
 }) => {
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await isolateEpisodePosition(page)
   const resolved: string[] = []
@@ -814,7 +816,7 @@ test('an episode takes her own file from its sheet, before anything plays', asyn
   await sheet.getByText('Usar arquivo ou link próprio').click()
   await sheet
     .getByLabel('Arquivo deste aparelho')
-    .setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
+    .setInputFiles(new URL('./fixture-episode.webm', import.meta.url).pathname)
   await expect(sheet).toBeHidden()
   const video = page.getByLabel('Reprodução de T1E2')
   await expect(video).toHaveAttribute('src', /^blob:/)

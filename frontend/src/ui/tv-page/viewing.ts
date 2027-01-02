@@ -23,6 +23,7 @@ import {
   speaks,
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
+import { startClock } from '@filmes/finder/start-intent'
 import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import {
   fallbackTiers,
@@ -110,6 +111,7 @@ import {
   type PickResult,
   isPassing,
   type Sources,
+  mayStandIn,
 } from './sources'
 import { whyFailed } from './starts'
 import type { StartFailure } from '@filmes/finder/playback-start'
@@ -282,6 +284,10 @@ function placeRefusal(status: number, error = '') {
   return status === 401 ? 'unauthorized' : 'place'
 }
 
+/** The languages she accepts, with the one she picked first. */
+const withPicked = (language: string | undefined, accepted?: string[]) =>
+  accepted && (language ? [language] : []).concat(accepted)
+
 async function openAt(
   player: Player,
   file: Found,
@@ -432,6 +438,7 @@ export class Viewing {
   start() {
     this._player.heard = (event) => this._heard(event)
     const { asked, starts } = this._given
+    this._episodeTap = asked ?? startClock()
     if (starts) {
       this._player.watched = starts.watch
       const trigger = this._title.position ? 'resume' : 'play'
@@ -587,6 +594,7 @@ export class Viewing {
       subtitleFallbacks,
       autosync: tastes.subtitleAutosync,
       release,
+      inline: detail.inline,
       fileLines,
     })
     if (mine !== this._turn) return
@@ -594,9 +602,7 @@ export class Viewing {
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
     this._listed = this._fits.list(
-      this._casting
-        ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
-        : subtitles,
+      subtitles.filter(({ language }) => acceptsSubtitle(tastes, language)),
       detail.fileId,
     )
     this._subtitle()
@@ -859,8 +865,7 @@ export class Viewing {
     )
   }
   subtitles(value: number) {
-    if (!this._casting || this._view.at !== 'playing' || !this._listed.length)
-      return
+    if (this._view.at !== 'playing' || !this._listed.length) return
     if (Number.isInteger(value) && value >= 0 && value <= this._listed.length) {
       return this._applySubtitle(value, true)
     }
@@ -897,7 +902,7 @@ export class Viewing {
     this._player.delaySubtitles(delay)
   }
   private _subtitleOptions() {
-    if (!this._casting || !this._listed.length) return {}
+    if (!this._listed.length) return {}
     return {
       subtitles: this._listed.map((_, index) => index + 1),
       subtitleNames: this._listed.map(({ language }) => languageName(language)),
@@ -940,6 +945,14 @@ export class Viewing {
   }
   /** How the file opened, for the server's anonymous counts. */
   private _tell(file: Found, asked: number, reason?: string) {
+    if (!reason && this._player.confirm)
+      return this._player.confirm((failure) =>
+        this._outcome(file, asked, failure),
+      )
+    this._outcome(file, asked, reason)
+  }
+
+  private _outcome(file: Found, asked: number, reason?: string) {
     const { provider } = file
     const after = Date.now() - asked
     void this._given.ask('desfecho', {
@@ -1034,6 +1047,14 @@ export class Viewing {
       avoidAudio: undefined,
     })
   }
+  /** The voice a pick of another quality keeps: hers, or for an episode the one
+   * that plays. */
+  private _keptVoice() {
+    if (this._voice !== undefined) return this._voice
+    return this._title.episodeId !== undefined && this._found
+      ? this._language()
+      : undefined
+  }
   /** The files of the quality she picked, without the ones it went through. */
   private _heldRequest(
     { quality, language }: QualityPick,
@@ -1044,15 +1065,16 @@ export class Viewing {
     const failed = [
       ...new Set([...this._broken, ...spent, ...search.known()]),
     ].filter(Boolean)
-    const voice = language ? undefined : this._voice
-    const held = { quality, voice, failed, search }
+    const voice = language ? undefined : this._keptVoice()
+    const { listed: sourceDetails, converts } = this._found ?? {}
+    const listed = { sourceDetails, originalAudio: converts?.original }
+    const held = { quality, voice, failed, search, listed }
     const { acceptedAudio: hers, fallback } = request
     return {
       ...request,
       audio: language || voice || request.audio,
       fallback: voice || fallback,
-      acceptedAudio:
-        voice || !hers ? undefined : (language ? [language] : []).concat(hers),
+      acceptedAudio: voice ? undefined : withPicked(language, hers),
       held,
     }
   }
@@ -1072,6 +1094,14 @@ export class Viewing {
         resumed: this._resumedByItself(),
         play,
       }),
+      ...(!this._casting &&
+      this._title.episodeId &&
+      this._episodeTap !== undefined &&
+      !this._held
+        ? {
+            startupMs: Math.max(0, Math.floor(startClock() - this._episodeTap)),
+          }
+        : {}),
       restricted: this._blocked,
       memory: this._conversions,
       observed: this._seen,
@@ -1107,6 +1137,7 @@ export class Viewing {
       const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
       if (opened) {
+        this._episodeTap = undefined
         this._useFile(opened, mine)
         this._tellQuality(opened)
         await this._begin()
@@ -1264,6 +1295,8 @@ export class Viewing {
     }
   }
   private _cancelOpening?: () => void
+  private _openingFailed?: (reason: string) => void
+  private _episodeTap?: number
 
   private _matchesChallenger(file: Found, original?: string) {
     if (this._held && file.detail.resolution !== this._held.quality)
@@ -1300,34 +1333,90 @@ export class Viewing {
     }
   }
 
+  /** Why the file does not play, when it is not of the height it was picked for. The nearest height
+   * plays too, but not a file that lies about its own. */
+  private _wrongHeight({ detail }: Found) {
+    if (this._title.episodeId === undefined || !this._held) return undefined
+    const height = detail.resolution ?? this._held.quality
+    return this._player.height(height) === height ? undefined : 'source_changed'
+  }
+
+  /** When she asked for the episode, if other copies may race its opening. */
+  private _raceSince(first: Found) {
+    const races =
+      this._title.episodeId &&
+      !this._held &&
+      !first.detail.camera &&
+      this._player.promote &&
+      this._files!.beside
+    return races ? this._episodeTap : undefined
+  }
+
   private async _startFile(first: Found, position: number, mine: number) {
     const files = this._files!
     const asked = Date.now()
     let why: string | undefined
+    const tap = this._raceSince(first)
+    const confirms = tap !== undefined && this._player.confirm
+    let awaitingMotion = false
+    const finished = () => {
+      this._cancelOpening = undefined
+      this._openingFailed = undefined
+    }
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, position),
+        episode:
+          tap === undefined
+            ? undefined
+            : {
+                elapsed: () => startClock() - tap,
+                foregroundUhd: first.detail.resolution === 2160,
+                uhd: (file) => file.detail.resolution === 2160,
+              },
         won: ({ file, probe, began }) => {
-          this._cancelOpening = undefined
+          finished()
           files.take?.(file)
           this._starts?.retry()
           this._player.promote!(probe)
           this._tell(file, began)
-          resolve(file)
+          if (!awaitingMotion) return resolve(file)
+          this._useFile(file, ++this._turn)
+          void this._begin()
         },
-        playing: () => resolve(first),
+        playing: () => {
+          finished()
+          resolve(first)
+        },
       })
       this._cancelOpening = () => {
         attempt.cancel()
+        finished()
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
       const began = performance.now()
       const converted = first.film && this._starts?.stage('conversion')
-      void openAt(this._player, first, position).then((reason) => {
-        if (converted) converted()
+      void openAt(this._player, first, position).then((failed) => {
+        converted?.()
         if (mine !== this._turn || !this._cancelOpening) return
+        const reason = failed || this._wrongHeight(first)
         this._remember(first, reason ? 'failed' : performance.now() - began)
+        if (!reason && confirms) {
+          // Let _begin start playback, keeping the probe until frames advance.
+          awaitingMotion = true
+          this._openingFailed = (failure) => {
+            void attempt.failed(failure, () => {
+              finished()
+              this._recover(failure)
+            })
+          }
+          this._player.confirm!((failure) => {
+            this._outcome(first, asked, failure)
+            if (!failure && mine === this._turn) attempt.ready()
+          })
+          return resolve(first)
+        }
         this._tell(first, asked, reason)
         why = reason
         if (reason) void attempt.failed(reason, () => resolve(undefined))
@@ -1335,20 +1424,76 @@ export class Viewing {
       })
     })
     if (mine !== this._turn) return
-    this._cancelOpening = undefined
+    if (!awaitingMotion) finished()
     if (!winner) this._failedFile(first, why)
     return winner
+  }
+
+  /** Whether another copy may be opened now, beside the film that stops. */
+  private _mayRescue(first: Found) {
+    return (
+      this._found === first &&
+      this._view.at === 'playing' &&
+      !this._pending &&
+      this._rescues < CHANGES &&
+      !this._cancelOpening &&
+      Boolean(this._slow?.canRescue(first))
+    )
+  }
+
+  /** Opens another copy beside `first`, and gives what stops that. */
+  private _rescue(first: Found, original: string) {
+    const files = this._files!
+    this._rescues++
+    const attempt = playbackAttempt<Found, Prepared, string>({
+      ...this._challenger(first, undefined, original),
+      idle: () => {
+        this._cancelOpening = undefined
+      },
+      won: ({ file, probe, began }) => {
+        this._cancelOpening = undefined
+        const now = this.now()
+        if (!now.playing || !resumes(probe.now(), now.position))
+          return probe.close()
+        const reason = this._slow!.refusal(first, file, probe, original)
+        if (reason) {
+          files.trouble('source', { reason })
+          return probe.close()
+        }
+        this._slow!.rescued(first, file, original)
+        this._failedFile(first, 'media_stalled')
+        files.take?.(file)
+        this._player.promote!(probe)
+        this._tell(file, began)
+        this._useFile(file, ++this._turn)
+        void this._begin()
+      },
+      playing: () => {},
+    })
+    const cancel = () => {
+      attempt.cancel()
+      this._cancelOpening = undefined
+    }
+    this._cancelOpening = cancel
+    void attempt.probe()
+    return cancel
+  }
+
+  /** The voice a copy must have to take the place of `first`. */
+  private _voiceOf(first: Found) {
+    return this._title.episodeId === undefined
+      ? first.converts.original[0]
+      : (this._voice ?? this._language())
   }
 
   /** Borrow at most three direct copies, just as during conversion startup. */
   private _watchStops(first: Found) {
     this._stopSampling?.()
     this._resetStops = undefined
-    const files = this._files!
-    const original = first.converts.original[0]
+    const original = this._voiceOf(first)
     if (
       !original ||
-      !files.beside ||
+      !this._files!.beside ||
       !this._player.promote ||
       first.detail.camera ||
       this._rescues >= CHANGES
@@ -1356,47 +1501,8 @@ export class Viewing {
       return
     let cancel: (() => void) | undefined
     const sample = recentStops(() => {
-      if (
-        this._found !== first ||
-        this._view.at !== 'playing' ||
-        this._pending ||
-        this._rescues >= CHANGES ||
-        this._cancelOpening ||
-        !this._slow?.canRescue(first)
-      )
-        return false
-      this._rescues++
-      const attempt = playbackAttempt<Found, Prepared, string>({
-        ...this._challenger(first, undefined, original),
-        idle: () => {
-          this._cancelOpening = undefined
-        },
-        won: ({ file, probe, began }) => {
-          this._cancelOpening = undefined
-          const now = this.now()
-          if (!now.playing || !resumes(probe.now(), now.position))
-            return probe.close()
-          const reason = this._slow!.refusal(first, file, probe, original)
-          if (reason) {
-            files.trouble('source', { reason })
-            return probe.close()
-          }
-          this._slow!.rescued(first, file, original)
-          this._failedFile(first, 'media_stalled')
-          files.take?.(file)
-          this._player.promote!(probe)
-          this._tell(file, began)
-          this._useFile(file, ++this._turn)
-          void this._begin()
-        },
-        playing: () => {},
-      })
-      cancel = () => {
-        attempt.cancel()
-        this._cancelOpening = undefined
-      }
-      this._cancelOpening = cancel
-      void attempt.probe()
+      if (!this._mayRescue(first)) return false
+      cancel = this._rescue(first, original)
       return true
     })
     this._resetStops = () => sample(performance.now(), false, true)
@@ -1469,6 +1575,7 @@ export class Viewing {
       const file = view.recordings.find((d) => sourceSummary(d) === label)
       return void (file && this._playRecording(file, view.recordings))
     }
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger: 'play' })
     this._pressed = true
     this._search = undefined
@@ -1553,6 +1660,7 @@ export class Viewing {
     const label = await answered
     this._answer = undefined
     if (mine !== this._turn) return false
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger: 'play' })
     this._files!.again?.(label === next ? fileId : undefined)
     return true
@@ -1604,6 +1712,7 @@ export class Viewing {
   private _stopped(reason = 'media_error') {
     this._files!.trouble('file_stopped', { reason })
     this._remember(this._found!, 'broke')
+    if (this._openingFailed) return this._openingFailed(reason)
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       const hers = this._chosen === this._found || this._found!.detail.camera
@@ -1650,7 +1759,11 @@ export class Viewing {
     this._opening = undefined
     this._starts?.retry()
     const original =
-      reason === 'media_stalled' ? this._found!.converts.original[0] : undefined
+      reason === 'media_stalled' || reason === 'media_first_frame'
+        ? this._title.episodeId !== undefined
+          ? (this._voice ?? this._language())
+          : this._found!.converts.original[0]
+        : undefined
     void this._play(position, original)
   }
   private _next() {
@@ -1713,6 +1826,7 @@ export class Viewing {
     { episode, season, number, code }: Episode,
     trigger: StartTrigger,
   ) {
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger })
     this._pressed = trigger !== 'countdown-ended'
     this._stopCount()
@@ -1841,6 +1955,14 @@ export class Viewing {
     const known = wanted && (wanted !== 'original' || original.length)
     return { languages: known ? [wanted] : [], original }
   }
+  /** The language an episode goes on in, once she picks a quality. */
+  private _dialogue(language: string | undefined, spoken: string | undefined) {
+    if (this._title.episodeId === undefined) return undefined
+    return (
+      language ?? this._voice ?? (namesLanguage(spoken) ? spoken : undefined)
+    )
+  }
+
   /** `left`: the files that may take over once she picks a quality, all in one
    * language before the next. When nobody knows which language is hers, the
    * voice that plays stays. */
@@ -1849,10 +1971,14 @@ export class Viewing {
     left: SourceDetail[],
   ) {
     const { languages, original } = this._asked()
-    const marked = language ? [language] : languages
     const spoken = this._language()
+    const dialogue = this._dialogue(language, spoken)
+    const picked = dialogue || language
+    const marked = picked ? [picked] : languages
     const kept = marked.length || !namesLanguage(spoken) ? marked : [spoken!]
-    const only = !language && (!languages.length || this._voice !== undefined)
+    const only =
+      Boolean(dialogue) ||
+      (!language && (!languages.length || this._voice !== undefined))
     const hers = ([] as string[]).concat(
       ...kept.map((tag) => (tag === 'original' ? original : tag)),
     )
@@ -1866,13 +1992,19 @@ export class Viewing {
       (!only && acceptsAudio(this._tastes, detail.audio ?? [], original))
     const film = this._found!
     const playing = { ...playingNow(film), resolution: this._playingHeight() }
-    const asked = { picked: quality, anyAudio: true, languages: kept, original }
+    const asked = { picked: quality, languages: kept, original }
     const tiers = fallbackTiers(
       left.filter(
         (detail) =>
           detail.resolution &&
           replacesFilm(asked, detail, playing) &&
-          mayPlay(detail),
+          mayPlay(detail) &&
+          (detail.resolution === quality ||
+            mayStandIn(
+              detail,
+              language ?? this._voice ?? this._tastes.preferredAudioLanguage,
+              original,
+            )),
       ),
       asked,
     )
@@ -2348,6 +2480,12 @@ export class Viewing {
     void this._subtitles(file, turn)
   }
 
+  private _hasQuality(file: Found, quality: number) {
+    return this._title.episodeId === undefined
+      ? matchesQuality(quality, this._height(file))
+      : this._player.height(quality) === quality
+  }
+
   private async _replace(file: Found, turn: number, quality?: number) {
     this._life.replace()
     const player = this._player
@@ -2363,12 +2501,8 @@ export class Viewing {
     )
     if (turn !== this._turn) return false
     this._failure ||= failure
-    if (
-      quality &&
-      !matchesQuality(quality, this._height(file)) &&
-      !this._failure
-    )
-      this._failure = 'source_changed'
+    if (quality && !this._hasQuality(file, quality))
+      this._failure ||= 'source_changed'
     const reason = await this._resume(opening, position)
     if (turn !== this._turn) return false
     return this._reportSwitch(file, asked, this._failure || reason)

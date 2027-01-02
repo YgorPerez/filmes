@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { unnamedTrack } from './playback-lifecycle.ts'
+import { subtitleTrack, unnamedTrack } from './playback-lifecycle.ts'
 
 const BOTH = ['pt-BR', 'en']
 const pick = (languages: (string | undefined)[], promised?: string[]) => {
@@ -23,4 +23,34 @@ void test('no track is taken for hers when it may be another', () => {
   assert.equal(pick(['pt', '', 'eng'], BOTH), undefined)
   assert.equal(pick(['pt', 'mul', ''], BOTH), undefined)
   assert.equal(pick(['pt', 'es'], BOTH), undefined)
+})
+
+void test('a Brazilian profile prefers the regional HLS track in either order and keeps manual choices', () => {
+  const br = { language: 'pt-BR' }
+  const pt = { language: 'pt-PT' }
+  const generic = { language: 'por' }
+  const select = (tracks: (typeof br)[], choice?: typeof br | null) =>
+    subtitleTrack(
+      tracks,
+      choice,
+      'jpn',
+      {
+        subtitleLanguage: 'pt-BR',
+        subtitleFallbacks: [],
+        subtitlesOnlyWhenAudioDiffers: true,
+      },
+      (track) => ({ ...track, origin: 'embedded' }),
+    )
+  for (const tracks of [
+    [br, pt],
+    [pt, br],
+  ]) {
+    assert.equal(select(tracks), br)
+    assert.equal(select(tracks, pt), pt)
+    assert.equal(select(tracks, null), undefined)
+  }
+  assert.equal(select([generic, br]), br)
+  assert.equal(select([generic]), generic)
+  assert.equal(select([pt]), pt)
+  assert.equal(select([]), undefined)
 })

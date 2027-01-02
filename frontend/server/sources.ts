@@ -2,11 +2,11 @@
 // merged by file and ranked for the device and the profile that asked.
 import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
-import { addons as listed } from './addons/index'
+import { addons as listed, disabled } from './addons/index'
 import { episodeEntry, episodeMapping, matchedFiles } from './episode-mapping'
-import { hdrFormats } from './addons/release'
+import { hdrFormats, uhdOriginOf } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
-import { isDirect } from './direct-http'
+import { isDirect, playbackAccount } from './direct-http'
 import {
   groupsOf,
   leadEquivalents,
@@ -31,6 +31,7 @@ import {
   logListingFailure,
   observeListing,
   timed,
+  type Loss,
   type ProviderCounts,
 } from './playback-stages'
 import { listedFile } from './source-numbers'
@@ -43,11 +44,13 @@ import type {
 import {
   AddonFailure,
   AddonTimeout,
+  AddonCancelled,
+  failedListingRows,
   addonUntil,
   MAX_TRACKERS,
   MOST_STREAMS,
   resource,
-  wasClipped,
+  listingRows,
   type Addon,
   type Media,
   type Stream,
@@ -82,8 +85,11 @@ export function forgetAddonAnswers() {
   failedLate.clear()
 }
 
+const listingKey = (addon: Addon, media: Media) =>
+  JSON.stringify([addon.name, addon.ownerAccount, resource(media)])
+
 const isKept = (addon: Addon, media: Media) =>
-  (answers.get(addon.name + ' ' + resource(media))?.expires ?? 0) > Date.now()
+  (answers.get(listingKey(addon, media))?.expires ?? 0) > Date.now()
 
 /** Whether the addon asked for a pause. */
 const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
@@ -110,7 +116,7 @@ async function ask(
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
-  const ref = addon.name + ' ' + resource(media)
+  const ref = listingKey(addon, media)
   const cached = answers.get(ref)
   if (!refresh && cached && cached.expires > now) {
     counts.cached = true
@@ -210,7 +216,8 @@ export async function warmListing(
   media: Media,
   signal: AbortSignal,
 ) {
-  const ref = addon.name + ' ' + resource(media)
+  if (addon.ownerAccount) return false
+  const ref = listingKey(addon, media)
   const here = (answers.get(ref)?.expires ?? 0) > Date.now()
   if (here) return true
   if (rests(addon)) return false
@@ -241,15 +248,32 @@ function audioClaims({
   return audioClaims ?? [{ addons, audio, ambiguousAudio, assumedEnglish }]
 }
 
+const union = <T>(a: T[] = [], b: T[] = []) => [...new Set([...a, ...b])]
+
+/** What only counts when both addons say it. */
+const saidByBoth = (known: Stream, stream: Stream) => ({
+  ...(known.privateNames &&
+    stream.privateNames && {
+      privateNames: new Set([...known.privateNames, ...stream.privateNames]),
+    }),
+  ...(known.inline &&
+    stream.inline && { inline: union(known.inline, stream.inline) }),
+})
+
+function mergedOrigin({ uhdOrigin: a }: Stream, { uhdOrigin: b }: Stream) {
+  return a === 'upscaled' || b === 'upscaled' ? 'upscaled' : (a ?? b)
+}
+
 /** `known` with what another addon says of the same torrent: its seeds,
  * audio languages, name and what `known` did not say. */
 function merged(known: Stream, stream: Stream): Stream {
-  const union = <T>(a: T[] = [], b: T[] = []) => [...new Set([...a, ...b])]
   return {
     ...stream,
     ...Object.fromEntries(
       Object.entries(known).filter(([, value]) => value !== undefined),
     ),
+    ...saidByBoth(known, stream),
+    uhdOrigin: mergedOrigin(known, stream),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
     audio: union(known.audio, stream.audio).sort(),
     ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
@@ -266,6 +290,7 @@ function merged(known: Stream, stream: Stream): Stream {
 // Keep conflicting claims even when matching rejects one of the names.
 function episodeFiles(media: Media) {
   const code = [Number(media.season), Number(media.episode)].join(':')
+  const expected = (s: Stream) => s.episodeCode ?? code
   const applies = (s: Stream) =>
     media.episode !== undefined && !isDirect(s) && !isUsenet(s)
   const names = new Map<string, string>()
@@ -295,9 +320,9 @@ function episodeFiles(media: Media) {
     observe,
     matches: (s: Stream) =>
       !applies(s) ||
-      episodeEntry(s.filename ?? s.release ?? '', code) !== 'other',
+      episodeEntry(s.filename ?? s.release ?? '', expected(s)) !== 'other',
     identify: (s: Stream) =>
-      applies(s) ? episodeStream(s, code, disputed) : s,
+      applies(s) ? episodeStream(s, expected(s), disputed) : s,
   }
 }
 
@@ -336,11 +361,14 @@ function listing(
     // Count only distinct files after episode matching. A later duplicate
     // still contributes evidence even when the provider filled its slots.
     const row = counts[index]!
+    const before = found.size
     const admitted = new Set<string>()
+    const omitted = new Set<string>()
     for (const entry of reply.value) {
       const stream = files.identify(entry)
       const key = listedFile(stream)
       if (admitted.size >= MOST_STREAMS && !admitted.has(key)) {
+        omitted.add(key)
         row.limit = 'truncated'
         continue
       }
@@ -348,7 +376,9 @@ function listing(
       const known = found.get(key)
       found.set(key, known ? merged(known, stream) : { ...stream })
     }
+    row.unique = admitted.size + omitted.size
     row.admitted = admitted.size
+    row.merged = row.admitted - (found.size - before)
   }
   return [...found.values()].map((s) =>
     isDirect(s) ? s : withPublicTrackers(s),
@@ -359,6 +389,26 @@ function listing(
  * plays what she asked for ends the wait for the addons still to answer
  * (#4616): they took over ten seconds of some plays. */
 export const PATIENCE_MS = 3000
+
+/** What an addon silent in the catalog's numbering of an episode still gets
+ * for the provider's one, from when it is asked (#6003). */
+const MOMENT_MS = 1000
+
+/** How much of that time the addon has left. It counts from the search still
+ * without its answer, whoever asked: one that is silent does not hold a play
+ * back again at each file it goes on to (#6003). `catalog`: the numbering
+ * asked before this one. */
+function patienceLeft(addon: Addon, media: Media, catalog?: Media) {
+  const now = Date.now()
+  const sinceAsked = (one: Media) =>
+    now - (pending.get(listingKey(addon, one))?.began ?? now)
+  const left = PATIENCE_MS - sinceAsked(media)
+  if (!catalog || !pending.has(listingKey(addon, catalog)))
+    return Math.max(0, left)
+  const moment = MOMENT_MS - sinceAsked(media)
+  const rest = PATIENCE_MS - sinceAsked(catalog)
+  return Math.max(0, Math.min(left, Math.max(moment, rest)))
+}
 
 /** The addons' streams once they are `enough`, else once every addon
  * answered (#3239), with how many are still `waiting`. Those go on by
@@ -371,38 +421,112 @@ export async function discoverUntil(
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
-  usable: 'primary' | 'alternate' | ((streams: Stream[]) => boolean) = (
-    streams,
-  ) => streams.length > 0,
-) {
-  // Each play can leave independently. Only the provider deadline ends
-  // the public listing that another viewer may already be sharing.
-  cancelled?.throwIfAborted()
-  const mapping = episodeMapping(media)
-  if (!mapping || usable === 'primary')
-    return discoverListing(media, signal, from, refresh, cancelled, enough)
-  if (usable !== 'alternate') {
-    const first = await discoverListing(
-      media,
-      signal,
-      from,
-      refresh,
-      cancelled,
-      enough,
-    )
-    if (first.waiting || usable(first.streams)) return first
-  }
+  usable: (streams: Stream[]) => boolean = (streams) => streams.length > 0,
+  preferWarm = false,
+): Promise<Listing> {
+  // Only the provider deadline ends a listing shared by other viewers.
   signal.throwIfAborted()
   cancelled?.throwIfAborted()
-  return discoverListing(
-    { ...media, ...mapping.provider },
+  // Before even looking in the shared cache, including alternate numbering.
+  const eligible = from.some((addon) => addon.ownerAccount)
+    ? from.filter(
+        (addon) =>
+          !addon.ownerAccount || addon.ownerAccount === media[playbackAccount],
+      )
+    : from
+  const slow = Promise.withResolvers<null>()
+  const primary = discoverListing(
+    media,
     signal,
-    from,
+    eligible,
     refresh,
     cancelled,
     enough,
-    mapping,
+    undefined,
+    () => slow.resolve(null),
   )
+  const mapping = episodeMapping(media)
+  if (!mapping) return primary
+  const mapped = { ...media, ...mapping.provider }
+  const alternate = () => {
+    signal.throwIfAborted()
+    cancelled?.throwIfAborted()
+    return discoverListing(
+      mapped,
+      signal,
+      eligible,
+      refresh,
+      cancelled,
+      enough,
+      mapping,
+    )
+  }
+  // Race only a complete warm listing. A partial hit would start cold requests.
+  const warm =
+    preferWarm &&
+    !refresh &&
+    eligible.every((addon) => isKept(addon, mapped)) &&
+    eligible.some(
+      (addon) => answers.get(listingKey(addon, mapped))?.streams.length,
+    )
+  if (warm) slow.resolve(null)
+  return firstUsable(primary, alternate, usable, slow.promise)
+}
+
+type Answer = Awaited<ReturnType<typeof discoverListing>>
+type Listing = Answer & { remaining?: () => Promise<Answer> }
+
+// Provider failures are already recorded by discoverListing. A failed
+// numbering must not end the other search or swallow a viewer cancellation.
+async function available(list: Promise<Answer>) {
+  try {
+    return await list
+  } catch (error) {
+    if (!(error instanceof AddonFailure)) throw error
+    return undefined
+  }
+}
+
+/** Give the catalog numbering the same head start as a slow addon.
+ * Keep the other answer for a file that fails only when opened. */
+async function firstUsable(
+  primary: Promise<Answer>,
+  alternate: () => Promise<Answer>,
+  usable: (streams: Stream[]) => boolean,
+  /** The end of that start. */
+  slow: Promise<null>,
+): Promise<Listing> {
+  const catalog = available(primary)
+  const first = await Promise.race([catalog, slow])
+  if (first !== null) {
+    if (first && usable(first.streams))
+      return { ...first, remaining: alternate }
+    return alternate()
+  }
+  const provider = alternate()
+  const winner = await Promise.race([
+    catalog.then((list) => ({ list, other: provider })),
+    available(provider).then((list) => ({ list, other: primary })),
+  ])
+  if (!winner.list || !usable(winner.list.streams)) return winner.other
+  return { ...winner.list, remaining: () => winner.other }
+}
+
+function finishProviders(
+  counts: ProviderCounts[],
+  aborted: boolean | undefined,
+  disabledCount: number,
+  mapped: boolean,
+) {
+  if (aborted)
+    for (const row of counts)
+      if (row.state === 'pending') row.state = 'cancelled'
+  for (let i = 0; i < disabledCount; i++)
+    counts.push({
+      slot: counts.length + 1,
+      variant: mapped ? 'mapped' : 'canonical',
+      state: 'disabled',
+    })
 }
 
 async function discoverListing(
@@ -413,6 +537,8 @@ async function discoverListing(
   cancelled: AbortSignal | undefined,
   enough?: (streams: Stream[], late: boolean) => boolean,
   mapping?: ReturnType<typeof episodeMapping>,
+  /** Called once each addon answered or had its time, with no list yet. */
+  spent?: () => void,
 ) {
   const began = performance.now()
   if (mapping) observed('mapped')
@@ -420,59 +546,95 @@ async function discoverListing(
   const replies: Replies = from.map(() => undefined)
   const counts: ProviderCounts[] = from.map((_, index) => ({
     slot: index + 1,
+    variant: mapping ? 'mapped' : 'canonical',
     cached: false,
     limit: 'unknown',
     state: 'pending',
   }))
+  // Publish these with the provider rows. Late replies still warm the cache.
+  let empty = 0
+  let conflicts = 0
+  let failed = 0
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   const stop = () => early.reject(cancelled?.reason)
   cancelled?.addEventListener('abort', stop, { once: true })
   let over = false
-  let late = false
+  const canonical = mapping && {
+    ...media,
+    season: mapping.season,
+    episode: mapping.episode,
+  }
+  // The addons that had their time (`PATIENCE_MS`).
+  const waited = new Set<Addon>()
+  const late = () => from.every((addon, i) => replies[i] || waited.has(addon))
   const look = () => {
     if (!enough || over || cancelled?.aborted || !waiting()) return
     const streams = listing(replies, counts, files)
-    if (!enough(streams, late)) return
+    if (!enough(streams, late())) return
     over = true
     early.resolve({ streams, waiting: waiting() })
   }
+  const move = () => {
+    look()
+    if (!over && waiting() && late()) spent?.()
+  }
+  const patience = from.map((addon) =>
+    setTimeout(
+      () => {
+        waited.add(addon)
+        try {
+          if (late()) move()
+        } catch {
+          // An addon failed as none should: `every` fails with it.
+        }
+      },
+      // A list that waits for everyone gives each its whole time.
+      enough ? patienceLeft(addon, media, canonical) : PATIENCE_MS,
+    ),
+  )
   const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others, counts[i]!)
       const [reply] = await Promise.allSettled([work])
       if (reply.status === 'fulfilled') {
-        const truncated = wasClipped(reply.value)
+        const rows = listingRows(reply.value)
         const count = reply.value.length
-        if (!count) observed('empty')
+        if (!count) empty++
         files.observe(reply.value)
         reply.value = matchedFiles(media, reply.value, mapping).filter(
           files.matches,
         )
         counts[i] = {
           ...counts[i],
+          ...rows,
           state: count ? 'answered' : 'empty',
           listed: count,
           matched: reply.value.length,
-          limit: truncated ? 'truncated' : 'unknown',
+          limit: rows.omittedRows ? 'truncated' : 'unknown',
         }
-        if (count !== reply.value.length)
-          observed('conflicts', count - reply.value.length)
+        conflicts += count - reply.value.length
       } else {
         const reason = listingFailure(reply.reason)
         logListingFailure(reason)
         counts[i] = {
           ...counts[i],
-          state: reason === 'timeout' ? 'timeout' : 'failed',
+          ...failedListingRows(reply.reason),
+          state:
+            reason === 'timeout'
+              ? 'timeout'
+              : reply.reason instanceof AddonCancelled
+                ? 'cancelled'
+                : 'failed',
         }
-        observed('failed')
+        failed++
       }
       replies[i] = reply
-      if (!enough || reply.status === 'rejected') return
+      if (!enough) return
       // Answers already here come in together.
       await turn()
-      look()
+      move()
     }),
   ).then(() => {
     const streams = listing(replies, counts, files)
@@ -482,19 +644,21 @@ async function discoverListing(
   })
   // No title is warmed until the last addon answers (#3605).
   const every = asSearch(() => answered)
-  const patience = setTimeout(() => {
-    late = true
-    try {
-      look()
-    } catch {
-      // An addon failed as none should: `every` fails with it.
-    }
-  }, PATIENCE_MS)
+  let useListing: ReturnType<typeof observeListing>
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
-    clearTimeout(patience)
-    observeListing(
+    for (const timer of patience) clearTimeout(timer)
+    finishProviders(
+      counts,
+      cancelled?.aborted,
+      from === listed ? disabled : 0,
+      !!mapping,
+    )
+    if (empty) observed('empty', empty)
+    if (conflicts) observed('conflicts', conflicts)
+    if (failed) observed('failed', failed)
+    useListing = observeListing(
       from.map((addon) => addon.name),
       counts,
     )
@@ -503,7 +667,7 @@ async function discoverListing(
   cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
   rememberListing(media.film, found.streams)
-  return found
+  return { ...found, useListing }
 }
 
 type DeliveryHistory = ReturnType<
@@ -518,6 +682,8 @@ export function canPlayIndependently(
 }
 
 export type Ranking = {
+  /** Local to one ordering. Only the final ordering reaches discovery. */
+  rankLosses?: Map<Stream, Loss>
   deliveryPath?: 'proxy'
   throughput?: DeliveryHistory['throughput']
   unreliable?: DeliveryHistory['unreliable']
@@ -546,11 +712,14 @@ export type Ranking = {
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
   /** The one height she picked for this title (#3652): its files lead, then
-   * the next heights down, then the ones above it, up to `cap`. */
+   * the next heights down, then the ones above it, the nearest first, up to
+   * `cap`. */
   exactQuality?: number
-  /** She picked `exactQuality` for this very play: the ones above it go up from
-   * it. A height kept from another play has no order among those. */
+  /** She picked `exactQuality` for this very play. */
   anyAudio?: boolean
+  /** Without a file of the quality she picked, the nearest one plays and nobody
+   * is asked: the page of the Chromecast says so (#5985). */
+  nearestQuality?: boolean
   /** The client asks in `audio` for the language of a row marked "só em" (#4669).
    * An older one only picks the height. */
   marksAudio?: boolean
@@ -787,6 +956,10 @@ export type Capabilities = {
    * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
    * next; an older page says neither. */
   nativeContainers?: readonly string[]
+  /** The page is beside the Motor and its browser opens an MKV by itself
+   * (#6014). Apart from `nativeContainers`, which the order of the files goes
+   * by: this one only says how the file that was chosen plays. */
+  opensMkv?: true
   /** Whether the page has the Extensão do Finder, which reads any link. */
   extension?: boolean
   /** The app sends a link's own headers with it, and plays a list of pieces
@@ -828,12 +1001,29 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     video: video as string[] | undefined,
     tenBits: tenBits as string[] | undefined,
     nativeContainers: nativeContainers as string[] | undefined,
+    opensMkv: value.opensMkv === true || undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
     cast: value.cast === true || undefined,
     skipUnplayable: value.skipUnplayable === true || undefined,
     proxy: value.proxy === true || undefined,
   }
+}
+
+// Older browsers omit capabilities. Only ranking may treat malformed input
+// as an older client, since that fallback loses the Cast flag.
+export function allowsPersonalSources(value: unknown) {
+  if (value === undefined) return true
+  if (!object(value) || !capabilitiesOf(value) || value.cast === true)
+    return false
+  return [
+    value.cast,
+    value.convertLinks,
+    value.extension,
+    value.linkHeaders,
+    value.skipUnplayable,
+    value.proxy,
+  ].every((flag) => flag === undefined || typeof flag === 'boolean')
 }
 
 const amount = (value: unknown) =>
@@ -1285,6 +1475,25 @@ const leadsAlone = (
 /** The highest first (#3735). */
 const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
+const UPSCALED = 1
+const BELOW_FULL_HD = 2
+
+// Other profiles keep the cached HD preference over a torrent or a link.
+// A known upscale still yields to ready HD.
+const beforeCache = (order: number, asked: Ranking) =>
+  asked.verifyOriginal ? order : Math.max(0, order)
+
+// Before the cache tie-break, within the same playable audio and network
+// tier. Keep the real height for caps and the viewer's manual selection.
+function uhdOrder(s: Stream, asked: Ranking) {
+  if (hasPicked(asked)) return 0
+  const origin = uhdOriginOf(s)
+  if (origin === 'upscaled') return UPSCALED
+  if ((s.resolution ?? 0) < 1080) return BELOW_FULL_HD
+  if (!origin) return 0
+  return origin === 'native' ? -2 : -1
+}
+
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
  * wanted language, a file the device already received leads the rest, unless
  * she picked a quality above it (#3735). A held Real-Debrid file leads only
@@ -1405,10 +1614,17 @@ const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
 
 /** Whether a page plays the link. It sends no headers: this server does, for
  * one that reads through it (#3619). */
-const pageTakesLink = (stream: Stream, ranking: Ranking) =>
-  !stream.direct!.hls &&
-  (opensLink(stream, ranking.capabilities) ||
-    (readsByServer(ranking) && pageDelivery(stream, ranking) !== undefined))
+function pageTakesLink(stream: Stream, ranking: Ranking) {
+  const direct = stream.direct!
+  if (direct.hls) return false
+  if (opensLink(stream, ranking.capabilities)) return true
+  // The Motor has no browser session. A private link needs the page reader.
+  const page =
+    'serverOnly' in direct && direct.serverOnly
+      ? { ...ranking, remux: false }
+      : ranking
+  return readsByServer(page) && pageDelivery(stream, page) !== undefined
+}
 
 /** Whether the device plays the link (#3602). Only an app that says so sends
  * its headers. */
@@ -1560,9 +1776,19 @@ function heightInLanguage(streams: readonly Stream[], asked: Ranking) {
   )
 }
 
+// A confirmed dub is worse than a listing still awaiting inspection.
+function dialogueOrder(s: Stream, asked: Omit<Ranking, 'debrid'>) {
+  if (!asked.verifyOriginal) return 0
+  const heard = isDirect(s) ? linkAudio(s) : s.heard
+  if (!heard) return 1
+  const languages = [asked.requestedAudio ?? asked.language].flat()
+  return speaksAny(heard, languages) ? 0 : 2
+}
+
 /** How far the audio and the picture are from what was asked: 0 is in the
  * wanted language, and no recording of a screen. */
 const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
+  4 * dialogueOrder(s, asked) +
   2 *
     last(
       !(isDirect(s)
@@ -1637,6 +1863,7 @@ function placeIn(streams: readonly Stream[], asked: Ranking) {
     return {
       arrives,
       height,
+      uhdOrder: beforeCache(uhdOrder(s, asked), asked),
       misses,
       picture,
       delivery: browserDelivery(s, asked),
@@ -1792,7 +2019,8 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > what its network carries, and of the rest the lighter (#5448), but for
- * a quality she picked > at the exact height she picked, held by the debrid (#4807) > held by
+ * a quality she picked > UHD origin for original dialogue (#5851)
+ * > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > lower conversion cost > the throughput and peers the device
@@ -1829,16 +2057,19 @@ function rankFiles(
     const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     const measured = measuredDelivery(s, route, ranking, seen)
+    const uhd = uhdOrder(s, ranking)
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
     const leads =
       wanted(s, language, ranking) ||
       (unstated && (s.resolution ?? 0) > inLanguage)
+    const exact = asked.atExact && heldAtExact(s, route, ranking)
+    const received = leads && readyInBrowser(ranking, seen)
     return [
       last(way === undefined),
       last(lacksDecoder(s, ranking.capabilities)),
       last(refused),
-      last(asked.verifyOriginal === true && !s.heard),
+      dialogueOrder(s, ranking),
       turnOf(
         {
           hers: wanted(s, language, ranking),
@@ -1849,14 +2080,17 @@ function rankFiles(
       ),
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
-      last(!(alone && leadsAlone(s, ranking))),
+      // Keep the direct route, but an automatic upscale gets no head start.
+      last(!(alone && uhd !== UPSCALED && leadsAlone(s, ranking))),
       last(!measured && !sustainable(s, seen)),
       heaviness,
-      last(!(asked.atExact && heldAtExact(s, route, ranking))),
-      last(
-        !leads ||
-          !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
-      ),
+      // A browser may already be receiving a lower resolution (#2638).
+      (received || exact) && uhd === BELOW_FULL_HD
+        ? 0
+        : beforeCache(uhd, ranking),
+      last(!exact),
+      last(!(received || (leads && heldInFullHd(s, route, ranking)))),
+      uhd,
       qualityOrder(s),
       need,
       last(unstated),
@@ -1889,7 +2123,13 @@ function rankFiles(
       : 'debrid'
   }
   const keyed = streams
-    .filter((s) => reachable(s, asked) && withinCap(s, asked))
+    .filter((s) => {
+      if (!reachable(s, asked)) {
+        asked.rankLosses?.set(s, 'unreachable')
+        return false
+      }
+      return underCap(s, asked)
+    })
     .map((listed) => {
       const heard = known?.get(listed)
       const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
@@ -1970,6 +2210,12 @@ function whyLast(
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
   cap === undefined || resolution <= cap
 
+function underCap(stream: Stream, asked: Ranking) {
+  if (withinCap(stream, asked)) return true
+  asked.rankLosses?.set(stream, 'cap')
+  return false
+}
+
 const heardAs = (
   { audioClaims: _claims, ...stream }: Ranked,
   assumedEnglish?: boolean,
@@ -2024,16 +2270,17 @@ function reliabilityOf(
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(links, asked)
   return links
-    .filter((s) => withinCap(s, asked))
+    .filter((s) => underCap(s, asked))
     .flatMap((listing): Stream[] => {
       const stream = asked.capabilities?.skipUnplayable
         ? withTrackCodecs(listing, linkTracks(listing.hash))
         : listing
       if (takesLink(stream, asked)) return [stream]
       // A previously offered file stays selectable by hand.
-      return stream !== listing && takesLink(listing, asked)
-        ? [{ ...stream, unplayable: true }]
-        : []
+      if (stream !== listing && takesLink(listing, asked))
+        return [{ ...stream, unplayable: true }]
+      asked.rankLosses?.set(listing, 'link')
+      return []
     })
     .map((s) => {
       const place = placeOf(s)
@@ -2052,6 +2299,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           last(unshown),
           place.misses,
           place.heaviness,
+          uhdOrder(s, asked),
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           conversionCost(place.delivery),
@@ -2066,23 +2314,23 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
 }
 
 /** The place of a height beside the one she picked: that one, then the next
- * ones down; the ones above it are one group, in the usual order. */
+ * ones down; the ones above it are one group. */
 export const groupOf = (
   { resolution = 0 }: Pick<Stream, 'resolution'>,
   exact: number,
 ) => (resolution > exact ? Infinity : exact - resolution)
 
 /** Which group of `rankExact` the file is in: none without a quality. Her
- * language is spent before any other. Above a quality she picked for this very
- * play the nearest height goes first (#4669). */
+ * language is spent before any other. Above her quality the nearest height goes
+ * first (#4669, #5985). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
-  const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
+  const { exactQuality: exact, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
   const other = last(
     !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked),
   )
   const down = groupOf(s, exact)
-  return [other, down, anyAudio && down === Infinity ? s.resolution! : 0]
+  return [other, down, down === Infinity ? s.resolution! : 0]
 }
 
 /** Whether an older client picked a quality that is only in another language:
@@ -2102,7 +2350,7 @@ function onlyInAnother(streams: readonly Stream[], asked: Ranking) {
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
- * the ones above (#3652), in her language and then in the others, each group in
+ * the nearest above (#3652), in her language and then in the others, each group in
  * the usual order. As in any play, what the debrid has to download comes after
  * what is ready in its language (`turnOf`), and what does not play here is
  * last. */
@@ -2121,15 +2369,18 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { cap = Infinity } = asked
   const ranked = [...groups.values()]
     .map(({ place, streams }) => {
-      const [, down = 0] = place
-      // All that is asked of a group is its own height. The ones above a kept
-      // quality are one group, which has none.
-      const height = down === Infinity ? place.at(2) || undefined : exact - down
+      const [, down = 0, above = 0] = place
+      // All that is asked of a group is its own height.
+      const height = down === Infinity ? above : exact - down
       return { place, streams, height }
     })
-    .filter(({ height = 0 }) => height <= cap)
+    .filter(({ height, streams }) => {
+      if (height <= cap) return true
+      for (const stream of streams) asked.rankLosses?.set(stream, 'cap')
+      return false
+    })
     .sort((a, b) => before(a.place, b.place))
-    .flatMap(({ height = asked.cap, place: [, down], streams: group }) =>
+    .flatMap(({ height, place: [, down], streams: group }) =>
       rankEvery(
         group,
         // The quality is hers, whatever the network carries (#5448).

@@ -116,9 +116,10 @@ class SubtitlesTest {
         val release = "Estacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv"
         val resolved = JSONObject().put("next", 2).put("sourceDetails", JSONArray()
             .put(JSONObject().put("next", 1).put("release", "Other.S01E02.720p.HDTV-NEBLINA"))
-            .put(JSONObject().put("next", 2).put("release", release)))
+            .put(JSONObject().put("next", 2).put("release", release).put("inline", "selected")))
         val body = JSONObject().put("film", "tt9050703")
 
+        assertEquals("selected", subtitleRequest(body, null, resolved).getString("inline"))
         assertEquals(release, subtitleRequest(body, null, resolved).getString("release"))
         // An older server, or a source it says nothing of, sends none: the subtitles keep the addon's order.
         assertFalse(subtitleRequest(body, null, JSONObject().put("next", 3)).has("release"))
@@ -171,6 +172,27 @@ class SubtitlesTest {
         assertTrue(fake.paths().none { it.endsWith("/remove") })
     }
 
+    @Test fun onlyPrivateFinderSubtitlesCarryTheCurrentPairing() {
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        store.pair("fixture.grant")
+        val headers = mutableListOf<String?>()
+        val cues = "WEBVTT\n\n00:01.000 --> 00:03.000\nAté amanhã!"
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            headers += request.header("Authorization")
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(cues.toResponseBody()).build()
+        }.build()
+        val requests = FinderRequests(client, store)
+        val path = "/api/legendas/i-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.vtt"
+        for (url in listOf(ORIGIN + path, "$ORIGIN/api/legendas/a.vtt", "https://elsewhere.example$path")) {
+            assertEquals(cues, requests.webVtt(url, RaceCancel()).decodeToString())
+        }
+        assertEquals(listOf("Bearer fixture.grant", null, null), headers)
+        store.signOut()
+    }
+
     @Test fun theServerIsAskedByTheHashAndItsSubtitlesComeBackToSideLoad() {
         val key = KeyGenerator.getInstance("AES").generateKey()
         val store = FinderStore(RuntimeEnvironment.getApplication()) { key }
@@ -193,6 +215,7 @@ class SubtitlesTest {
         val found = findSubtitles(FinderRequests(client, store), OkHttpClient(), "fixture.grant", playback,
             host.link, "pt-BR")
 
+        assertTrue(asked.single().getBoolean("privateSubtitles"))
         assertEquals(host.expected(), asked.single().getString("hash"))
         assertEquals(300_000, asked.single().getInt("size"))
         assertEquals("pt-BR", asked.single().getString("language"))
@@ -237,7 +260,7 @@ class SubtitlesTest {
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
             answer = done
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             read += url
             asked += body
             assertEquals("pt-BR", language)

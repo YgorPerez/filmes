@@ -96,7 +96,7 @@ class LateSourcesTest {
     /** A play of torrents whose engine answers for each one only when the test says. */
     class Torrents : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val store by lazy {
             FinderStore(this) { LanguageOrderTest.Viewing.key }.also { if (it.deviceToken() == null) it.pair("fixture") }
@@ -114,7 +114,7 @@ class LateSourcesTest {
         /** The lists asked for beside the play, and the files the race asked the resolver to open. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         val opened = mutableListOf<String>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) { lists += JSONObject(body.toString()) to done; return }
             val file = body.getString("expectedFile")
             opened += file

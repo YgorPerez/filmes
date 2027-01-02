@@ -1,4 +1,5 @@
 import { cachedSeries } from '../../../packages/engine/test/sources/support.ts'
+import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -21,6 +22,7 @@ const ONE = 'tt9000102'
 type Answer = {
   torrent?: { infoHash: string }
   originalAudio?: string[]
+  guessedOriginal?: string[]
   fileId?: string
 }
 
@@ -285,15 +287,13 @@ test('an episode with no catalog language starts in the cached original ahead of
   ).toMatchObject({ originalAudio: ['it'], torrent: { infoHash: hashOf('b') } })
 })
 
-test('an unknown original asks before playing another language', async () => {
+test('an unknown original cannot offer a language switch', async () => {
   const ask = casa(cachedSeries(useFixture(), episode.film, []), () =>
     list(file('a', 'English'), file('b', 'Portuguese')),
   )
   const answer = await ask(episode)
-  expect(answer).toMatchObject({
-    error: 'no_source',
-    asks: { message: expect.stringContaining('idioma original') },
-  })
+  expect(answer).toMatchObject({ error: 'no_source' })
+  expect(answer).not.toHaveProperty('asks')
   expect(answer.torrent).toBeUndefined()
 })
 
@@ -356,4 +356,17 @@ test('a shared file with verified dubbed tracks overrides its original-language 
       })
     ).torrent?.infoHash,
   ).toBe(hashOf('b'))
+})
+
+test('an original that nobody knows is no label and no order: the country goes apart (#6130)', async () => {
+  const fixture = useFixture()
+  using db = new DatabaseSync(fixture.database)
+  db.prepare('DELETE FROM idiomas_originais WHERE filme_id = ?').run(ONE)
+  const ask = casa(fixture, () => list(file('a', 'English')))
+  const known = await ask({ film: ONE })
+  expect(known.originalAudio).toBeUndefined()
+  expect(known.guessedOriginal).toEqual(['pt'])
+  // Nobody but the server says it.
+  const said = await ask({ film: BOTH, guessedOriginal: ['ru'] })
+  expect(said.guessedOriginal).toBeUndefined()
 })

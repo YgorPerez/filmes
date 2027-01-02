@@ -718,6 +718,24 @@ export const cachedShowLanguage = Effect.fnUntraced(function* (film: string) {
   return detailsOf(details, 'show')?.language ?? undefined
 })
 
+/** A language as TMDB writes it: `cn` is Cantonese, and `xx` a title without
+ * words. */
+const spokenCode = (code: unknown) => {
+  if (code === 'cn') return 'zh'
+  return typeof code === 'string' && code !== 'xx' && /^[a-z]{2}$/.test(code)
+    ? code
+    : undefined
+}
+
+/** The original language of the one title a /find answered. */
+const languageFound = (answer: CachedAnswer | undefined, tconst: string) => {
+  const films = list(field(answer?.body, 'movie_results'))
+  const shows = list(field(answer?.body, 'tv_results'))
+  const [entry, ...others] = [...films, ...shows]
+  if (others.length || (shows.length && !matchesSeries(entry, tconst))) return
+  return spokenCode(field(entry, 'original_language'))
+}
+
 /** The TMDB id of what a /find answered. */
 const idOf = (found: Found | undefined) => {
   const id = field(found?.entry, 'id')
@@ -1919,6 +1937,11 @@ export class Tmdb extends Context.Service<
     readonly found: (
       tconst: string,
     ) => Effect.Effect<FoundTitle | null, SourceError, Run>
+    /** The title's original language, from the card's lookup; undefined with
+     * no answer, or one of more than one title (#6130). */
+    readonly originalLanguage: (
+      tconst: string,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
     readonly titles: (
@@ -2619,6 +2642,8 @@ export class Tmdb extends Context.Service<
           }),
         searchDisabled,
         found: (tconst) => Effect.map(find(tconst), foundTitleOf),
+        originalLanguage: (tconst) =>
+          Effect.map(find(tconst), (answer) => languageFound(answer, tconst)),
         card: (tconst) => Effect.map(find(tconst), cardOf),
         cards: (tconsts) =>
           Effect.gen(function* () {

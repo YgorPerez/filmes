@@ -1,3 +1,4 @@
+import { EPISODE_IDLE_MS, SLOW_START_MS } from './playback-outcome.ts'
 import { CONVERSION_MS } from './playback-recovery.ts'
 
 export const PROBE_LIMIT = 3
@@ -6,12 +7,19 @@ export const PROBE_LIMIT = 3
  * offer a growing list. A receiver borrows one resolution at a time and
  * returns null when it must keep that file for normal recovery. */
 type Attempt<C, T, F> = {
+  episode?: {
+    elapsed: () => number
+    foregroundUhd: boolean
+    uhd: (file: C) => boolean
+  }
   next: (
     stop: AbortController,
   ) => readonly C[] | undefined | Promise<readonly C[] | null | undefined>
   key: (file: C) => string | number
   prepare: (file: C, signal: AbortSignal) => Promise<T | undefined>
   rejected: (file: C, error: unknown) => boolean
+  /** A paused candidate can learn its final duration while waiting for UHD. */
+  refusal?: (value: T) => Error | undefined
   discard?: (value: T) => void
   idle?: () => void
   won: (value: T, failure?: F) => void
@@ -25,13 +33,49 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let phase: 'opening' | 'waiting' | 'probing' | 'playing' | 'done' = 'opening'
   let failure: { reason: F; recover: () => void | Promise<void> } | undefined
-  // Bound speculative work separately from normal foreground recovery.
-  let remaining = PROBE_LIMIT
+  // Episodes exhaust the distinct routes, still one challenger at a time.
+  // Conversion and post-start recovery keep their own three-probe budget.
+  const { episode } = adapter
+  let remaining = episode ? Infinity : PROBE_LIMIT
+  let held: { file: C; value: T } | undefined
+
+  function promote(value: T) {
+    clearTimeout(timer)
+    const waiting = held
+    held = undefined
+    if (waiting) {
+      const error = adapter.refusal?.(value)
+      if (error) {
+        adapter.discard?.(value)
+        if (!adapter.rejected(waiting.file, error)) return exhausted()
+        phase = 'waiting'
+        void available()
+        return
+      }
+    }
+    phase = 'done'
+    adapter.won(value, failure?.reason)
+  }
+
+  function prepared(file: C, value: T) {
+    if (stop.signal.aborted) return adapter.discard?.(value)
+    if (episode?.foregroundUhd && !failure && !episode.uhd(file)) {
+      const left = SLOW_START_MS - episode.elapsed()
+      if (left > 0) {
+        held = { file, value }
+        timer = setTimeout(() => promote(value), left)
+        return
+      }
+    }
+    promote(value)
+  }
 
   function cancel() {
     clearTimeout(timer)
     phase = 'done'
     stop.abort()
+    if (held) adapter.discard?.(held.value)
+    held = undefined
   }
 
   function exhausted() {
@@ -54,6 +98,8 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       queue.push(file)
       if (queue.length === remaining) break
     }
+    if (episode && episode.elapsed() < SLOW_START_MS)
+      queue.sort((a, b) => Number(episode.uhd(b)) - Number(episode.uhd(a)))
     return queue.shift()
   }
 
@@ -77,20 +123,38 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
         continue
       }
       if (value === undefined) continue
-      if (signal.aborted) return adapter.discard?.(value)
-      phase = 'done'
-      return adapter.won(value, failure?.reason)
+      return prepared(file, value)
     }
     if (!signal.aborted) exhausted()
   }
 
+  function arm(delay: number) {
+    clearTimeout(timer)
+    timer = setTimeout(
+      () => {
+        phase = 'waiting'
+        void available()
+      },
+      Math.max(0, delay),
+    )
+  }
+
+  if (episode) arm(EPISODE_IDLE_MS - episode.elapsed())
+  let buffered = 0
   return {
+    progress(end: number) {
+      if (!episode || phase !== 'opening' || !(end > buffered)) return
+      buffered = end
+      arm(EPISODE_IDLE_MS)
+    },
     probe() {
       if (phase !== 'opening') return
+      clearTimeout(timer)
       phase = 'waiting'
       return available()
     },
     converting(on: boolean) {
+      if (episode) return
       if (phase !== 'opening') return
       if (!on) {
         clearTimeout(timer)
@@ -104,18 +168,20 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     },
     available,
     cancel,
-    ready() {
+    ready(confirmed = true) {
+      if (episode && !confirmed) return
       if (phase === 'done' || phase === 'playing' || failure) return
-      clearTimeout(timer)
+      cancel()
       phase = 'playing'
-      stop.abort()
       adapter.playing()
     },
     // Keep the pending resolution when the foreground fails. Starting
     // normal recovery now would ask for the same file twice.
     failed(reason: F, recover: () => void | Promise<void>) {
-      if (phase === 'probing') failure ??= { reason, recover }
-      else if (phase !== 'done') {
+      if (phase === 'probing') {
+        failure ??= { reason, recover }
+        if (held) promote(held.value)
+      } else if (phase !== 'done') {
         cancel()
         return recover()
       }

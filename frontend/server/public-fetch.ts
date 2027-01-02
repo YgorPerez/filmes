@@ -2,9 +2,8 @@
 // has to be a public one, each redirect too (#3602, #3619). A failure says how
 // it failed, and never where.
 import { lookup } from 'node:dns/promises'
-import { safeAddress } from './direct-http'
 import { errorCode } from './error-code'
-import { addressOf, publicAddress } from './public-address'
+import { addressOf, publicAddress, safeAddress } from './public-address'
 
 const MOST_REDIRECTS = 3
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
@@ -80,19 +79,30 @@ export async function fetchPublic(
     headers: Record<string, string>
     signal: AbortSignal
     ours?: true
+    allowRequest?: (url: URL) => boolean
   },
 ) {
-  const { ours, ...request } = asked
+  const { ours, allowRequest, ...request } = asked
   let url = ours ? new URL(start) : safeAddress(start)
   for (let hops = 0; ; hops++) {
     if (!url) throw new LinkFailure('unsafe')
+    if (allowRequest && !allowRequest(url)) throw new LinkFailure('addon')
     if (!ours || hops > 0) await checkName(url, asked.signal)
     const reply = await fetch(url.href, { ...request, redirect: 'manual' })
     if (!REDIRECTS.has(reply.status)) return { reply, url }
     // Only where it leads counts; an error here loses nothing.
     reply.body?.cancel().catch(() => {})
     if (hops === MOST_REDIRECTS) throw new LinkFailure('redirects')
-    url = safeAddress(reply.headers.get('location'), url)
+    const next = safeAddress(reply.headers.get('location'), url)
+    if (allowRequest && next && next.origin !== url.origin) {
+      // Only transport headers survive a change of origin.
+      request.headers = Object.fromEntries(
+        Object.entries(request.headers).filter(([name]) =>
+          /^(?:range|accept-encoding|if-match)$/i.test(name),
+        ),
+      )
+    }
+    url = next
   }
 }
 
@@ -107,7 +117,11 @@ export const HEADER_REQUEST = {
 
 /** The first bytes of a reply, at most `most`: the rest is refused. Undefined
  * for a reply that is not the start of the file. */
-export async function headerBytes(reply: Response, most = READ_BYTES) {
+export async function headerBytes(
+  reply: Response,
+  most = READ_BYTES,
+  complete?: (prefix: Uint8Array) => boolean,
+) {
   const fromStart =
     reply.status === 200 ||
     (reply.status === 206 &&
@@ -116,13 +130,24 @@ export async function headerBytes(reply: Response, most = READ_BYTES) {
     await reply.body?.cancel()
     return undefined
   }
-  const chunks: Uint8Array[] = []
+  // Grow geometrically so even byte-sized chunks cost linear work. Clip
+  // before copying or checking completion if the host ignored Range.
+  let bytes = new Uint8Array()
   let length = 0
   // Leaving the loop cancels the body.
   for await (const chunk of reply.body ?? []) {
-    chunks.push(chunk)
-    length += chunk.length
-    if (length >= most) break
+    const part = chunk.subarray(0, most - length)
+    const next = length + part.length
+    if (next > bytes.length) {
+      const larger = new Uint8Array(
+        Math.min(most, Math.max(next, bytes.length * 2)),
+      )
+      larger.set(bytes)
+      bytes = larger
+    }
+    bytes.set(part, length)
+    length = next
+    if (complete?.(bytes.subarray(0, length)) || length >= most) break
   }
-  return new Uint8Array(Buffer.concat(chunks).subarray(0, most))
+  return bytes.subarray(0, length)
 }

@@ -4,6 +4,8 @@ import android.app.AlertDialog
 import android.app.Application
 import org.robolectric.shadows.ShadowAlertDialog
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -32,6 +34,22 @@ import org.robolectric.annotation.Config
 class PickOverTheFilmTest {
     @get:Rule val screens = Screens()
 
+    @Test
+    @Config(sdk = [25])
+    fun aPendingPickDrawsAndSchedulesItsNextFrameOnNougat() {
+        val mark = ChangingMark(RuntimeEnvironment.getApplication())
+        mark.setBounds(0, 0, 100, 100)
+        var scheduled = false
+        val host = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) { scheduled = false }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) { scheduled = true }
+        }
+        mark.callback = host
+        mark.draw(Canvas())
+        assertTrue(scheduled)
+    }
+
     private class File(val n: Int, val height: Int, val audio: String = "de") {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
@@ -47,11 +65,11 @@ class PickOverTheFilmTest {
     /** What the server asks this device to read of each file. */
     private var needs = emptyList<String>()
 
-    private fun source(file: File) = JSONObject().put("subtitleNeeds", JSONArray(needs))
+    private fun source(file: File, listed: List<File> = files) = JSONObject().put("subtitleNeeds", JSONArray(needs))
         .put("subtitleFile", JSONObject("""{"query":{"hash":"8e245d9679d31e12","size":1812,"language":"pt-BR"},"delay":0}"""))
         .put("url", file.url).put("next", file.n).put("fileId", file.id)
-        .put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
-        .put("sourceDetails", JSONArray(files.map {
+        .put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(listed.map { it.n }))
+        .put("sourceDetails", JSONArray(listed.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
         }))
 
@@ -59,19 +77,28 @@ class PickOverTheFilmTest {
 
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
-                         start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+                         start: JSONObject = source(playing), episode: Boolean = false, opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         // Independent phone and TV cases share storage inside a single test.
         if (kept() != null && kept() != playing.height)
             KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",$item
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
-        viewing.answers(start)
+        // The episode is already playing when the higher qualities become available.
+        viewing.answers(if (episode) source(playing, listOf(playing)).put("more", true) else start)
         opened(viewing)
         ready()
+        if (episode) {
+            val (request, answer) = viewing.beside.single()
+            assertTrue(request.getBoolean("list"))
+            answer(JSONObject().put("sources", start.getJSONArray("sources")).put("sourceDetails", start.getJSONArray("sourceDetails")))
+            idle()
+            assertEquals(playing.url, viewing.player().url)
+        }
         film = PlayerEvents.listener
         viewing.player().seekTo(17_000)
         return viewing
@@ -659,6 +686,26 @@ class PickOverTheFilmTest {
         idle()
         assertEquals("Continua em 720p.", other.notice())
         assertEquals(playing.url, other.player().url)
+    }
+
+    @Test fun anEpisodeNeedsAPictureOfTheRequestedSizeBeforeReplacingTheFilm() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv, episode = true)
+        viewing.quality("4K")
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
+        viewing.finds(best)
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+        screens.close(viewing)
+    }
+
+    @Test fun aFailed4kEpisodeDoesNotReplace720pWith1080p() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv, episode = true)
+        viewing.quality("4K")
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
+        viewing.answers(source(better).put("failures", JSONObject().put(best.id, "no_source")))
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
+        screens.close(viewing)
     }
 
     @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() = listOf(false, true).forEach { tv ->

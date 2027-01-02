@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"math/cmplx"
@@ -45,9 +44,6 @@ const (
 	// Below this mean power a frame is silence.
 	fingerprintSilence = 1e-9
 	fingerprintPath    = "/filmes/fingerprint"
-	// Twice the speed of playback: ahead of the player, without fetching the
-	// whole torrent at once.
-	fingerprintReadRate = "2"
 )
 
 var (
@@ -163,8 +159,9 @@ type Decode func(ctx context.Context, input string) (io.ReadCloser, error)
 type Fingerprints struct {
 	Dir    string
 	Engine func() *url.URL
-	// Decode is nil without ffmpeg: then there is no fingerprint.
-	Decode Decode
+	// Points reads the file to its end. It is nil without ffmpeg: then there is
+	// no fingerprint.
+	Points func(ctx context.Context, input string) ([]uint32, error)
 	Keep   int
 	Start  func(func())
 
@@ -172,6 +169,7 @@ type Fingerprints struct {
 	running string
 	cancel  context.CancelFunc
 	failed  map[string]bool
+	cuts    cuts
 }
 
 // Reading is what the player learns: points once done, base64 of
@@ -186,11 +184,11 @@ func (f *Fingerprints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if f.Decode == nil {
+	if f.Points == nil {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
-	input, identity, err := playedFile(f.Engine(), r.URL.Query().Get("src"))
+	input, identity, err := lastFile(f.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
@@ -238,7 +236,14 @@ func (f *Fingerprints) ensure(key, input string) {
 		if f.running == key {
 			f.running, f.cancel = "", nil
 		}
+		if err == nil {
+			delete(f.cuts, key)
+		}
 		if err != nil && ctx.Err() == nil {
+			if f.cuts.again(key, err) {
+				logf("fingerprint: %s will be read again: %v", key, err)
+				return
+			}
 			logf("fingerprint: giving up on %s: %v", key, err)
 			if f.failed == nil {
 				f.failed = map[string]bool{}
@@ -249,14 +254,7 @@ func (f *Fingerprints) ensure(key, input string) {
 }
 
 func (f *Fingerprints) read(ctx context.Context, key, input string) error {
-	audio, err := f.Decode(ctx, input)
-	if err != nil {
-		return err
-	}
-	points, err := fingerprintOf(audio)
-	if closed := audio.Close(); err == nil {
-		err = closed
-	}
+	points, err := f.Points(ctx, input)
 	if err != nil {
 		return err
 	}
@@ -336,35 +334,30 @@ func writeJSON(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-// FFmpegDecode decodes the audio with the ffmpeg at bin: the first audio
-// track, mixed to mono at 11025 Hz, read at twice the speed of playback.
-func FFmpegDecode(bin string) Decode {
-	return func(ctx context.Context, input string) (io.ReadCloser, error) {
-		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-			"-protocol_whitelist", "http,https,tcp,tls",
-			"-readrate", fingerprintReadRate, "-i", input,
-			"-map", "0:a:0", "-vn", "-ac", "1", "-ar", fmt.Sprint(FingerprintRate),
-			"-f", "s16le", "-")
-		hideChild(cmd)
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, err
-		}
-		if err := cmd.Start(); err != nil {
-			return nil, err
-		}
-		return &decoding{ReadCloser: out, cmd: cmd}, nil
-	}
-}
-
 type decoding struct {
 	io.ReadCloser
-	cmd *exec.Cmd
+	cmd   *exec.Cmd
+	input inputWatch
 }
 
-// Close waits for ffmpeg: a file it could not read is an error, not a short
-// fingerprint.
+func decode(cmd *exec.Cmd, out io.ReadCloser) (io.ReadCloser, error) {
+	d := &decoding{ReadCloser: out, cmd: cmd}
+	cmd.Stderr = &d.input
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// Close waits for ffmpeg: a file it could not read, or not to its end, is an
+// error, not a short fingerprint.
 func (d *decoding) Close() error {
 	_ = d.ReadCloser.Close()
-	return d.cmd.Wait()
+	if err := d.cmd.Wait(); err != nil {
+		return err
+	}
+	if d.input.cut {
+		return errInputCut
+	}
+	return nil
 }

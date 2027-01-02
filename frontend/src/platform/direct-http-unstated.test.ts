@@ -3,6 +3,7 @@ import {
   at,
   video,
   type Answer,
+  type Probe,
   logged,
   later,
   casa,
@@ -739,15 +740,75 @@ test('an unstated link is read too: it plays ahead of a lower one that names her
     }
 })
 
-test('unstated links leave enough of what a play asks for to the one that names her language, and the best of them plays without it (#3778)', async () => {
-  const unstatedLinks = [1, 2, 3, 4, 5].map((n) =>
+test('the app names the language of the profile on every play: a 2160p whose tracks come late still plays before a lower link that proves it, and not for a voice she picked (#6078)', async () => {
+  const late: Probe = (one, signal) =>
+    one.method === 'HEAD' || !one.url.endsWith('late.mkv')
+      ? mkvs({ 'late.mkv': inMkv(), 'pt.mkv': inMkv('por') })(one, signal)
+      : new Promise((_, reject) =>
+          signal.addEventListener('abort', () =>
+            reject(signal.reason as Error),
+          ),
+        )
+  const links = [
+    link('late.mkv', { name: '2160p', title: 'Filme' }),
+    link('pt.mkv', { name: '720p', title: 'Filme' }),
+  ]
+  const { device } = await casa(useFixture(), links, { probe: late })
+  const plays = async (audio: string) => {
+    forgetDirectLinks()
+    return (await device({ audio, requestedAudio: 'pt-BR' })).url
+  }
+  expect(await plays('pt-BR')).toBe(at('late.mkv'))
+  expect(await plays('de')).toBe(at('pt.mkv'))
+})
+
+function firstEvaluation(reply: Response) {
+  const evidence = JSON.parse(
+    reply.headers.get('Finder-Discovery') ?? 'null',
+  ) as {
+    providers: { evaluation: unknown }[]
+  }
+  return evidence.providers[0]?.evaluation
+}
+
+test('a direct fallback counts its wrong language once on both fresh and cached tracks (#5809)', async () => {
+  const { deviceResponse } = await casa(useFixture(), [link('other.mkv')], {
+    files: [],
+    probe: mkvs({ 'other.mkv': inMkv('eng') }),
+  })
+  for (const play of ['fresh', 'cached']) {
+    const reply = await deviceResponse({ play })
+    expect(await reply.json()).toMatchObject({ url: at('other.mkv') })
+    expect(firstEvaluation(reply)).toMatchObject({
+      wrongLanguage: 1,
+      missedInspection: 0,
+    })
+  }
+})
+
+const unstatedLinks = (count = 5) => [
+  ...Array.from({ length: count }, (_, i) => i + 1).map((n) =>
     link(`unstated${n}.mp4`, { name: '2160p', title: 'Filme' }),
-  )
-  const { device, hooks } = await casa(
-    useFixture(),
-    [...unstatedLinks, link('pt.mp4', { name: '720p' })],
-    {},
-  )
+  ),
+  link('pt.mp4', { name: '720p' }),
+]
+
+test('the inspection limit counts skipped links without counting extra attempts (#5809)', async () => {
+  const { deviceResponse } = await casa(useFixture(), unstatedLinks(9), {
+    files: [],
+  })
+  const reply = await deviceResponse({ play: 'limited-links' })
+  expect(await reply.json()).toMatchObject({ url: at('pt.mp4') })
+  // Three, the four that have their turn before a lower one (#6078), and that one.
+  expect(firstEvaluation(reply)).toMatchObject({
+    attempted: 8,
+    missedInspection: 9,
+    wrongLanguage: 0,
+  })
+})
+
+test('unstated links leave enough of what a play asks for to the one that names her language, and the best of them plays without it (#3778)', async () => {
+  const { device, hooks } = await casa(useFixture(), unstatedLinks(), {})
   expect(await device({ play: 'unstated-links' })).toMatchObject({
     url: at('pt.mp4'),
   })
@@ -768,4 +829,20 @@ test('a link that names her language goes ahead of an unstated file of the same 
     expect(await device()).toMatchObject({ url: plays })
     closeFileTracks()
   }
+})
+
+test('the last unstated file of a debrid is not exempt from the limit: a 480p does not play past the better ones left (#6078)', async () => {
+  const letters = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+  // Six are read and say nothing, two are left unasked, and the 480p is last.
+  const held = letters.map((letter, i): [string, Listed] => [
+    letter,
+    unstated(i < 6 ? undefined : 'por', i < 8 ? '1080p' : '480p'),
+  ])
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-unstated-limit',
+    held,
+  })
+  const played = await device({ play: 'p'.repeat(16) })
+  expect(played).toMatchObject({ status: 200, url: cdn('1') })
+  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
 })

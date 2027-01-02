@@ -846,7 +846,10 @@ export {
 export { PIN_PROOF_MS } from './households/pin-salt.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
-export { originalLanguages } from './catalog/original-languages.ts'
+export {
+  originalLanguages,
+  playedLanguages,
+} from './catalog/original-languages.ts'
 export { titleLength } from './catalog/title-length.ts'
 export {
   childMayPlay,

@@ -16,17 +16,63 @@ const CUES = 0x1c53bb6b
 const ATTACHMENTS = 0x1941a469
 const MAX_BYTES = 16 * 1024 * 1024
 const MAX_BLOCK = 4096
+/** A reading ends once this long passes without a byte, however long it takes
+ * while they come: a slow link is not a broken one (#6057). */
+const QUIET_MS = 15_000
 const decoder = new TextDecoder()
 type Ranges = FileEnds & { remaining?: number }
 
-/** Bytes from a bounded range only. Some hosts ignore the range. */
+/** Reads the bytes from `from` up to `end`, giving `take` each piece as it
+ * comes. Some hosts ignore the range. */
+async function download(
+  { size, url, fetcher }: FileEnds,
+  from: number,
+  end: number,
+  signal: AbortSignal,
+  take: (piece: Uint8Array) => void,
+) {
+  const quiet = new AbortController()
+  const silent = () => quiet.abort(new DOMException('quiet', 'TimeoutError'))
+  let timer = setTimeout(silent, QUIET_MS)
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  const both = AbortSignal.any([signal, quiet.signal])
+  try {
+    const response = await fetcher(url, {
+      headers: { range: 'bytes=' + from + '-' + (end - 1) },
+      signal: both,
+    })
+    reader = response.body?.getReader()
+    if (
+      !reader ||
+      response.status !== 206 ||
+      response.headers.get('content-range') !==
+        'bytes ' + from + '-' + (end - 1) + '/' + size
+    )
+      throw new Error('ass_range')
+    for (let left = end - from; left > 0;) {
+      const next = await reader.read()
+      both.throwIfAborted()
+      if (next.done || next.value.length > left) throw new Error('ass_range')
+      clearTimeout(timer)
+      timer = setTimeout(silent, QUIET_MS)
+      take(next.value)
+      left -= next.value.length
+    }
+  } finally {
+    clearTimeout(timer)
+    // One that already failed fails its cancel too, for the same reason.
+    await reader?.cancel().catch(() => undefined)
+  }
+}
+
+/** Bytes from a bounded range only. */
 async function bytes(
   file: Ranges,
   from: number,
   length: number,
   signal: AbortSignal,
 ) {
-  const { head, tail, size, url, fetcher } = file
+  const { head, tail, size } = file
   const end = Math.min(size, from + length)
   if (
     !Number.isSafeInteger(from) ||
@@ -42,34 +88,13 @@ async function bytes(
     file.remaining -= end - from
     if (file.remaining < 0) throw new Error('ass_size')
   }
-  const response = await fetcher(url, {
-    headers: { range: 'bytes=' + from + '-' + (end - 1) },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-  })
-  const reader = response.body?.getReader()
-  if (
-    !reader ||
-    response.status !== 206 ||
-    response.headers.get('content-range') !==
-      'bytes ' + from + '-' + (end - 1) + '/' + size
-  ) {
-    await reader?.cancel()
-    throw new Error('ass_range')
-  }
   const result = new Uint8Array(end - from)
   let at = 0
-  try {
-    while (at < result.length) {
-      const next = await reader.read()
-      if (next.done || next.value.length > result.length - at)
-        throw new Error('ass_range')
-      result.set(next.value, at)
-      at += next.value.length
-    }
-    return result
-  } finally {
-    await reader.cancel()
-  }
+  await download(file, from, end, signal, (piece) => {
+    result.set(piece, at)
+    at += piece.length
+  })
+  return result
 }
 
 /** The element header is at most twelve bytes. */
@@ -123,7 +148,7 @@ function attached(data: Uint8Array) {
       continue
     const font = child(file.body, 0x465c)
     if (font?.length) fonts.push(font.slice())
-    if (fonts.length > 128) throw new Error('ass_fonts')
+    if (fonts.length > 128) throw new Error('ass_count')
   }
   return fonts
 }
@@ -302,18 +327,94 @@ function canonical(language: string) {
   }
 }
 
-export type EmbeddedAss = {
-  read(
-    seconds: number,
-    signal: AbortSignal,
-  ): Promise<{
-    script: string
-    fonts: Uint8Array[]
-    fontFailure?: string
-  }>
+/** The fonts attached to a file. They may be more than ten seconds of a slow
+ * link, so nothing waits for them, and a reading that stops goes on from the
+ * byte where it was (#6057). */
+export type EmbeddedFonts = {
+  /** Every font, or a failure: `ass_size`, `ass_index`, `ass_count` and
+   * `ass_range` say what is wrong with the answer. */
+  read(signal: AbortSignal): Promise<Uint8Array[]>
+  /** Nothing is left to ask the network for. */
+  readonly here: boolean
+  /** How many bytes of them came so far. */
+  readonly held: number
+  /** The share of the file that comes before its first picture because of
+   * them: a browser takes it for film it holds. */
+  readonly lead: number
 }
 
-function reader(file: FileEnds, segment: Uint8Array) {
+export type EmbeddedAss = {
+  /** The lines around `seconds`. */
+  read(seconds: number, signal: AbortSignal): Promise<{ script: string }>
+  /** None when the file has no attachments. */
+  fonts?: EmbeddedFonts
+}
+
+/** What came of a file's attachments: the bytes until all are here, then the
+ * fonts in them. */
+type Attached = { held: number; bytes?: Uint8Array; fonts?: Uint8Array[] }
+
+/** The last file whose fonts were read, by its hash: a new link to it does not
+ * read them again. */
+let last: { hash: string; attached: Attached } | undefined
+
+function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
+  const own: Attached = { held: 0 }
+  const known = () =>
+    hash !== undefined && last?.hash === hash ? last.attached : own
+  // Those before the first picture are listed in the head of the file.
+  const [first] = elements(file.head.subarray(offset))
+  const lead = first?.id === ATTACHMENTS ? (offset + first.size) / file.size : 0
+  // The two ends already read may have them whole.
+  const back = offset - (file.size - file.tail.length)
+  const [near] = back < 0 ? [first] : elements(file.tail.subarray(back))
+  const inside = near?.id === ATTACHMENTS && near.whole ? near.body : undefined
+  /** Where the attachments start, how long they are and their first bytes. */
+  let place: Awaited<ReturnType<typeof locate>> | undefined
+  async function locate(signal: AbortSignal) {
+    const start = await bytes(file, offset, MAX_BLOCK, signal)
+    const [element] = elements(start)
+    if (element?.id !== ATTACHMENTS) throw new Error('ass_index')
+    const from = offset + element.body.byteOffset - start.byteOffset
+    const { size, body } = element
+    if (!(size <= MAX_BYTES)) throw new Error('ass_size')
+    if (from + size > file.size) throw new Error('ass_index')
+    return { from, size, body }
+  }
+  return {
+    lead: lead < 1 ? lead : 0,
+    get here() {
+      return Boolean(inside ?? known().fonts)
+    },
+    get held() {
+      return known().held
+    },
+    async read(signal) {
+      const now = known()
+      if (now.fonts) return now.fonts
+      if (hash !== undefined) last = { hash, attached: now }
+      if (inside) return (now.fonts = attached(inside))
+      const { from, size, body } = (place ??= await locate(signal))
+      const whole = (now.bytes ??= new Uint8Array(size))
+      if (!now.held) whole.set(body)
+      now.held ||= body.length
+      // Never a byte or two alone: a source answers `bytes=0-0` with the length
+      // of all the rest of the file.
+      let at = Math.min(now.held, Math.max(0, size - MAX_BLOCK))
+      if (now.held < size)
+        await download(file, from + at, from + size, signal, (piece) => {
+          whole.set(piece, at)
+          at += piece.length
+          now.held = Math.max(now.held, at)
+        })
+      now.fonts = attached(whole)
+      now.bytes = undefined
+      return now.fonts
+    },
+  }
+}
+
+function reader(file: FileEnds, segment: Uint8Array, hash?: string) {
   const base = segment.byteOffset - file.head.byteOffset
   const info = child(segment, 0x1549a966)
   const scale = ((info && uint(info, 0x2ad7b1)) ?? 1000000) / 1000000
@@ -323,19 +424,9 @@ function reader(file: FileEnds, segment: Uint8Array) {
   }
   const attachments = location(ATTACHMENTS)
   const seek = location(CUES)
-  let fontFailure: string | undefined
-  let fonts: Uint8Array[] | undefined
+  const fonts =
+    attachments === undefined ? undefined : fontsAt(file, attachments, hash)
   let cues: Cue[] | undefined
-  async function readFonts(signal: AbortSignal) {
-    if (fonts || attachments === undefined) return
-    try {
-      fonts = attached(await part(file, attachments, ATTACHMENTS, signal))
-    } catch {
-      signal.throwIfAborted()
-      fontFailure = 'ass_font_read'
-      fonts = []
-    }
-  }
   return (track: number, header: string): EmbeddedAss => {
     const previous = new Map<number, string[]>()
     let all: string[] | undefined
@@ -355,38 +446,63 @@ function reader(file: FileEnds, segment: Uint8Array) {
       return all
     }
     return {
+      fonts,
       async read(seconds, signal) {
-        await readFonts(signal)
         const events = await readLines(seconds, signal)
-        return {
-          script: [header, ...events, ''].join('\n'),
-          fonts: fonts ?? [],
-          fontFailure,
-        }
+        return { script: [header, ...events, ''].join('\n') }
       },
     }
   }
 }
 
-export function assTracks(file: FileEnds) {
+/** The number and the header of an ASS track the page draws. One without a
+ * header, or whose lines are packed (`ContentEncodings`), it cannot read: it
+ * would be listed and show nothing. */
+function drawn(track: Uint8Array) {
+  if (text(track, 0x86) !== 'S_TEXT/ASS' || child(track, 0x6d80)) return
+  const number = uint(track, 0xd7)
+  const header = text(track, 0x63a2)
+  return number && header ? { number, header } : undefined
+}
+
+/** Subtitles that are pictures: neither the page nor the Motor shows them. */
+const PICTURES = ['S_HDMV/PGS', 'S_VOBSUB', 'S_DVBSUB']
+
+/** Whether nothing of the subtitles of a Matroska file is lost with it played
+ * as it is (#6014): the page draws each of them (`assTracks`), or it is a
+ * picture. Only the Motor takes any other out of the file. False when `head`
+ * does not hold the whole list of tracks. */
+export function showsSubtitles(head: Uint8Array) {
+  const [, segment] = elements(head)
+  if (segment?.id !== 0x18538067) return false
+  const tracks = [...elements(segment.body)].find(({ id }) => id === 0x1654ae6b)
+  if (!tracks?.whole) return false
+  return [...elements(tracks.body)].every(({ id, body }) => {
+    if (id !== 0xae) return true
+    const codec = text(body, 0x86) ?? ''
+    const isSubtitle = uint(body, 0x83) === 0x11 || /^S_|^D_WEBVTT/.test(codec)
+    return !isSubtitle || PICTURES.includes(codec) || drawn(body) !== undefined
+  })
+}
+
+/** The ASS tracks of `file`; `hash` tells the same one from another link. */
+export function assTracks(file: FileEnds, hash?: string) {
   const [, segment] = elements(file.head)
   if (segment?.id !== 0x18538067) return []
-  const embedded = reader(file, segment.body)
+  const embedded = reader(file, segment.body, hash)
   const tracks = child(segment.body, 0x1654ae6b)
   if (!tracks) return []
   return [...elements(tracks)].flatMap(({ id, body }) => {
-    if (id !== 0xae || text(body, 0x86) !== 'S_TEXT/ASS') return []
-    const track = uint(body, 0xd7)
-    const header = text(body, 0x63a2)
-    if (!track || !header) return []
+    const track = id === 0xae && drawn(body)
+    if (!track) return []
     const language = text(body, 0x22b59d) || text(body, 0x22b59c) || 'und'
     return [
       {
         language: canonical(language),
         label: text(body, 0x536e),
         forced: uint(body, 0x55aa) === 1,
-        embedded: embedded(track, header),
-        url: 'ass:' + track,
+        embedded: embedded(track.number, track.header),
+        url: 'ass:' + track.number,
       },
     ]
   })

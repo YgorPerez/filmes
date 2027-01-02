@@ -70,10 +70,17 @@ export type FailedTitle = TvTitle & { why: string }
 /** The button of the loading screen that leaves the title, on every TV. */
 export const CANCEL = 'Cancelar'
 /** `choices`: the buttons of its loading screen, in its words (#3999), and
- * `pick`, what it asks with them (#4920). */
+ * `pick`, what it asks with them (#4920). `held`: a film that waits for its
+ * only file, which the phone still pauses and jumps in (#6050). */
 export type LoadingTitle = TvTitle & {
   choices?: readonly string[]
   pick?: string
+  held?: Playback
+}
+/** What a remote controls now: what plays, or the film that waits. */
+export function controlled(frame?: RemoteFrame) {
+  if (frame?.type === 'state') return frame
+  return frame?.type === 'idle' ? frame.loading?.held : undefined
 }
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
@@ -343,7 +350,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
   let received = 0
   const fresh = () => now() - received < 10000
-  const state = () => (fresh() && last?.type === 'state' ? last : undefined)
+  const state = () => (fresh() ? controlled(last) : undefined)
   function consume(basis: Playback | undefined, type: string, fields?: object) {
     const current = state()
     if (

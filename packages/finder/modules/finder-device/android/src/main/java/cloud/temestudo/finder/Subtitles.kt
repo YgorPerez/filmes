@@ -162,7 +162,7 @@ private const val CHUNK = 65536L
 
 /** The OpenSubtitles hash of the file at [url] and its size, from its first and last 64 KiB. */
 internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone? = null,
-                      chapterFailed: (Exception) -> Unit = {}, chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
+                      chapterFailed: (Exception) -> Unit = {}, reads: RaceCancel? = null, chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
     fun inspect(first: ByteArray, length: Long, read: (Long, Long) -> ByteArray) {
         if (chapters == null) return
         try {
@@ -171,10 +171,12 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
             chapterFailed(error)
         }
     }
+    reads?.checkActive()
     val length = video?.length?.invoke()
     if (video != null && length != null) {
         val count = minOf(CHUNK, length)
         fun read(start: Long, size: Long = count): ByteArray {
+            reads?.checkActive()
             val source = video.createDataSource()
             try {
                 source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), start, size))
@@ -189,7 +191,8 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
     }
     fun range(from: Long, to: Long): Pair<String?, ByteArray> {
         val request = Request.Builder().url(url).header("Range", "bytes=$from-$to").build()
-        return client.newCall(request).readRange(to - from + 1)
+        reads?.checkActive()
+        return client.newCall(request).also { reads?.onCancel(it::cancel) }.readRange(to - from + 1)
     }
     val (contentRange, head) = range(0, CHUNK - 1)
     val size = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: error("size")
@@ -238,7 +241,10 @@ private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String,
 internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSONObject? = null): JSONObject {
     val ask = JSONObject(body.toString())
     profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
-    source?.let { playingRelease(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { ask.put("release", it) }
+    source?.let { playingDetail(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { detail ->
+        detail.release?.let { ask.put("release", it) }
+        detail.inlineSubtitles?.let { ask.put("inline", it) }
+    }
     return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
 }
 
@@ -250,13 +256,18 @@ internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSO
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
-    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null, chapterFailed: (Exception) -> Unit = {}
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null,
+    reads: RaceCancel? = null, chapterFailed: (Exception) -> Unit = {}
 ): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
     var chapters: JSONObject? = null
-    runCatching { fileHash(quick, url, video, chapterFailed) { chapters = it } }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
-    val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
+    runCatching { fileHash(quick, url, video, chapterFailed, reads) { chapters = it } }
+        .onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
+        .onFailure { LinkSource.say("subtitle hash, ${it.javaClass.simpleName},", 0, 0) }
+    if (reads?.cancelled == true) return FoundSubtitles(emptyList())
+    val answer = runCatching { requests.subtitles(token, query, reads) }
+        .onFailure { LinkSource.say("subtitles, ${it.javaClass.simpleName},", 0, 0) }.getOrNull()
     val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
     return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs, chapters)
 }

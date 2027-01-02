@@ -18,7 +18,7 @@ import {
   type AudioLists,
   type SubtitleLists,
 } from './language-lists.ts'
-import { audioRole } from './embedded-audio.ts'
+import { dialogueOf } from './audio-role.ts'
 import {
   brazilian,
   signs,
@@ -27,6 +27,7 @@ import {
   type ListedTrack,
   type SubtitleOrigin,
 } from './subtitles.ts'
+import { UNHEARD_VOICE } from './unheard-voices.ts'
 import { voiceRows, type VoiceRow, type VoiceTrack } from './voice-labels.ts'
 
 /** One track of a language. `spoken` is its label with the language told in
@@ -34,6 +35,8 @@ import { voiceRows, type VoiceRow, type VoiceTrack } from './voice-labels.ts'
 export type LanguageVersion = {
   value: string
   label: string
+  /** It does not play here (#6109). */
+  disabled?: boolean
   note?: string
   spoken?: string
   mark?: LanguageMark
@@ -128,7 +131,11 @@ export type VoiceLine = LanguageLine & {
 
 export type Voices = {
   /** The file's own tracks, once they are known. */
-  tracks: readonly (VoiceTrack & { value: string })[]
+  tracks: readonly (VoiceTrack & {
+    value: string
+    /** Nothing on this computer decodes it (#6109). */
+    unheard?: boolean
+  })[]
   /** The track that plays. */
   on?: string
   /** What the file says it speaks, for one whose tracks are not known. */
@@ -178,18 +185,10 @@ function dialogue<T extends VoiceTrack>(
   tracks: readonly T[],
   hers: readonly string[],
 ) {
-  const spoken = tracks.filter(
-    ({ role, label }) =>
-      !['commentary', 'description'].includes(
-        role ?? audioRole({ name: label }),
-      ),
-  )
   return (
-    spoken.find(({ language }) =>
+    tracks.find(({ language }) =>
       hers.some((code) => code.toLowerCase() === language?.toLowerCase()),
-    ) ??
-    spoken[0] ??
-    tracks[0]!
+    ) ?? tracks[0]!
   )
 }
 
@@ -225,7 +224,11 @@ export function voiceLines(voices: Voices) {
     .map((track, index) => ({
       track,
       language: baseOf(track.language),
-      row: { value: track.value, ...rows[index]! },
+      row: {
+        value: track.value,
+        ...rows[index]!,
+        ...(track.unheard && { note: UNHEARD_VOICE, disabled: true }),
+      },
     }))
     .filter(
       ({ track, language }) => track.value === playing || accepted(language),
@@ -246,7 +249,10 @@ export function voiceLines(voices: Voices) {
         audio?.some((tag) => baseOf(tag) === language),
       )?.next,
     }
-    if (!own.length) {
+    const spoken = dialogueOf(own.map(({ track }) => track))
+    const heard = spoken.filter((track) => !track.unheard)
+    // Another file has it, in a voice that may play here (#6109).
+    if (!heard.length && search.source !== undefined) {
       const [row] = voiceRows([{ position: 1, language }])
       return {
         value: SEARCH + language,
@@ -257,10 +263,7 @@ export function voiceLines(voices: Voices) {
     }
     const { value } =
       own.find(({ track }) => track.value === playing)?.track ??
-      dialogue(
-        own.map(({ track }) => track),
-        hers,
-      )
+      dialogue(heard.length ? heard : spoken, hers)
     const { row } = own.find(({ track }) => track.value === value)!
     return {
       ...row,

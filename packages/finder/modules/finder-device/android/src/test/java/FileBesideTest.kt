@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Surface
@@ -17,6 +18,9 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -115,6 +119,33 @@ class FileBesideTest {
         val ready = answer()
         assertEquals(aim, ready.at)
         assertNotNull(ready.player)
+    }
+
+    /** The film broke behind the place this one waits at: its player may look at what it holds before it is sent back (#5403). */
+    @Test fun aJumpBackToTheFilmsPlaceReadsNothingAgain() {
+        film = FilmPlace(5_000, moving = true)
+        open()
+        opens()
+        film = null
+        val shown = answer().player!!
+        val player = shown.player
+        assertTrue("${player.currentPosition}", player.currentPosition in 5_100..7_999)
+        player.settle()
+        var reads = 0
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadStarted(time: AnalyticsListener.EventTime, load: LoadEventInfo, media: MediaLoadData) { reads++ }
+        })
+        // Its thread is late: what it does each second while paused is due before the jump.
+        val late = CountDownLatch(1)
+        Handler(player.playbackLooper).post { late.await() }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        player.seekTo(5_000)
+        shown.backstage!!.enter(player)
+        late.countDown()
+        player.settle()
+        ends { player.playbackState == Player.STATE_READY }
+        assertEquals(5_000L, player.currentPosition)
+        assertEquals(0, reads)
     }
 
     @Test fun aPictureThatWaitsForTheFilmIsNotLeftForBeingSlow() {
@@ -284,7 +315,7 @@ class FileBesideTest {
         open()
         val ready = answer()
         assertEquals(before, Triple(playback.ahead, playback.cues, playback.subtitles))
-        ready.player!!.backstage!!.enter()
+        ready.player!!.backstage!!.enter(ready.player!!.player)
         assertNotSame(before.first, playback.ahead)
         assertNotSame(before.second, playback.cues)
         own.release()

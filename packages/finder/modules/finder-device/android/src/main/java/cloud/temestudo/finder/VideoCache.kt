@@ -27,9 +27,20 @@ import org.json.JSONObject
 private val LINK_HEADERS = listOf("Referer", "Origin", "User-Agent")
 
 /** What the resolver's [source] asks to be sent with its link; null when it asks for nothing. A key or a cookie never goes. */
-internal fun linkHeaders(source: JSONObject): Map<String, String>? = source.optJSONObject("headers")?.let { asked ->
-    LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+internal fun linkHeaders(source: JSONObject, device: String?): Map<String, String>? {
+    val path = source.optString("url").removePrefix(ORIGIN)
+    if (device != null && source.optString("url") == ORIGIN + path && videoPath.matches(path)) {
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(device.encodeToByteArray(), "HmacSHA256"))
+        return mapOf(VIDEO_PROOF to android.util.Base64.encodeToString(mac.doFinal(path.encodeToByteArray()), android.util.Base64.NO_WRAP))
+    }
+    return source.optJSONObject("headers")?.let { asked ->
+        LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+    }
 }
+
+private const val VIDEO_PROOF = "X-Finder-Video"
+private val videoPath = Regex("/api/video/[A-Za-z0-9_-]{43}(?:[.]m3u8)?")
 
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
@@ -165,7 +176,7 @@ internal object VideoCache {
         if (file?.tag != null) {
             tag = file.tag
             size = file.size
-        } else probe.newCall(request).execute().use { response ->
+        } else probe.newCall(request).also { opening?.reads?.onCancel(it::cancel) }.execute().use { response ->
             if (response.code != 200 || response.cacheControl.noStore) return null
             tag = response.header("ETag")?.takeIf { it.matches(Regex("\"[^\"]+\"")) } ?: return null
             size = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
@@ -179,7 +190,7 @@ internal object VideoCache {
         val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
         val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
         val origin = DataSource.Factory {
-            val http = upstream.createDataSource()
+            val http = if (opening == null) upstream.createDataSource() else LinkSource(LinkSource.client, opening.reads, tag)
             object : DataSource by http {
                 override fun open(spec: DataSpec): Long {
                     val length = http.open(spec)
@@ -202,15 +213,15 @@ internal object VideoCache {
      * play, nothing is asked of the host for the bytes the device has. [link] is read at each opening.
      */
     private fun linked(app: Context, scope: String, bytes: Long, fileId: String?, keptUnder: String?,
-                       opening: OpeningBytes?, trace: PlaybackTrace?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
+                       opening: OpeningBytes?, trace: PlaybackTrace?, reads: RaceCancel?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val size = keptUnder?.substringBefore('/')?.toLongOrNull()
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
         val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
         val landing = Landing(opening)
         // What the device kept lasts a few seconds: the way to the rest opens meanwhile.
-        if (keptUnder != null && opening == null) landing.ahead(link())
-        val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
+        if (keptUnder != null && opening == null) landing.ahead(link(), reads)
+        val origin = DataSource.Factory { SizedLink(LinkSource(LinkSource.client, reads), size, link, landing) }
         val disk = CheckedRanges(shared(app, bytes))
         // A bounded read can cache the last span without telling Media3 where the file ends.
         // Otherwise reading through that span opens another range at EOF (#4977).
@@ -238,8 +249,8 @@ internal object VideoCache {
             last = link to address
         }
         /** Finds where [link] leads and leaves the connection open: one byte. */
-        fun ahead(link: String) = LinkSource.client.newCall(Request.Builder().url(link)
-            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).enqueue(object : okhttp3.Callback {
+        fun ahead(link: String, reads: RaceCancel?) = LinkSource.client.newCall(Request.Builder().url(link)
+            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).also { reads?.onCancel(it::cancel) }.enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.use {
                     if (it.code != 206) return@use
@@ -289,7 +300,7 @@ internal object VideoCache {
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
                link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null,
-               trace: PlaybackTrace? = null): Phone {
+               trace: PlaybackTrace? = null, reads: RaceCancel? = opening?.reads): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
@@ -299,7 +310,7 @@ internal object VideoCache {
         val cached by lazy {
             runCatching {
                 if (!torrent && (fileId != null || keptUnder != null))
-                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace) { phone.link ?: link }
+                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace, reads) { phone.link ?: link }
                         ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null
@@ -307,11 +318,15 @@ internal object VideoCache {
                 // Only the port changes on restart. Check the persisted bytes again on every hit.
                 if (file == null || kept == null) return@runCatching null
                 keys.merge(file, setOf(kept)) { a, b -> a + b }
-                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(EngineUpstream(DefaultHttpDataSource.Factory()))
+                // Cancel the individual socket even while a subtitle hash is blocked in readToEnd.
+                // The reader thread still closes the cache span and the shared cache stays open.
+                val upstream = if (reads == null) DefaultHttpDataSource.Factory()
+                    else DataSource.Factory { LinkSource(LinkSource.client, reads) }
+                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(EngineUpstream(upstream))
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
-        val plain = opening?.over(other) ?: other
+        val plain = opening?.over(DataSource.Factory { LinkSource(LinkSource.client, reads) }) ?: other
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
@@ -321,6 +336,7 @@ internal object VideoCache {
                     active?.addTransferListener(listener)
                 }
                 override fun open(spec: DataSpec): Long {
+                    reads?.checkActive()
                     val main = spec.uri.toString() == url || spec.uri.toString() == link
                     val began = android.os.SystemClock.elapsedRealtime()
                     val video = if (main) cached?.second.also { if (phone.did != null) phone.did = if (it == null) "none" else "answered" } else null
@@ -345,8 +361,9 @@ internal object VideoCache {
             }
         }
         phone = Phone(BufferedReads(factory), kept) {
+            reads?.checkActive()
             cached?.first?.let { size ->
-                if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
+                if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).also { reads?.onCancel(it::cancel) }.execute().use {
                     if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
                 }
             } ?: opening?.file()?.size
@@ -365,7 +382,12 @@ internal object VideoCache {
         val finder = android.net.Uri.parse(ORIGIN).host
         val files = DefaultDataSource.Factory(context.applicationContext, DefaultHttpDataSource.Factory())
         val sending = ResolvingDataSource.Factory(files) { spec ->
-            if (spec.uri.host in listOf(finder, "127.0.0.1")) spec else spec.withAdditionalHeaders(headers)
+            when {
+                VIDEO_PROOF in headers -> if (spec.uri.toString().startsWith("$ORIGIN/api/video/"))
+                    spec.withAdditionalHeaders(headers) else spec
+                spec.uri.host in listOf(finder, "127.0.0.1") -> spec
+                else -> spec.withAdditionalHeaders(headers)
+            }
         }
         return Phone(BufferedReads(sending)) { null }.also { it.did = null }
     }

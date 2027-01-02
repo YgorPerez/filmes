@@ -27,6 +27,7 @@ import {
 import { onlyMotor, type MotorInstall } from './motor-install'
 import { MotorWay } from './motor-offer'
 import { focusPlayer, frameClass, revealFailure, tap } from './player-frame'
+import { SearchDetails } from './player-details'
 import { useWholePlayer } from './player-panel-shape'
 import { leaveWhole } from './player-whole'
 
@@ -157,6 +158,15 @@ const wouldFailAgain = ({
 
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
+  if (failure.offerAutomatic)
+    return (
+      <Button
+        disabled={player.pending}
+        onClick={going(() => player.chooseQuality())}
+      >
+        Usar qualidade automática
+      </Button>
+    )
   if (wouldFailAgain(failure)) return null
   const { discoverAgain, actions } = failure
   const second = actions?.includes('settings') || appOf(failure) || failure.last
@@ -201,7 +211,7 @@ export function PlayingFailure({
       >
         <AppWay failure={failure} />
         <PageWays failure={failure} household={household} />
-        {failure.actions?.includes('settings') && (
+        {(failure.offerAutomatic || failure.actions?.includes('settings')) && (
           <Retry player={player} failure={failure} />
         )}
       </div>
@@ -377,6 +387,7 @@ export function FailedPlayer(props: FailedProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />
           </div>
+          <SearchDetails reasons={player.searchReasons()} />
         </div>
       </div>
       {!whole && (

@@ -226,6 +226,7 @@ async function withQuestion(
 ) {
   // The app at one of her languages has the others to come.
   if (
+    originalOnly(body) ||
     !LEFT_WITH_NONE.includes(answer.status) ||
     body.requestedAudio !== undefined
   )

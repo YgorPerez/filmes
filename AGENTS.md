@@ -102,6 +102,7 @@ Converse em português. Quando o usuário entrega um lote inteiro ("resolve tudo
 
 ## Quando ler o resto
 
+- **Reteste pareado do Finder no Windows.** Mantenha o smoke e colete `Finder-Discovery` automaticamente a cada clique com `& "$env:USERPROFILE/stremio-analysis-5351/Reteste/Comparar.ps1" -Episodio bc -Frontend <caminho absoluto de frontend>`. Para conferir a coleta sem rede, acrescente `-Offline`.
 - `docs/agents/engine.md`: rodar um script de operação ou uma fonte sob demanda, e mudar o schema.
 - `docs/agents/operations.md`: mexer na VPS, no `db:pull`, no `users.sqlite` ou no backup da noite.
 - `docs/agents/failure-routine.md`: ligar, pausar ou ler a rotina das Falhas, e antes de pedir um lançamento de APK, que toma a trava dela.

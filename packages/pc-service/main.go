@@ -127,9 +127,13 @@ func run(args []string) error {
 		Remux: canRemux(filepath.Dir(self)),
 	}
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
-	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
-	gate.Listening = listening(layout.Data, filepath.Dir(self), engine.Base)
+	whole := wholeReader(layout.Data, filepath.Dir(self))
+	gate.Fingerprints = fingerprints(layout.Data, whole, engine.Base)
+	gate.Listening = listening(layout.Data, filepath.Dir(self), whole, engine.Base)
 	if bin, probe := findFFmpeg(filepath.Dir(self)), findFFprobe(filepath.Dir(self)); bin != "" && probe != "" {
+		episodes := &Episodes{FFmpeg: bin, Probe: probe, Engine: engine.Base}
+		defer episodes.shutdown()
+		gate.Episodes = episodes
 		gate.Cast = &Cast{Site: DefaultOrigin, FFmpeg: bin, Probe: probe, Engine: engine.Base}
 	}
 	gate.TVs = newTVs(filepath.Join(layout.Data, "tvs.json"), *tvApp)
@@ -190,24 +194,39 @@ func thumbnails(data, dir string, engine func() *url.URL) *Thumbnails {
 
 // fingerprints reads the audio with the same ffmpeg; without one, the
 // player keeps only IntroDB's markers.
-func fingerprints(data, dir string, engine func() *url.URL) *Fingerprints {
+func fingerprints(data string, whole *WholeReader, engine func() *url.URL) *Fingerprints {
 	f := &Fingerprints{Dir: filepath.Join(data, "fingerprints"), Engine: engine}
-	if bin := findFFmpeg(dir); bin != "" {
-		f.Decode = FFmpegDecode(bin)
+	if whole != nil {
+		f.Points = whole.Points
 	}
 	return f
+}
+
+// wholeReader reads a file once for the fingerprint and the embedded track; nil
+// without ffmpeg.
+func wholeReader(data, dir string) *WholeReader {
+	bin := findFFmpeg(dir)
+	if bin == "" {
+		return nil
+	}
+	whole := FFmpegWhole(bin)
+	whole.keepIn(filepath.Join(data, "reading"))
+	if probe := findFFprobe(dir); probe != "" {
+		whole.Tracks, whole.Alone = FFprobeTracks(probe), FFmpegExtract(bin)
+	}
+	return whole
 }
 
 // listening reads the speech and the embedded track for the subtitles
 // (#1945) with the same ffmpeg, and ffprobe; without ffmpeg, the site aligns
 // subtitles only by text.
-func listening(data, dir string, engine func() *url.URL) *Listening {
+func listening(data, dir string, whole *WholeReader, engine func() *url.URL) *Listening {
 	l := &Listening{Dir: filepath.Join(data, "listening"), Engine: engine}
 	if bin := findFFmpeg(dir); bin != "" {
 		l.Speech = FFmpegSpeech(bin)
 		if probe := findFFprobe(dir); probe != "" {
 			l.ffmpeg, l.ffprobe = bin, probe
-			l.Tracks, l.Extract = FFprobeTracks(probe), FFmpegExtract(bin)
+			l.Tracks, l.Extract = whole.List, whole.Extract
 		}
 	}
 	return l

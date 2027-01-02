@@ -6,6 +6,7 @@ import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { filmingVideo } from './filming-video.fixture'
 import { film } from './film-props.fixture'
 
 const file = (next: number, id: string) => ({
@@ -174,6 +175,24 @@ it('says the title, the last file, the version and the steps once the play ends,
     'media',
   ])
   expect(JSON.stringify(posted)).not.toContain('T0K3N')
+})
+
+it('says why the Motor gave no more of the film (#6022)', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await breaks()
+  act(() => player().segments.lost('segment_timeout', 504))
+  await breaks()
+  await settled()
+  const { report } = posted[0] as { report: { steps: Body[] } }
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({
+      step: 'episode_remux',
+      reason: 'segment_timeout',
+      status: 504,
+    }),
+  )
 })
 
 it('plays, recovers and fails the same with the reports on, off, refused or out of reach', async () => {
@@ -653,6 +672,48 @@ const playThrough = async ({ playTo }: Awaited<ReturnType<typeof screen>>) => {
 // happy-dom leaves the element's constants out.
 Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 
+it.each(['picture', 'transport'])(
+  'reports the missing first frame once, followed by a %s timeout',
+  async (timeout) => {
+    using _ = reporting()
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
+    })
+    try {
+      const { player } = open()
+      await act(() => player().play(0))
+      const { video, film } = filmingVideo({ frames: 'none' })
+      film.picture = false
+      await act(async () => {
+        player().attach(video)
+        await video.play()
+      })
+      await act(async () => void vi.advanceTimersByTime(16_000))
+      await settled()
+      expect(codes()).toEqual(['media_first_frame'])
+      expect((posted as Sent[])[0]?.report.steps).toContainEqual(
+        expect.objectContaining({ step: 'first_frame', reason: 'timeout' }),
+      )
+      if (timeout === 'transport') {
+        Object.defineProperties(video, {
+          readyState: { value: 2 },
+          buffered: { value: { length: 0 } },
+        })
+      }
+      await act(async () => void vi.advanceTimersByTime(16_000))
+      await settled()
+      expect(player().source?.next).toBe(2)
+      expect(codes()).toEqual(
+        timeout === 'transport'
+          ? ['media_first_frame', 'media_stalled']
+          : ['media_first_frame'],
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
 it('a stall is reported at once, with the link read, and once for the file', async () => {
   using _ = reporting()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
@@ -1043,6 +1104,52 @@ it('nothing her own file does becomes a step or a report', async () => {
     steps.filter((s) => ['seek', 'link'].includes(s.step as string)),
   ).toEqual([])
 })
+
+it.each([false, true])(
+  'ends the wait before the episode countdown (moving picture: %s)',
+  async (moving) => {
+    using _ = reporting()
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
+    })
+    try {
+      const { player } = open({
+        ...film,
+        episode: {
+          episodeId: 'tt9050713',
+          season: 2,
+          episode: 1,
+          code: 'T2E1',
+        },
+      })
+      await act(() => player().play(0))
+      const { video, run, film: media } = filmingVideo()
+      media.picture = moving
+      if (moving) await act(() => vi.advanceTimersByTimeAsync(8500))
+      await act(async () => {
+        player().attach(video)
+        player().loaded(video)
+        await video.play()
+        player().playingVideo(video)
+      })
+      await act(() => run(150))
+      await settled()
+      expect(codes()).toEqual(moving ? ['slow_start'] : [])
+      await act(async () => {
+        video.pause()
+        video.dispatchEvent(new Event('ended'))
+        player().end(video)
+      })
+      expect(player().ended).toBe(true)
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      cleanup()
+      await settled()
+      expect(codes()).toEqual(moving ? ['slow_start'] : [])
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
 
 it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
   using _ = reporting()
