@@ -102,6 +102,58 @@ class SourceRaceTest {
         assertEquals(listOf("UHD"), sources.aborted)
     }
 
+    /** #6247: one in her language that was not asked for yet goes first, and holds the others until the deadline. */
+    @Test fun anOpeningAsksForHerLanguageBeforeAHigherFile() {
+        val clock = Clock()
+        val heights = mapOf("leader" to 1080, "dub" to 1080, "hers" to 720)
+        val sources = Preparing(listOf(de("leader"), Candidate("dub", "en"), de("hers")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock, finished = play.finished,
+            clock = { clock.now }, openingTap = 0L, height = { heights.getValue(it.name) }, needed = 1080, wanted = { it.language == "de" })
+        race.start()
+        clock.advance(3000)
+        assertEquals(listOf("leader", "hers"), sources.started)
+        sources.fail("leader")
+        assertEquals(listOf("leader", "hers", "dub"), sources.started)
+        sources.ready("dub")
+        clock.advance(4999)
+        assertNull(play.winner)
+        clock.advance(1)
+        assertEquals("url:dub", play.winner)
+    }
+
+    /** #6247: nothing is known to speak her language, and the one ahead has its wait, as in any race. */
+    @Test fun withNoFileKnownToBeHersAReadyOneWaitsForTheOneAhead() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+            clock = { clock.now }, tap = 0L, height = ::heightOf, needed = 1080)
+        race.start()
+        sources.ready("HD")
+        clock.advance(500)
+        assertNull(play.winner)
+        sources.ready("UHD")
+        assertEquals("url:UHD", play.winner)
+    }
+
+    /** #6247: on a network that counts, nothing higher opens beside a silent file, nor a 4K beside one of unknown height. */
+    @Test fun aMeteredNetworkOpensNothingHigherBesideTheFirst() {
+        for (first in listOf(0, 1080)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("first"), de("UHD")))
+            val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
+                clock = { clock.now }, openingTap = 0L, height = { if (it.name == "first") first else 2160 }, needed = 1080,
+                wanted = { true }, metered = true)
+            race.start(sources.candidates.first())
+            clock.advance(20_000)
+            assertEquals(listOf("first"), sources.started)
+            // With nothing else on its way it is the one that is left.
+            sources.fail("first")
+            assertEquals(listOf("first", "UHD"), sources.started.take(2))
+        }
+    }
+
     @Test fun aReadyChallengerWakesTheDecoderAtTheDeadlineOrOnALateAnswer() {
         for (at in listOf(3140L, 9455L)) {
             val clock = Clock()
@@ -214,7 +266,7 @@ class SourceRaceTest {
         }
     }
 
-    @Test fun readyFirstFrameWithoutMotionKeepsTheTapDeadlines() {
+    @Test fun aFirstFrameThatStandsForThreeSecondsGivesItsPlace() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD"), de("third")))
         val play = Play(clock)
@@ -231,14 +283,14 @@ class SourceRaceTest {
         clock.advance(1)
         assertEquals(listOf("UHD", "HD"), sources.started)
         sources.ready("HD")
-        clock.advance(4999)
+        clock.advance(999)
         assertTrue(observe())
         assertFalse(race.mayReplaceOpening(0))
         clock.advance(1)
         assertTrue(observe() && race.mayReplaceOpening(0))
         race.lost(Exception("stalled"))
         assertEquals("url:HD", play.winner)
-        assertEquals(8000L, play.at)
+        assertEquals(4000L, play.at)
     }
 
     @Test fun rejectionBesideAnOpeningWinnerRefillsOnlyItsOwnSlotUntilMotion() {

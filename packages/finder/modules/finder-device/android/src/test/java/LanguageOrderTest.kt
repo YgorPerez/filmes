@@ -57,8 +57,12 @@ class LanguageOrderTest {
         }
         val beside = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
-            beside += JSONObject(body.toString()) to done
+            val asked = JSONObject(body.toString())
+            beside += asked to done
+            cancel?.onCancel { dropped += asked }
         }
+        /** Those of [beside] that the play no longer waits for. */
+        val dropped = mutableSetOf<JSONObject>()
         companion object {
             val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
         }

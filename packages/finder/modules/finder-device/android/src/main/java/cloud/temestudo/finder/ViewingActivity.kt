@@ -5975,6 +5975,11 @@ open class ViewingActivity : Activity() {
         originalVoice?.let { original ->
             going.drop { !speaksLanguage(it.optJSONArray("audio"), original) && silentTurn(it, original) != VoiceTurn.NOW }
         }
+        // A film left with nothing beside it: its torrents take part too in the race that looks for the next.
+        if (episode == null && going.opening && going.beside().isEmpty()) {
+            going.cancel()
+            return false
+        }
         dropSlow()
         leftByItself(hadPicture)
         outcomes.failed(lastMedia)
@@ -6755,7 +6760,7 @@ open class ViewingActivity : Activity() {
                     keepReplay(source)
                     refreshSubtitles(self.key, source, body)
                     // The saved link is already in Media3. Adopt it only after the server confirms the file.
-                    if (self.address == null && automaticDirect(body) && startTap != null &&
+                    if (episode != null && self.address == null && automaticDirect(body) && startTap != null &&
                         (controls.prepared?.currentPosition ?: openingPosition) <= openingPosition) {
                         self.settle()
                         // While buffering, show() has not asked for the remaining files yet.
@@ -7956,6 +7961,7 @@ open class ViewingActivity : Activity() {
             needed = neededHeight(exact?.height, ceiling, lastHeight),
             // Off Wi-Fi and cable a film asks for a second file only once the first is in trouble, or late.
             challengesAfter = if (episode != null || onWifi()) StallWatch.TROUBLE_MS else SlowStartWatch.SLOW_START_MS,
+            metered = !onWifi(),
             afterFailure = if (linksOnly) SourceRace.PREPARED_AT_ONCE else 1,
             checkOpening = ::checkStall,
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
@@ -7978,7 +7984,7 @@ open class ViewingActivity : Activity() {
         race = self
         racesLinks = linksOnly
         if (direct is DirectOpening.Playing) self.adopt(requireNotNull(leader), data to direct.source.video)
-        else self.start(leader)
+        else self.start(leader, leads = exact == null)
     }
 
     /** The files the race began with, and the late ones that joined it. */

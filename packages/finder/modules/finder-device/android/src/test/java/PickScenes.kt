@@ -71,7 +71,7 @@ abstract class PickScenes {
         transport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
-    private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
+    protected fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
         .put("originalAudio", JSONArray().put("de")).put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
@@ -80,7 +80,7 @@ abstract class PickScenes {
     private fun JSONObject.ids(name: String) = optJSONArray(name)?.let { list -> List(list.length(), list::optString) }.orEmpty().toSet()
 
     /** The file the server would give for [body]. */
-    private fun chosen(body: JSONObject): File? {
+    protected fun chosen(body: JSONObject): File? {
         val out = body.ids("failedFiles") + body.ids("blocked")
         val from = body.optInt("from")
         if (body.optBoolean("manual")) return files.find { it.n == from + 1 && it.id !in out && it !in refused }
@@ -100,7 +100,7 @@ abstract class PickScenes {
         var now = 0L
         var paused = false
         /** The first play starts below what she picks next. */
-        var start = files.first { it.height < hers.height }
+        var start = files.firstOrNull { it.height < hers.height } ?: files.first()
         private var heard = 0
         private val due = mutableListOf<Pair<Long, () -> Unit>>()
         /** Every file that had the screen, in order. */
@@ -188,7 +188,7 @@ abstract class PickScenes {
         if (rate == null) PacedPlayer.rates -= file.url else PacedPlayer.rates[file.url] = rate
     }
 
-    protected fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned", episode: String = ""): Play {
+    protected fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned", episode: String = "", audio: String = "de"): Play {
         if (two) {
             decoders.have(true, 3840, 2160, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
             PacedPlayer.pictured = true
@@ -196,7 +196,7 @@ abstract class PickScenes {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(SlowFileOverTheFilmTest.Compared::class.java, Intent().putExtra("viewing", """{"film":"$title",$episode
-            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
+            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$audio","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         viewing.scene = scene

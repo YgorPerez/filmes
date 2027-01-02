@@ -5,7 +5,7 @@ package cloud.temestudo.finder
  * the TV, and start-rule-golden.json tells both. A ready file as high as the play needs starts at once, whatever a
  * higher one still does. A lower one waits while a file that high may still open, until the deadline of the tap.
  */
-internal class StartFile(
+internal data class StartFile(
     val state: State,
     /** 0 when nobody knows it: never high enough by itself. */
     val height: Int,

@@ -626,12 +626,12 @@ class SourceTest {
                 assertEquals(3, phone.alternatives.size)
             }
             val hd = if (dubFirst) 3 else 2
+            // The 4K stands with its frame ready for three seconds: a 1080p that is ready does not wait for it (#6247).
             phone.alternatives[hd - 1].second(answer(hd))
-            idleUntil(start + 7500)
-            assertEquals(hd, phone.alternatives.size)
             assertEquals("https://fixture.test/1", player.url)
             assertFalse(player.playWhenReady)
-            idleUntil(start + 8500)
+            assertEquals(hd, phone.alternatives.size)
+            idleUntil(start + 5500)
             assertEquals("https://fixture.test/$hd", player.url)
             assertFalse(player.playWhenReady)
             PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(group.getFormat(1)), false,

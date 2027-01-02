@@ -68,6 +68,8 @@ internal class SourceRace<C, T>(
     private val challengesAfter: Long = StallWatch.TROUBLE_MS,
     /** How many open at once in an opening from the first failure on. */
     private val afterFailure: Int = 1,
+    /** The network counts what it brings. */
+    private val metered: Boolean = false,
     /** Sample the current decoder before handing a stalled opening to a ready alternative. */
     private val checkOpening: (() -> Unit)? = null,
     /** More than the network carries: ready, it gives [GRACE_MS] to a better one that is not and is getting ready (#5593). */
@@ -135,22 +137,32 @@ internal class SourceRace<C, T>(
     }
     private var openingPaused = false
     private var switched = false
+    private var leader = -1
     /** When the one that plays got the decoder. */
     private var playingSince = 0L
+    /** Since when it shows its frame and does not move. */
+    private var frozenSince: Long? = null
     /** The wait of a ready file lower than [needed]. */
     private var lowTimer: Any? = null
 
     /** How long until the deadline of the tap; none left once a play has no tap to count from. */
     private val beforeDeadline get() = tap?.let { it + SlowStartWatch.SLOW_START_MS - clock() } ?: 0L
 
+    private fun gotDecoder() {
+        playingSince = clock()
+        frozenSince = null
+    }
+
     /** A confirmed replay already owns the decoder and must not call finished a second time. */
     fun adopt(candidate: C, value: T) {
         states[candidates.indexOf(candidate)] = State.Playing(RaceCancel(), value)
-        playingSince = clock()
+        gotDecoder()
         start()
     }
 
-    fun start(resolved: C? = null) {
+    /** [resolved]: the resolver already opened it. It plays as soon as it is ready when [leads], for the server did the waiting. */
+    fun start(resolved: C? = null, leads: Boolean = false) {
+        if (leads) leader = candidates.indexOf(resolved)
         if (openingTap != null && candidates.isNotEmpty()) {
             val remaining = openingTap + challengesAfter - clock()
             if (remaining <= 0) slots = 2
@@ -223,7 +235,7 @@ internal class SourceRace<C, T>(
         switched = true
         states[from] = State.Ready(left.stop, left.value)
         states[i] = State.Playing(next.stop, next.value)
-        playingSince = clock()
+        gotDecoder()
         return true
     }
 
@@ -254,22 +266,27 @@ internal class SourceRace<C, T>(
         }
         val resumed = openingPaused && active
         openingPaused = !active
+        frozenSince = if (active && readyFrame) frozenSince ?: clock() else null
         if (resumed) launch()
         return active && readyFrame
     }
 
     /**
-     * Whether the one that opens gives its place to a ready one. Each has [StallWatch.TROUBLE_MS] with the decoder.
-     * Then one that stood [still] gives way, and after the deadline of the tap any that shows no motion. One whose buffer
-     * grows before that gives way only to a file as high.
+     * Whether the one that opens gives its place to a ready one. Each has [StallWatch.TROUBLE_MS] with the decoder, and
+     * after the deadline of the tap any that shows no motion gives way. Before it, one that stood [still], or as long
+     * with its frame ready and no motion, gives way to a file that may start now: one higher than [needed] only to a file high enough.
+     * One whose buffer grows gives way only to a file as high.
      */
     fun mayReplaceOpening(still: Long): Boolean {
         if (openingTap == null || !playing || !ready || clock() - playingSince < StallWatch.TROUBLE_MS) return false
-        if (beforeDeadline <= 0 || still >= StallWatch.TROUBLE_MS) return true
-        // READY with a frozen position resets the buffering watch on every tick: until the first handoff that is no growth.
-        if (switched) return false
+        if (beforeDeadline <= 0) return true
         val open = states.indexOfFirst { it is State.Playing }
-        return states.indices.any { states[it] is State.Ready && height(candidates[it]) >= height(candidates[open]) }
+        val highest = states.indices.filter { states[it] is State.Ready }.maxOf { height(candidates[it]) }
+        val frozen = frozenSince?.let { clock() - it } ?: 0
+        if (maxOf(still, frozen) < StallWatch.TROUBLE_MS) return !switched && highest >= height(candidates[open])
+        if (highest < needed && height(candidates[open]) > ENOUGH_HEIGHT) return false
+        val others = states.indices.map { if (it == open) startFile(it).copy(state = StartFile.State.FAILED) else startFile(it) }
+        return startsNow(others, needed, beforeDeadline) != null
     }
 
     /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
@@ -378,7 +395,7 @@ internal class SourceRace<C, T>(
         lowTimer?.let(timers::cancel)
         lowTimer = null
         states[i] = State.Playing(won.stop, won.value)
-        playingSince = clock()
+        gotDecoder()
         began -= i
         states.forEachIndexed { other, state ->
             if (openingTap == null && (state is State.Checking || state is State.Checked)) release(other)
@@ -497,13 +514,16 @@ internal class SourceRace<C, T>(
     }
 
     /**
-     * The next of an opening, in the ranking, those high enough first. Beside one still on its way goes a lighter one that
-     * is high enough too: another as heavy would be held by the same network.
+     * The next of an opening: those in her language first, then those high enough, each in the ranking. Beside one still on
+     * its way goes a lighter one that is high enough too: another as heavy would be held by the same network. A [metered]
+     * network opens nothing higher beside it, or higher than [needed] when nobody knows its height.
      */
     private fun nextToOpen(): Int? {
-        val idle = states.indices.filter { states[it] == State.Idle }
-        val enough = idle.filter { height(candidates[it]) >= needed && !heavy(candidates[it]) }
         val open = states.indices.filter { stopOf(states[it]) != null }.maxOfOrNull { height(candidates[it]) }
+        val most = if (metered && open != null) open.takeIf { it > 0 } ?: needed else Int.MAX_VALUE
+        val idle = states.indices.filter { states[it] == State.Idle && height(candidates[it]) <= most }
+            .let { all -> all.filter { wanted(candidates[it]) }.ifEmpty { all } }
+        val enough = idle.filter { height(candidates[it]) >= needed && !heavy(candidates[it]) }
         return enough.firstOrNull { open != null && height(candidates[it]) < open } ?: enough.firstOrNull() ?: idle.firstOrNull()
     }
 
@@ -540,6 +560,7 @@ internal class SourceRace<C, T>(
         if (done) return
         if (playing) return scheduleOpeningCheck()
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
+        states.getOrNull(leader)?.let { if (it is State.Ready) return finish(leader, null) }
         spoken.firstOrNull { torrentStopped && served(candidates[it]) }?.let { return finish(it, null) }
         startsNow(states.indices.map(::startFile), needed, beforeDeadline)?.let { return finish(it, null) }
         spoken.firstOrNull { !heavy(candidates[it]) }?.let { return waitHigher(it) }
@@ -554,7 +575,11 @@ internal class SourceRace<C, T>(
             for (i in states.indices) if (states[i] == State.Silent) states[i] = State.Idle
             return
         }
-        val better = (0 until ready).filter { stopOf(states[it]) != null || openingTap != null && states[it] == State.Idle }
+        val better = states.indices.filter {
+            // In an opening one in her language counts wherever it is in the ranking.
+            (it < ready || openingTap != null && wanted(candidates[it]) && !wanted(candidates[ready])) &&
+                (stopOf(states[it]) != null && states[it] !is State.Ready || openingTap != null && states[it] == State.Idle)
+        }
         val held = better.any { !graceOver || !sameLanguage(candidates[it], candidates[ready]) }
         if (!held || openingTap != null && beforeDeadline <= 0) return finish(ready, null)
         if (timer != null) return
