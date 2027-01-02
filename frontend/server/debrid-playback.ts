@@ -480,6 +480,8 @@ async function numberedList(
   return {
     resume,
     minimum: next ? minimum : 0,
+    /** The height a file needs to start while a better one may come. */
+    opensAt: Math.min(leastHeight(options), limit),
     streams: numbers.files(found.streams),
     waiting: found.waiting + (early && found.racing ? 1 : 0),
     independent: () =>
@@ -2471,6 +2473,27 @@ async function rankedCandidates(
   // Addon replies are cumulative within a numbering. The other episode
   // numbering can answer with a disjoint list while inventory is pending.
   const parallel = (options.preparationWidth ?? 1) > 1
+  const languages = askedLanguages(options) ?? []
+  /** What an account said it holds of files in the asked language. A listing
+   * that names no language counts: preparation reads the tracks. */
+  function confirmedOf(
+    files: readonly Candidate[],
+    known: readonly PlayKey[],
+    { opensAt }: List,
+  ) {
+    const ready = files.filter(
+      (file) =>
+        viaDebrid(file) &&
+        !file.unshown &&
+        mayHaveOneOf(file, languages) &&
+        debridWays(file, { ...options, debrid }, known)[0]?.cached?.has(
+          file.hash,
+        ) === true,
+    )
+    if (ready.some((file) => (file.resolution ?? 0) >= opensAt)) return 'enough'
+    // Above 1080p she picked the quality, and nothing lower stands in for it.
+    return ready.length && opensAt <= 1080 ? 'reserve' : undefined
+  }
   function advance(list: List) {
     const { waiting, resume } = list
     if (!parallel || !waiting || !resume) return undefined
@@ -2501,12 +2524,17 @@ async function rankedCandidates(
         independent: (list) => list.independent(),
       },
       (list, known) => {
-        const [first] = arrange(list.streams, known, list).compatible
-        if (!first || !viaDebrid(first)) return undefined
+        const files = arrange(list.streams, known, list).compatible
+        const confirmed = parallel ? confirmedOf(files, known, list) : undefined
+        const [first] = files
+        if (!first || !viaDebrid(first)) return { confirmed }
         const [way] = debridWays(first, { ...options, debrid }, known)
-        return way?.cached?.has(first.hash)
-          ? { file: playbackFile(first), client: way.client }
-          : undefined
+        return {
+          confirmed,
+          lead: way?.cached?.has(first.hash)
+            ? { file: playbackFile(first), client: way.client }
+            : undefined,
+        }
       },
     ),
   )
@@ -2531,7 +2559,18 @@ async function rankedCandidates(
   )
   if (mayStartEarly(options, whole)) {
     const now = arrange(list.streams, keys, list)
-    if (leadsAnyway(now.compatible, holds, options, now.playsNow)) {
+    // Counts only order the peers: a file that may start does not wait for them.
+    if (
+      leadsAnyway(now.compatible, holds, options, now.playsNow) ||
+      (parallel &&
+        (confirmedOf(now.compatible, keys, list) === 'enough' ||
+          now.compatible.some(
+            (file) =>
+              isDirect(file) &&
+              mayHaveOneOf(file, languages) &&
+              (file.resolution ?? 0) >= list.opensAt,
+          )))
+    ) {
       list.keep(now.files, true)
       return now
     }
@@ -3814,7 +3853,8 @@ async function prepareHeld(
       now: heldOnly(now),
       later: async () => {
         signal.throwIfAborted()
-        const more = await later()
+        // Another copy can use the slot while this one waits for an account.
+        const more = await turn.leaveSlot(later)
         signal.throwIfAborted()
         return heldOnly(more)
       },
@@ -3871,6 +3911,28 @@ async function prepareFromIntent(
     }
   }
   enqueue(opening)
+  const inventories = [...candidates.inventory]
+  let silence: Promise<void> | undefined
+  /** An account that did not answer yet may have the file ready: none is made to
+   * add it before that, for as long as an account may say nothing. */
+  async function heardAccounts({ file, batch }: Offer, work: AbortSignal) {
+    if (width === 1 || opening.clients.length === 1 || !viaDebrid(file)) return
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const isHeld = () =>
+      batch.waysOf(file).now.some(({ id }) => id !== undefined)
+    if (isHeld()) return
+    silence ??= new Promise((end) => {
+      const timer = setTimeout(end, SILENCE_MS)
+      timer.unref?.()
+    })
+    for (const read of inventories)
+      void read.then(() => {
+        if (isHeld()) resolve()
+      })
+    work.addEventListener('abort', () => resolve(), { once: true })
+    await Promise.race([promise, silence, Promise.all(inventories)])
+    work.throwIfAborted()
+  }
   let latestResume = candidates.resume
   async function refill(work: AbortSignal) {
     // A failed inventory refresh cannot invalidate a probe already in flight.
@@ -3888,6 +3950,7 @@ async function prepareFromIntent(
       listed.add(id)
       candidates.allowed.push(file)
     }
+    inventories.push(...more.inventory)
     const batch = openingOf(more, opening)
     const fresh: Candidate[] = []
     for (const [file, route] of preparedRoutes(batch)) {
@@ -3930,6 +3993,7 @@ async function prepareFromIntent(
     return next.file
   }
   async function openRest({ file, batch }: Offer, work: AbortSignal) {
+    await heardAccounts({ file, batch }, work)
     const active = {
       ...batch,
       signal: work,

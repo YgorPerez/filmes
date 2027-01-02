@@ -39,6 +39,11 @@ const GRACE_MS = 1500
  * it. */
 export type Lead = { file: string; client: DebridClient }
 
+/** What the accounts said so far of a list. `confirmed` is the best that one of
+ * them holds already, whoever leads: `enough` may start, and `reserve` is below
+ * the height a play starts at by itself. */
+export type Standing = { lead?: Lead; confirmed?: 'enough' | 'reserve' }
+
 /** A key that failed after the play went on without it rests all the same. */
 function restLate(
   error: unknown,
@@ -50,11 +55,13 @@ function restLate(
 }
 
 /** Resolves once the lead is known not to change, or `GRACE_MS` after there
- * is one. `watch` takes what to run after each answer. */
+ * is one. Parallel preparation needs no lead: a confirmed file that may start
+ * ends the wait, and one in reserve gives the silent accounts a moment
+ * (#6240). `watch` takes what to run after each answer. */
 function settledLead(
   keys: readonly PlayKey[],
   files: readonly DebridSource[],
-  leadOf: (keys: readonly PlayKey[]) => Lead | undefined,
+  standingOf: (keys: readonly PlayKey[]) => Standing,
   watch: (look: () => void) => void,
   parallel: boolean,
 ) {
@@ -62,10 +69,16 @@ function settledLead(
   let grace: ReturnType<typeof setTimeout> | undefined
   const all = new Set(files.map(({ hash }) => hash))
   function look() {
-    const lead = leadOf(keys)
-    if (!lead) return
+    const { lead, confirmed } = standingOf(keys)
+    // The silent accounts keep their turn beside the preparation.
+    if (parallel && confirmed === 'enough') return resolve()
+    if (!lead) {
+      // Preparation holds it back while HD may still come, until its deadline.
+      if (parallel && confirmed) grace ??= setTimeout(resolve, GRACE_MS)
+      return
+    }
     // The best that the silent ones could still say.
-    const best = leadOf(
+    const { lead: best } = standingOf(
       keys.map((key) => (key.held ? key : { ...key, cached: all })),
     )
     // Parallel preparation can use the confirmed copy immediately when
@@ -109,7 +122,7 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     cancelled?: AbortSignal
     listing: Promise<L>
   },
-  leadOf: (list: L, keys: readonly PlayKey[]) => Lead | undefined,
+  standingOf: (list: L, keys: readonly PlayKey[]) => Standing,
 ) {
   const keys = clients.map(asRanked)
   const alone = clients.length === 1
@@ -141,7 +154,7 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
       : settledLead(
           keys,
           initial.streams,
-          (known) => leadOf(initial, known),
+          (known) => standingOf(initial, known),
           (look) => (answered = look),
           parallel,
         )

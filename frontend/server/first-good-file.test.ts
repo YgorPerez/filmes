@@ -22,6 +22,7 @@ import {
   torrentSources,
   type SourceOptions,
 } from './real-debrid'
+import { resetLiveSeeds } from './live-seeds'
 import { forgetNumbers } from './source-numbers'
 import { forgetKeptLists } from './kept-list'
 import { discoverUntil, forgetAddonAnswers, PATIENCE_MS } from './sources'
@@ -5032,7 +5033,15 @@ test.each(['queued', 'late', 'late-key', 'retry', 'cancelled'])(
   },
 )
 
-test.each(['late', 'reversed', 'direct', 'empty', 'low', 'exhausted', 'first'])(
+test.each([
+  'late',
+  'late account first',
+  'direct',
+  'empty',
+  'low',
+  'exhausted',
+  'first',
+])(
   'a late inventory refills beside a pending UHD state (%s) (#6242)',
   async (mode) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -5083,7 +5092,7 @@ test.each(['late', 'reversed', 'direct', 'empty', 'low', 'exhausted', 'first'])(
     const authorize = vi.fn<typeof allow>(allow)
     const playing = resolveAddon(
       film,
-      mode === 'reversed' ? [slow, fast] : [fast, slow],
+      mode === 'late account first' ? [slow, fast] : [fast, slow],
       {
         ...japanese,
         play: 'late-key-' + mode,
@@ -5130,5 +5139,381 @@ test.each(['late', 'reversed', 'direct', 'empty', 'low', 'exhausted', 'first'])(
     expect(add).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
     expect(authorize).toHaveBeenCalledOnce()
+  },
+)
+
+/** A search deadline that the fake clock reaches too. */
+function clockedSearch() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const deadlines = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation((ms) => {
+      if (ms !== 15000) return timeout(ms)
+      const deadline = new AbortController()
+      setTimeout(
+        () => deadline.abort(new DOMException('Timeout', 'TimeoutError')),
+        ms,
+      )
+      return deadline.signal
+    })
+  onTestFinished(() => {
+    deadlines.mockRestore()
+    vi.useRealTimers()
+  })
+}
+
+/** An account that holds `letters` from the start, beside one that did not say
+ * yet. Real-Debrid does not tell what it has cached; TorBox does. */
+function silentBeside(
+  name: string,
+  services: { silent: DebridClient['service']; ready: DebridClient['service'] },
+  ...letters: string[]
+) {
+  const add = vi.fn<DebridClient['add']>(async () => ({ id: 'unexpected' }))
+  const download = vi.fn<NonNullable<DebridClient['fetch']>>(
+    async () => 'unexpected',
+  )
+  const account = (role: 'silent' | 'ready', ...has: string[]) => {
+    const service = services[role]
+    const client: DebridClient = {
+      ...key(name + '-' + role, ...has),
+      service,
+      checksCache: service === 'torbox',
+      add,
+      state: async (id) => ({
+        isNew: false,
+        file: () => ({ position: 0, link: 'https://cdn.example/' + id }),
+      }),
+      open: async (file) => ({ url: file.link!, position: 0 }),
+    }
+    if (service === 'torbox') client.fetch = download
+    else delete client.fetch
+    return client
+  }
+  const silent = account('silent')
+  const ready = account('ready', ...letters)
+  const inventory = Promise.withResolvers<Map<string, string>>()
+  const lookup = vi
+    .spyOn(silent, 'held')
+    .mockImplementation(() => inventory.promise)
+  return { silent, ready, inventory, lookup, add, download }
+}
+
+const accountOrders = (['torbox', 'real-debrid'] as const).flatMap((silent) =>
+  (['torbox', 'real-debrid'] as const).flatMap((ready) =>
+    [true, false].map((silentFirst) => ({ silent, ready, silentFirst })),
+  ),
+)
+test.each(
+  accountOrders.flatMap((order) =>
+    ([2, 3] as const).map((width) => ({ ...order, width })),
+  ),
+)(
+  'a confirmed HD starts beside an account that never answers ($silent silent, $ready ready, silent first: $silentFirst, width $width) (#6242)',
+  async ({ silent: asked, ready: has, silentFirst, width }) => {
+    clockedSearch()
+    const quick = held('quick')
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    quick.answer(uhd, withTracks('b', [ja]))
+    const { silent, ready, inventory, lookup, add, download } = silentBeside(
+      'never',
+      { silent: asked, ready: has },
+      'b',
+    )
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      silentFirst ? [silent, ready] : [ready, silent],
+      { ...japanese, play: 'never', preparationWidth: width },
+      authorize,
+      [quick.addon],
+    )
+    const pending = await waits(playing)
+    await vi.advanceTimersByTimeAsync(15000)
+    inventory.resolve(new Map())
+    const result = await playing
+    expect(pending).toBe(false)
+    expect(result).toMatchObject({
+      url: 'https://cdn.example/b',
+      resolution: 1080,
+      audio: ['ja'],
+    })
+    // The pending UHD stays listed for a later rise in quality.
+    expect(Object.keys(numbers(result as Listed)).toSorted()).toEqual([
+      'b',
+      'c',
+    ])
+    expect(lookup.mock.calls[0]?.[0].aborted).toBe(true)
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
+
+test.each([
+  ['opening', true],
+  ['opening', false],
+  ['refused', true],
+  ['refused', false],
+  ['cancelled', true],
+  ['cancelled', false],
+  ['silent', true],
+  ['silent', false],
+] as const)(
+  'a UHD confirmed after the HD started keeps its turn (HD %s, silent first: %s) (#6242)',
+  async (mode, silentFirst) => {
+    clockedSearch()
+    const quick = held('quick')
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    quick.answer(uhd, withTracks('b', [ja]))
+    const { silent, ready, inventory, lookup, add, download } = silentBeside(
+      'later-' + mode,
+      { silent: 'torbox', ready: 'real-debrid' },
+      'b',
+    )
+    add.mockRejectedValue(new DebridFailure('file_not_ready'))
+    download.mockRejectedValue(new DebridFailure('file_not_ready'))
+    const reading = vi.spyOn(ready, 'state').mockImplementation(async () => {
+      if (mode === 'opening') await new Promise(() => {})
+      throw new DebridFailure('file_not_found')
+    })
+    const stop = new AbortController()
+    const playing = resolveAddon(
+      film,
+      silentFirst ? [silent, ready] : [ready, silent],
+      {
+        ...japanese,
+        play: 'later-' + mode,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      allow,
+      [quick.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(reading).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(await waits(playing)).toBe(true)
+    const before = add.mock.calls.length + download.mock.calls.length
+    if (mode === 'cancelled') stop.abort()
+    else if (mode === 'silent') await vi.advanceTimersByTimeAsync(10999)
+    else inventory.resolve(new Map([[uhd.hash, 'c']]))
+    await waits(playing)
+    if (mode === 'silent') await vi.advanceTimersByTimeAsync(1)
+    const result = await playing
+    inventory.resolve(new Map())
+    expect(before).toBe(0)
+    const adds = add.mock.calls.length + download.mock.calls.length
+    expect(adds).toBe(mode === 'silent' ? 1 : 0)
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : mode === 'silent'
+          ? { advance: { fileId: playbackFile(uhd), reason: 'preparing' } }
+          : { url: 'https://cdn.example/c', resolution: 2160 },
+    )
+    expect(reading).toHaveBeenCalledOnce()
+    expect(lookup).toHaveBeenCalledOnce()
+    expect(lookup.mock.calls[0]?.[0].aborted).toBe(true)
+  },
+)
+
+test.each([
+  ['silent', true],
+  ['silent', false],
+  ['HD', true],
+  ['HD', false],
+  ['empty', true],
+  ['empty', false],
+] as const)(
+  'a confirmed 720p stays in reserve for an account that may hold HD (%s, silent first: %s) (#6242)',
+  async (mode, silentFirst) => {
+    clockedSearch()
+    const quick = held('quick')
+    const hd = withTracks('b', [ja])
+    quick.answer(hd, { ...withTracks('d', [ja]), resolution: 720 })
+    const { silent, ready, inventory, add } = silentBeside(
+      'low-' + mode,
+      { silent: 'real-debrid', ready: 'real-debrid' },
+      'd',
+    )
+    add.mockRejectedValue(new DebridFailure('file_refused'))
+    const playing = resolveAddon(
+      film,
+      silentFirst ? [silent, ready] : [ready, silent],
+      { ...japanese, play: 'low-' + mode, preparationWidth: 2 },
+      allow,
+      [quick.addon],
+    )
+    await vi.advanceTimersByTimeAsync(mode === 'silent' ? 14999 : 4000)
+    expect(await waits(playing)).toBe(true)
+    if (mode === 'silent') await vi.advanceTimersByTimeAsync(1)
+    else
+      inventory.resolve(mode === 'HD' ? new Map([[hd.hash, 'b']]) : new Map())
+    const result = await playing
+    inventory.resolve(new Map())
+    expect(result).toMatchObject(
+      mode === 'HD'
+        ? { url: 'https://cdn.example/b', resolution: 1080 }
+        : { url: 'https://cdn.example/d', resolution: 720 },
+    )
+  },
+)
+
+test.each(['dub', 'refused'])(
+  'a confirmed HD that cannot start leaves the inventory its time (%s) (#6242)',
+  async (mode) => {
+    clockedSearch()
+    const quick = held('quick')
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    const hd = mode === 'dub' ? stream('b') : withTracks('b', [ja])
+    quick.answer(uhd, hd)
+    const { silent, ready, inventory, add, download } = silentBeside(
+      'unfit-' + mode,
+      { silent: 'real-debrid', ready: 'torbox' },
+      'b',
+    )
+    const reading = vi.spyOn(ready, 'state')
+    const playing = resolveAddon(
+      film,
+      [silent, ready],
+      {
+        ...japanese,
+        play: 'unfit-' + mode,
+        preparationWidth: 2,
+        blocked: new Set(mode === 'refused' ? [playbackFile(hd)] : []),
+      },
+      allow,
+      [quick.addon],
+    )
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(await waits(playing)).toBe(true)
+    inventory.resolve(new Map([[uhd.hash, 'c']]))
+    expect(await playing).toMatchObject({
+      url: 'https://cdn.example/c',
+      resolution: 2160,
+    })
+    expect(reading).not.toHaveBeenCalled()
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+  },
+)
+
+test.each([2, 3] as const)(
+  'refused copies waiting for another account leave their slots (width %s) (#6242)',
+  async (width) => {
+    clockedSearch()
+    const quick = held('quick')
+    const letters = ['b', 'c', 'd', 'e'].slice(0, width + 1)
+    quick.answer(
+      ...letters.map((letter, i) => ({
+        ...withTracks(letter, [ja]),
+        seeds: 100 - i,
+      })),
+    )
+    const { silent, ready, inventory } = silentBeside(
+      'slots-' + String(width),
+      { silent: 'real-debrid', ready: 'torbox' },
+      ...letters,
+    )
+    const last = letters.at(-1)!
+    vi.spyOn(ready, 'state').mockImplementation(async (id) => {
+      if (id !== last) throw new DebridFailure('file_not_found')
+      return {
+        isNew: false,
+        file: () => ({ position: 0, link: 'https://cdn.example/' + id }),
+      }
+    })
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      film,
+      [ready, silent],
+      {
+        ...japanese,
+        play: 'slots-' + String(width),
+        preparationWidth: width,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      allow,
+      [quick.addon],
+    )
+    const pending = await waits(playing)
+    await vi.advanceTimersByTimeAsync(5000)
+    inventory.resolve(new Map())
+    expect(await playing).toMatchObject({ url: 'https://cdn.example/' + last })
+    expect(pending).toBe(false)
+    // One service takes two reads at a time, whatever the width.
+    expect(samples).toMatchObject([{ peak: 2, started: width + 1 }])
+  },
+)
+
+test.each([true, false])(
+  'a confirmed HD waits for no addon behind a UHD of no account (one account: %s) (#6242)',
+  async (alone) => {
+    clockedSearch()
+    const [quick, slow] = [held('quick'), held('slow')]
+    quick.answer(
+      { ...withTracks('c', [ja]), resolution: 2160 },
+      withTracks('b', [ja]),
+    )
+    const { silent, ready, inventory } = silentBeside(
+      'addons-' + String(alone),
+      { silent: 'real-debrid', ready: 'torbox' },
+      'b',
+    )
+    const playing = resolveAddon(
+      film,
+      alone ? [ready] : [silent, ready],
+      { ...japanese, play: 'addons-' + String(alone), preparationWidth: 2 },
+      allow,
+      [quick.addon, slow.addon],
+    )
+    const pending = await waits(playing)
+    await vi.advanceTimersByTimeAsync(5000)
+    slow.answer()
+    inventory.resolve(new Map())
+    expect(await playing).toMatchObject({ url: 'https://cdn.example/b' })
+    expect(pending).toBe(false)
+  },
+)
+
+test.each(['account', 'link'])(
+  'a ready HD does not wait for the peers of a UHD to be counted (%s) (#6242)',
+  async (mode) => {
+    clockedSearch()
+    resetLiveSeeds({
+      resolve: async () => ['93.184.0.1'],
+      open: () => ({ send: () => {}, close: () => {} }),
+    })
+    onTestFinished(() => {
+      resetLiveSeeds()
+    })
+    const quick = held('quick')
+    const uhd = {
+      ...withTracks('c', [ja]),
+      resolution: 2160,
+      trackers: ['udp://tracker.example:1337/announce'],
+    }
+    const account = mode === 'account'
+    quick.answer(uhd, account ? withTracks('b', [ja]) : originalLink('b'))
+    const ready = key('counts-' + mode, ...(account ? ['b'] : []))
+    const playing = resolveAddon(
+      film,
+      [ready],
+      {
+        ...japanese,
+        play: 'counts-' + mode,
+        preparationWidth: 2,
+        torrents: true,
+        independent: (file) => file.hash === uhd.hash,
+      },
+      allow,
+      [quick.addon],
+    )
+    const pending = await waits(playing)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await playing).not.toHaveProperty('error')
+    expect(pending).toBe(false)
   },
 )

@@ -10,6 +10,9 @@ export type PreparationSample = {
 export type OpeningTurn = {
   acquire: () => Promise<void>
   release: () => void
+  /** Waits for `other` without a preparation slot, and takes one again after
+   * it. A width of 1 stays strictly one at a time. */
+  leaveSlot: <A>(other: () => Promise<A>) => Promise<A>
 }
 
 type Schedule<C> = {
@@ -67,6 +70,37 @@ export async function rankedRecovery<C, T>(
   function release(index: number) {
     if (turns.delete(index)) turns.values().next().value?.resolve()
   }
+  // Probes that wait for something else, and the ones of them that want a
+  // slot back, which go before a new probe.
+  const away = new Set<number>()
+  const returning = new Map<number, () => void>()
+  let left = Promise.withResolvers<'left'>()
+  const active = () => [...pending.keys()].filter((i) => !away.has(i))
+  const hasRoom = () => active().length + returning.size < width
+  function giveBack() {
+    for (const [index, resume] of returning) {
+      if (active().length >= width) return
+      returning.delete(index)
+      away.delete(index)
+      resume()
+    }
+  }
+  async function leaveSlot<A>(index: number, other: () => Promise<A>) {
+    if (width === 1) return other()
+    away.add(index)
+    left.resolve('left')
+    try {
+      return await other()
+    } finally {
+      // Once the search is over nobody gives a slot back.
+      if (!work.aborted) {
+        const back = Promise.withResolvers<void>()
+        returning.set(index, back.resolve)
+        giveBack()
+        await back.promise
+      }
+    }
+  }
   let started = 0
   let peak = 0
   let best: { index: number; result: T } | undefined
@@ -91,12 +125,12 @@ export async function rankedRecovery<C, T>(
         waiting.push(file)
       }
     }
-    while (pending.size < width && waiting.length) {
+    while (hasRoom() && waiting.length) {
       work.throwIfAborted()
       const file = next
         ? next(
             waiting,
-            [...pending.keys()].map((i) => files[i]!),
+            active().map((i) => files[i]!),
             !!refill && !idleExpired,
           )
         : waiting[0]
@@ -122,12 +156,14 @@ export async function rankedRecovery<C, T>(
       }
       pending.set(
         index,
-        probe(file, work, { acquire, release: () => release(index) }).then(
-          (result) => ({ index, result }),
-        ),
+        probe(file, work, {
+          acquire,
+          release: () => release(index),
+          leaveSlot: (other) => leaveSlot(index, other),
+        }).then((result) => ({ index, result })),
       )
       started++
-      peak = Math.max(peak, pending.size)
+      peak = Math.max(peak, active().length)
     }
   }
   try {
@@ -138,7 +174,7 @@ export async function rankedRecovery<C, T>(
     ) {
       const order = [...pending.keys()].sort((a, b) => a - b)
       const reads = order.map((i) => pending.get(i)!)
-      if (refill && pending.size < width && !incoming)
+      if (refill && hasRoom() && !incoming)
         incoming = refill(work).then((additions) => ({ additions }))
       // Share one deadline across replies. Once a probe starts, its own
       // budget applies even if the idle deadline passes.
@@ -150,6 +186,7 @@ export async function rankedRecovery<C, T>(
         ...(!idleExpired && !pending.size && idle ? [idle] : []),
         ...(incoming ? [incoming] : []),
         ...reads,
+        left.promise,
         clock.cancelled,
         ...(grace ? [grace] : []),
       ]).catch((error: unknown) => {
@@ -167,6 +204,11 @@ export async function rankedRecovery<C, T>(
         fill()
         continue
       }
+      if (answer === 'left') {
+        left = Promise.withResolvers()
+        fill()
+        continue
+      }
       if ('additions' in answer) {
         incoming = undefined
         if (!answer.additions) {
@@ -181,6 +223,8 @@ export async function rankedRecovery<C, T>(
       }
       const { index, result } = answer
       pending.delete(index)
+      away.delete(index)
+      giveBack()
       if (result === null) failed.push(files[index]!)
       else if (
         idleExpired &&
@@ -206,6 +250,7 @@ export async function rankedRecovery<C, T>(
     clock.dispose()
     stop.abort()
     for (const turn of turns.values()) turn.resolve()
+    for (const resume of returning.values()) resume()
     observe?.({
       width,
       peak,
