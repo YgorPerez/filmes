@@ -21,7 +21,7 @@
 //   is at another height; its recordings repeat both. They take
 //   --kinds open-list,back-list to measure only those and --pause <ms> between
 //   measured commands. One rehearsal serves every build and choice.
-//   node packages/finder/phone-latency-run.ts screen-analyze <folder>
+//   node packages/finder/phone-latency-run.ts screen-analyze <folder> [--keep-stills]
 //   node packages/finder/phone-latency-run.ts screen-report <folder>...
 //
 // Before `record`, sign in and leave the app on Início. The folder keeps the
@@ -1211,7 +1211,8 @@ function analyzeScreen(folder: string) {
     ],
     { windowsHide: true },
   )
-  rmSync(stillsFile)
+  // phone-compare-record.ts compares these pages, then deletes the file.
+  if (!process.argv.includes('--keep-stills')) rmSync(stillsFile)
   return save({
     ...plain,
     alignment: {
