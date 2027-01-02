@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { subtitleTrack, unnamedTrack } from './playback-lifecycle.ts'
+import {
+  eligibleChallenger,
+  outputResolution,
+  subtitleTrack,
+  unnamedTrack,
+} from './playback-lifecycle.ts'
 
 const BOTH = ['pt-BR', 'en']
 const pick = (languages: (string | undefined)[], promised?: string[]) => {
@@ -53,4 +59,46 @@ void test('a Brazilian profile prefers the regional HLS track in either order an
   assert.equal(select([generic]), generic)
   assert.equal(select([pt]), pt)
   assert.equal(select([]), undefined)
+})
+
+void test('automatic alternatives follow rotation and display changes', () => {
+  const examples = JSON.parse(
+    readFileSync(
+      new URL('./output-resolution-golden.json', import.meta.url),
+      'utf8',
+    ),
+  ) as [number, number, number][]
+  const video = { clientWidth: 0, clientHeight: 0 }
+  for (const [width, height, expected] of examples) {
+    video.clientWidth = width / 2
+    video.clientHeight = height / 2
+    const output = outputResolution(video, {
+      innerWidth: 1920,
+      innerHeight: 1440,
+      devicePixelRatio: 2,
+    })
+    for (const resolution of [480, 720, 1080, 2160]) {
+      assert.equal(
+        eligibleChallenger({ resolution }, 2160, undefined, output),
+        !expected || resolution <= expected,
+      )
+    }
+    assert.ok(eligibleChallenger({ resolution: 2160 }, 2160, 2160, output))
+    assert.ok(
+      !eligibleChallenger({ resolution: 2160 }, 1080, undefined, output),
+    )
+  }
+})
+
+void test('a wide film fills more pixels than a letterboxed frame', () => {
+  const viewport = { innerWidth: 2400, innerHeight: 1080, devicePixelRatio: 1 }
+  const video = {
+    clientWidth: 2400,
+    clientHeight: 1080,
+    videoWidth: 1920,
+    videoHeight: 800,
+  }
+  assert.equal(outputResolution(video, viewport), 2160)
+  video.videoHeight = 1080
+  assert.equal(outputResolution(video, viewport), 1080)
 })

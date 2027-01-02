@@ -30,6 +30,17 @@ internal const val SLOW_BELOW_ASKED = 5
 /** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
 internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
+/** A copy that did not take over is opened again beside the film after this long, then twice as long, up to
+ * [RETURN_STEADY_MS]: each opening takes the network from the film (#6240). */
+internal const val COMPARE_AGAIN_MS = 30_000L
+/** How much a copy reads on mobile data to show that it keeps up: nothing is compared there. */
+internal const val BRIEF_BUFFER_MS = 5_000
+/** The link of a copy kept for the stop is asked for anew after this long: one that nobody reads is good for half an hour. */
+internal const val KEPT_LINK_MS = 600_000L
+/** A return that lasts this long ended the trouble. One that falls before it failed, and no other begins for as long. */
+internal const val RETURN_STEADY_MS = 600_000L
+/** The wait doubles up to here, or a long film would have no other return. */
+internal const val RETURN_MOST_MS = 1_200_000L
 /** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
  * behind for so long. */
 internal const val SLOW_BEHIND_MS = 2_000L
@@ -82,11 +93,59 @@ private class FilmPace(private val windowMs: Long) {
         while (looks.size > 1 && looks[1].first <= now - windowMs) looks.removeFirst()
     }
 
+    fun surplus(now: Long, speed: Float) =
+        (rate(now) ?: 0.0) >= speed * UPGRADE_SPARE && (rate(now, windowMs / 2) ?: 0.0) >= speed * UPGRADE_SPARE
+
     /** Since [ago], or none before the whole window was seen. */
     fun rate(now: Long, ago: Long = windowMs): Double? {
         if (looks.isEmpty() || now - looks.first().first < windowMs) return null
         val from = looks.last { it.first <= now - ago }
         return (looks.last().second - from.second).toDouble() / (now - from.first)
+    }
+}
+
+/** Whether the film arrived as fast as it plays, with enough held: `parked` in packages/finder/slow-change.ts. Until a whole window
+ * says otherwise it stays as it was, through a jump and while the player rests. */
+internal class FilmArrival {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    private var last = 0L
+    var well = false
+        private set
+
+    fun jumped() = pace.clear()
+
+    fun look(now: Long, at: Long, held: Long, speed: Float, reads: Boolean) {
+        if (!reads || now - last > SLOW_WINDOW_MS / 2) pace.clear()
+        last = now
+        if (!reads) return
+        pace.look(now, at + held)
+        val rate = minOf(pace.rate(now) ?: return, pace.rate(now, SLOW_WINDOW_MS / 2) ?: return)
+        well = rate >= speed && (well || held >= OTHER_OPENS_MS * speed)
+    }
+}
+
+/** A second link must earn its place while the first is in flight. */
+internal class ComparisonBudget {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    private var previous: Long? = null
+    private var last: Long? = null
+
+    fun reset() {
+        pace.clear()
+        previous = null
+        last = null
+    }
+
+    fun look(now: Long, at: Long, held: Long, speed: Float): Int {
+        val falling = held < (previous ?: held)
+        if (falling || held < OTHER_READY_MS * speed || last?.let { now - it > SLOW_WINDOW_MS / 2 } == true) {
+            reset()
+            return 0
+        }
+        previous = held
+        last = now
+        pace.look(now, at + held)
+        return if (pace.surplus(now, speed)) 2 else 1
     }
 }
 
@@ -115,16 +174,25 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         pace.clear()
     }
 
+    private var windows = 1
+
+    /** A failed return requires another uninterrupted delivery window on the next attempt. */
+    fun delayedReturn() {
+        since = null
+        windows = minOf(4, windows + 1)
+    }
+
+    /** A return that lasted leaves nothing to be careful about. */
+    fun returned() { windows = 1 }
+
     /** Same two-window return threshold as SlowFileWatch on the site. */
     fun headroom(now: Long, held: Long, left: Long?, speed: Float): Boolean {
-        val whole = pace.rate(now)
-        if (whole == null || whole < speed * 1.25 || checkNotNull(pace.rate(now, SLOW_WINDOW_MS / 2)) < speed * 1.25 ||
-            left != null && left <= held) {
+        if (!pace.surplus(now, speed) || left != null && left <= held) {
             since = null
             return false
         }
         val start = since ?: now.also { since = it }
-        return now - start >= SLOW_WINDOW_MS && held >= OTHER_READY_MS * speed
+        return now - start >= SLOW_WINDOW_MS * windows && held >= OTHER_READY_MS * speed
     }
 
     /**
@@ -153,6 +221,118 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         if (loses <= 0 || warned || defer) return false
         warned = (held - FILM_LITTLE_MS) / loses < ready && (left == null || left / speed > held / loses)
         return warned
+    }
+}
+
+/** For how long the film has played, whatever the clock says: a pause, a stop or a gap between two looks adds nothing. */
+internal class PlayTime {
+    private var last: Long? = null
+    var ms = 0L
+        private set
+
+    fun look(now: Long, plays: Boolean): Long {
+        last?.let { if (plays && now - it in 0..SLOW_WINDOW_MS / 2) ms += now - it }
+        last = now.takeIf { plays }
+        return ms
+    }
+}
+
+/** When the play may go back up (SlowFiles in packages/finder/slow-change.ts): one that fell counts as a failed trial, and
+ * as more than one, since she saw both changes. Going down never waits. Every time is of [PlayTime]. */
+internal class SlowReturns {
+    private var risenAt: Long? = null
+    private var height = 0
+    private var delay = 0L
+    private var until = 0L
+
+    fun rose(now: Long, height: Int) {
+        risenAt = now
+        this.height = height
+    }
+
+    /** What plays now has [height]. Whether the last return has just been found to last. */
+    fun look(now: Long, height: Int?): Boolean {
+        val at = risenAt ?: return false
+        val lasted = now - at >= RETURN_STEADY_MS
+        if (!lasted && (height == null || height >= this.height)) return false
+        risenAt = null
+        delay = if (lasted) 0 else (delay * 2).coerceIn(RETURN_STEADY_MS, RETURN_MOST_MS)
+        until = now + delay
+        return lasted
+    }
+
+    /** What she picks says nothing of the return. */
+    fun picked() { risenAt = null }
+
+    fun waits(now: Long) = now < until
+}
+
+/** How long what failed [times] in a row waits for its next turn. */
+internal fun nextTurn(times: Int) = (COMPARE_AGAIN_MS shl (times - 1).coerceIn(0, 5)).coerceAtMost(RETURN_STEADY_MS)
+
+/** Until when what did not take over is not opened again, ever more apart. */
+internal open class Retries {
+    var turns = 0
+        private set
+    private var until = 0L
+
+    /** [again]: a later moment may still do. */
+    fun failed(now: Long, again: Boolean = true) {
+        turns++
+        until = if (again) now + nextTurn(turns) else Long.MAX_VALUE
+    }
+
+    fun waits(now: Long) = now < until
+}
+
+/** Of the copies beside the film of [from], since none could prove its scene. */
+internal class ComparisonWait(val from: Any) : Retries() {
+    private val compared = mutableMapOf<String, Int>()
+    fun saw(file: String) { compared[file] = times(file) + 1 }
+    fun times(file: String) = compared[file] ?: 0
+}
+
+/** Of each copy with a better picture than the film, to improve it or to go back up, by [PlayTime]. What failed is forgotten
+ * with the title, with what she picks, and on another network: a good moment of the same one is no news. */
+internal class RiseRetries {
+    private val files = mutableMapOf<String, Retries>()
+    private var failures = 0
+    private var until = 0L
+    private var network: String? = null
+
+    fun failed(file: String, now: Long) {
+        files.getOrPut(file, ::Retries).failed(now)
+        failures++
+        // A few copies have their first turn at once. However many there are, the next ones come ever more apart.
+        if (failures >= SLOW_FILES_TRIED)
+            until = maxOf(until, now + nextTurn(failures - SLOW_FILES_TRIED + 1))
+    }
+
+    /** On a device with no second decoder no copy ever proves that it is the film. */
+    fun neverProves() { until = Long.MAX_VALUE }
+
+    /** It took over: what it failed before counts no more. */
+    fun rose(file: String) { files -= file }
+
+    fun turns(file: String) = files[file]?.turns ?: 0
+
+    /** No copy may have a turn. */
+    fun rests(now: Long) = now < until
+
+    fun waits(file: String, now: Long) = rests(now) || files[file]?.waits(now) == true
+
+    fun forget() {
+        files.clear()
+        failures = 0
+        until = 0
+    }
+
+    /** On [network], the Wi-Fi it plays by: copies are only opened there, so time away from it says nothing. */
+    fun on(network: String?) {
+        // What was last seen may still be the mobile data it has just left.
+        if (network == null || network == "cellular" || network == this.network) return
+        if (this.network != null) forget()
+        this.network = network
     }
 }
 
@@ -217,19 +397,22 @@ private fun compareMedia(place: PreviewPlace, film: PreviewEvidence, candidate: 
     if (frames.size != candidate.samples.size || at <= 0 || at >= frames.lastIndex) return "scene"
     val before = frames[at - 1]
     val after = frames[at + 1]
-    if (place.atMs - before.ms !in 1L..250L || after.ms - place.atMs !in 1L..250L ||
-        (before.luma == frames[at].luma && after.luma == frames[at].luma)) return "scene"
+    if (place.atMs - before.ms !in 1L..250L || after.ms - place.atMs !in 1L..250L) return "scene"
     frames.forEachIndexed { i, frame ->
         val other = candidate.samples[i]
         if (frame.ms < 0 || (i > 0 && frame.ms <= frames[i - 1].ms) || frame.ms != other.ms ||
             !lumaHex.matches(frame.luma) || frame.luma != other.luma) return "scene"
         if (frame.audioMs != frame.ms || other.audioMs != other.ms) return "audio"
-        if (!pcmHex.matches(frame.pcm) || frame.pcm.all { it == '0' } || frame.pcm != other.pcm) return "audio"
+        if (!pcmHex.matches(frame.pcm) || frame.pcm != other.pcm) return "audio"
     }
     val active = film.captions
     if (active != candidate.captions) return "captions"
-    if (active != null && (active.language.isBlank() || active.cues.none { place.atMs in it.start until it.end } ||
+    if (active != null && (active.language.isBlank() ||
         active.cues.any { it.start < 0 || it.end <= it.start || it.text.isBlank() })) return "captions"
+    // A quiet or static interval cannot prove alignment. A later window may have dialogue and motion.
+    if (before.luma == frames[at].luma && after.luma == frames[at].luma ||
+        frames.any { frame -> frame.pcm.all { it == '0' } } ||
+        active != null && active.cues.none { place.atMs in it.start until it.end }) return "unknown"
     return "aligned"
 }
 
@@ -377,8 +560,10 @@ internal class FilmFirst(private val before: Double) {
 }
 
 /** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
- * that lasts as [isOther] says is not the film. */
-internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, restoring: Boolean = false, private val speed: () -> Float) {
+ * that lasts as [isOther] says is not the film. One [proven] kept up beside the film before it stopped. */
+internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val restoring: Boolean = false, val proven: Boolean = false,
+                         /** It reads no more than it takes to show that it keeps up. */ brief: Boolean = false,
+                         private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
 
@@ -386,8 +571,10 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     class WrongLength : Exception()
 
     private val pace = CandidatePace(restoring)
+    val mostMs = if (brief) BRIEF_BUFFER_MS else TRIAL_BUFFER_MS
+    var compare: ((FileBeside.Shown, RaceCancel) -> Unit)? = null
     /** A new position needs a baseline sample and another reading within the original budget. */
-    val readingMs get() = minOf(left, READING_MS) + LOOK_MS
+    val readingMs get() = (if (restoring) left else minOf(left, READING_MS)) + LOOK_MS
     val waits get() = first.waits
     val keeps get() = pace.keeps
     val fast get() = pace.fast
@@ -412,7 +599,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
         // Load control can reach its limit before Media3 publishes the idle state.
         // One that waits for the film does not load either, and is full only at that limit. After a seek its decoder may still
         // be on its way to the picture, and nothing more arrives (#5886).
-        look(held, full = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+        look(held, full = held >= mostMs || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
     }
 
     fun look(held: Long, full: Boolean) {
@@ -427,7 +614,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
 
     /** Looks at [player] until [stop], and tells once that it would not keep up. With no [film] left, any that opens will do. */
     fun start(player: Player, film: () -> FilmPlace?, tooSlow: () -> Unit) {
-        stop()
+        looks?.let(main::removeCallbacks)
         looks = object : Runnable {
             override fun run() {
                 look(player)
@@ -437,12 +624,13 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     }
 
     fun stop() {
+        compare = null
         looks?.let(main::removeCallbacks)
         looks = null
     }
 
     /** Whether it may take the place of the film, or of one that is gone. */
-    fun mayEnter(film: FilmPlace?) = keeps == true || film == null
+    fun mayEnter(film: FilmPlace?) = proven || keeps == true || film == null
 
     companion object {
         const val LOOK_MS = 250L

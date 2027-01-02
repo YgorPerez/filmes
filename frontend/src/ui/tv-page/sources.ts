@@ -65,6 +65,7 @@ export type Found = {
   adapted?: boolean
   brazilianRating?: import('@filmes/finder/details-panel').AgeRating
   listed?: SourceDetail[]
+  more?: boolean
   url: string
   /** Played in place of `url`. */
   film?: Film & { voices: Voices }
@@ -153,6 +154,7 @@ export type Files = Sources & {
 const MOST = 8
 
 type Resolved = {
+  more?: boolean
   deliveryAttempt?: string
   castMedia?: string
   details?: { brazilianRating?: Found['brazilianRating'] | null }
@@ -224,6 +226,7 @@ function fileOf(said: Resolved, wanted: string): Found {
     },
     detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
+    ...(said.more && { more: true }),
     ...heard(said, detail, wanted),
     release: detail.release,
     fileLines: said.fileLines,

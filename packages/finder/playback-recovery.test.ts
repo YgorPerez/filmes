@@ -339,6 +339,35 @@ void test('a continuous freeze probes at eight seconds and retries at fifteen wi
   assert.equal(check(15_000, 5, 5, true), true)
 })
 
+void test('stops that never cease are asked about again only once another turn is due (#6252)', () => {
+  const probes: number[] = []
+  const spans: number[] = []
+  let due = false
+  let now = 0
+  const sample = recentStops(
+    () => {
+      probes.push(now)
+      return true
+    },
+    (span) => {
+      spans.push(span)
+      return due && span < 15_000 ? Infinity : 3000
+    },
+    () => due,
+  )
+  // A second stopped in every four.
+  const run = (until: number) => {
+    for (; now <= until; now += 500) sample(now, now % 4000 < 1000, false)
+  }
+  run(60_000)
+  assert.equal(probes.length, 1)
+  assert.ok(spans[0]! <= 1000)
+  due = true
+  run(64_500)
+  assert.ok(probes.length > 1)
+  assert.ok(Math.max(...spans) <= 30_000)
+})
+
 void test('stops that find no way to begin leave the preview for the next ones (#5304)', () => {
   let probes = 0
   let busy = true

@@ -116,6 +116,15 @@ internal class SourceRace<C, T>(
 
     private var challenger: Any? = null
     private var slots = 1
+    private var comparisons: Int? = null
+
+    /** Optional work has one shared allowance across torrent checks and direct links. */
+    fun compare(limit: Int) {
+        if (done || comparisons == limit) return
+        comparisons = limit
+        states.indices.filter { stopOf(states[it]) != null }.drop(limit).forEach(::release)
+        launch()
+    }
     private var openingPaused = false
     private var switched = false
 
@@ -464,13 +473,13 @@ internal class SourceRace<C, T>(
     // Counted again before each start: one that answers at once may have started others.
     private fun launch() {
         while (!paused) {
-            if (episodeTap != null) {
+            if (episodeTap != null || comparisons != null) {
                 val passed = states.indexOfFirst { it is State.Checked }
                 if (passed >= 0) {
                     startPreparing(passed)
                     continue
                 }
-                if (states.count { stopOf(it) != null } >= slots) break
+                if (states.count { stopOf(it) != null } >= (comparisons ?: slots)) break
                 val idle = states.indices.filter { states[it] == State.Idle }
                 val next = idle.firstOrNull { uhd(candidates[it]) } ?: idle.firstOrNull() ?: break
                 if (checked(next)) startCheck(next) else startPreparing(next)

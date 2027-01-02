@@ -9,7 +9,10 @@ import { RestrictedFiles } from '@filmes/finder/player-pick'
 import { playbackFile } from '../../../server/playback-file'
 import { resolveAddon } from '../../../server/real-debrid'
 import { discoverUntil, forgetAddonAnswers } from '../../../server/sources'
+import controls from '../../../../packages/finder/alignment-golden.json' with { type: 'json' }
+import type { ReadAlignment } from '@filmes/finder/slow-change'
 import { Reel } from '../reel.fixture'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
 import { type Playing, videoPlayer } from './player'
@@ -24,6 +27,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   fileId: letter.repeat(64),
   resolution,
   audio: ['pt-BR'],
+  release: `${letter}.H264.AAC.mp4`,
   audioEvidence: 'confirmed' as const,
 })
 type Body = Record<string, unknown>
@@ -47,25 +51,96 @@ let takes: Record<string, number>
 let viewing: Viewing | undefined
 /** What the server hears of each playback start. */
 let started: Map<string, StartReport>
+/** How many times a file refuses to play, by its letter. */
+let refuses: Record<string, number>
+/** How many times the link of a file answers no more, by its letter. */
+let expires: Record<string, number>
 /** A file whose picture this TV does not decode. */
 let blind: string | undefined
+let candidate: keyof typeof controls | undefined
+let read: ReadAlignment | undefined
+let captionsOn: boolean
+let behind: boolean
+let late: ReturnType<typeof file>[] | undefined
+
+// Shift the decoded lab window to the frame the two simulated players present.
+const evidence: ReadAlignment = async (video, at) => {
+  const key = video.isConnected ? 'film' : candidate
+  if (!key) return null
+  const { samples, ...file } = controls[key]
+  return {
+    ...file,
+    language: 'pt',
+    captions: null,
+    continuousPcm: samples
+      .map(({ pcm }, i) =>
+        i === samples.length - 1 ? pcm : pcm.padEnd(250 * 8 * 4, '0'),
+      )
+      .join(''),
+    samples: samples.map((s) => ({
+      ...s,
+      ms: s.ms + at,
+      audioMs: s.audioMs + at,
+    })),
+  }
+}
 
 /** The `<video>` of the page: a file it is given arrives as `rates` say. */
 function videoOf() {
   const reel = new Reel(0)
   const { video } = reel
   reel.paused = true
+  if (captionsOn) {
+    Object.assign(video.textTracks, {
+      0: { mode: 'hidden', language: 'en', cues: [] },
+      length: 1,
+    })
+    const append = video.append.bind(video)
+    video.append = (...nodes) => {
+      append(...nodes)
+      for (const element of nodes) {
+        if (!(element instanceof HTMLTrackElement)) continue
+        const cue = {
+          startTime: candidate === 'captions' && !video.isConnected ? 1 : 0,
+          text: 'Aqui',
+          endTime: 200,
+          getCueAsHTML: () => document.createTextNode('Aqui'),
+        }
+        Object.defineProperty(element, 'track', {
+          value: {
+            language: element.srclang,
+            cues: [cue],
+            activeCues: [cue],
+            mode: 'hidden',
+          },
+        })
+        Object.assign(video.textTracks, { 1: element.track, length: 2 })
+        queueMicrotask(() => element.dispatchEvent(new Event('load')))
+      }
+    }
+  }
   video.play = async () => {
+    const letter = video.getAttribute('src') ?? ''
+    if (refuses[letter]) {
+      refuses[letter]--
+      throw new DOMException('', 'AbortError')
+    }
     reel.paused = false
     video.dispatchEvent(new Event('playing'))
   }
   video.pause = () => void (reel.paused = true)
+  const height = () =>
+    (late ?? files).find((f) => f.fileId[0] === video.getAttribute('src'))
+      ?.resolution ?? 1080
   Object.defineProperties(video, {
     videoWidth: {
       configurable: true,
-      get: () => (video.getAttribute('src') === blind ? 0 : 1920),
+      get: () =>
+        video.getAttribute('src') === blind
+          ? 0
+          : Math.round((height() * 16) / 9),
     },
-    videoHeight: { configurable: true, value: 1080 },
+    videoHeight: { configurable: true, get: height },
     played: { value: { length: 0 } },
     // happy-dom says at once that any address can play.
     src: {
@@ -81,7 +156,14 @@ function videoOf() {
     reel.rate = rates[letter] ?? 2
     reel.lasts = lasts[letter] ?? 5400
     reel.from = reel.at = reel.end = 0
+    const gone = Boolean(expires[letter])
+    if (gone) expires[letter]!--
+    Object.defineProperty(video, 'error', {
+      configurable: true,
+      value: gone ? { code: 4 } : null,
+    })
     queueMicrotask(() => {
+      if (gone) return video.dispatchEvent(new Event('error'))
       video.dispatchEvent(new Event('loadedmetadata'))
       reel.end += 1
       video.dispatchEvent(new Event('canplay'))
@@ -97,12 +179,31 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   lasts = {}
-  original = undefined
+  original = ['pt-BR']
+  vi.stubGlobal('navigator', {
+    connection: { type: 'wifi' },
+    deviceMemory: 4,
+    hardwareConcurrency: 4,
+  })
+  vi.spyOn(HTMLVideoElement.prototype, 'clientWidth', 'get').mockReturnValue(
+    1920,
+  )
+  vi.spyOn(HTMLVideoElement.prototype, 'clientHeight', 'get').mockReturnValue(
+    1080,
+  )
+  vi.stubGlobal('innerWidth', 1920)
+  vi.stubGlobal('innerHeight', 1080)
   refused = {}
   asked = []
   takes = {}
+  refuses = {}
+  expires = {}
   started = new Map()
   blind = undefined
+  candidate = 'aligned'
+  read = evidence
+  captionsOn = behind = false
+  late = undefined
   const create = document.createElement.bind(document)
   vi.spyOn(document, 'createElement').mockImplementation((name: string) =>
     // `Reel` makes one of its own.
@@ -121,17 +222,27 @@ afterEach(async () => {
 
 const answers: Record<string, (body: Body) => Answer> = {
   posicao: () => ({ status: 200, body: { position: 40_000, revisions: [1] } }),
-  legendas: () => ({ status: 200, body: { subtitles: [] } }),
+  legendas: () => ({
+    status: 200,
+    body: {
+      subtitles: captionsOn
+        ? [{ id: 'line', url: '/pt.vtt', language: 'pt-BR', match: 'hash' }]
+        : [],
+    },
+  }),
   resolver({ expectedFile, from, list }) {
     if (list)
       return {
         status: 200,
-        body: { sources: files.map((f) => f.next), sourceDetails: files },
+        body: {
+          sources: (late ?? files).map((f) => f.next),
+          sourceDetails: late ?? files,
+        },
       }
     const no = refused[(expectedFile as string | undefined)?.[0] ?? '']
     if (no) return { status: 404, body: no }
     const found = expectedFile
-      ? files.find(({ fileId }) => fileId === expectedFile)
+      ? (late ?? files).find(({ fileId }) => fileId === expectedFile)
       : files[Number(from)]
     return found
       ? {
@@ -140,7 +251,8 @@ const answers: Record<string, (body: Body) => Answer> = {
             ...found,
             url: found.fileId[0],
             debridRef: 'fixture',
-            sourceDetails: files,
+            sourceDetails: expectedFile ? (late ?? files) : files,
+            more: !expectedFile && !!late,
             originalAudio: original,
           },
         }
@@ -154,7 +266,15 @@ async function playing(
   kind?: 'chromecast',
   pack?: { fileId: string; answer: Answer },
 ) {
-  const { player, video } = videoPlayer()
+  if (kind) {
+    for (const detail of late ?? files)
+      Object.assign(detail, {
+        codec: 'H.264',
+        channels: '2.0',
+        audioCodec: 'AAC',
+      })
+  }
+  const { player, video, line } = videoPlayer()
   document.body.append(video)
   viewing = new Viewing({
     openings: new Openings(),
@@ -162,7 +282,12 @@ async function playing(
     ask: async (action, body) => {
       asked.push([action, body as Body])
       const { expectedFile } = body as Body
-      const wait = takes[(expectedFile as string | undefined)?.[0] ?? '']
+      const wait =
+        takes[
+          (body as Body).list
+            ? 'list'
+            : ((expectedFile as string | undefined)?.[0] ?? action)
+        ]
       if (wait) await new Promise((done) => setTimeout(done, wait))
       if (
         pack &&
@@ -192,9 +317,15 @@ async function playing(
       (report) => void started.set(report.id, report),
     ),
     player,
-    capabilities: async () => ({}),
+    readAlignment: read,
+    capabilities: async () => (kind ? CAST_CAPABILITIES : {}),
     sources: (ask, body) =>
-      titleSources(ask, body, async () => () => undefined),
+      titleSources(
+        ask,
+        body,
+        async () => () => undefined,
+        kind ? castPlays : undefined,
+      ),
     kind,
     named: { title: 'Filme' },
     changed: () => undefined,
@@ -208,11 +339,19 @@ async function playing(
   reels.a!.end = reels.a!.at + held
   return {
     on,
+    line,
     reel: () => reels[on()]!,
     viewing,
     runs: async (seconds: number) => {
       for (let look = 0; look < seconds * 2; look++) {
-        for (const reel of new Set(Object.values(reels))) reel.goes(true)
+        const active = new Set(Object.values(reels))
+        for (const reel of active) {
+          const heard = reel.heard
+          reel.goes(!behind || reel.video.isConnected)
+          if (reel.video.muted) reel.heard = heard
+        }
+        const audible = [...active].filter((r) => !r.paused && !r.video.muted)
+        if (audible.length > 1) throw new Error('Two audible players')
         await vi.advanceTimersByTimeAsync(500)
       }
     },
@@ -241,6 +380,27 @@ test('another file of the same quality takes over where the film is', async () =
   expect(writes).toEqual([56_000])
 })
 
+type Film = Awaited<ReturnType<typeof playing>>
+
+/** The copy `letter` is ready, silent and still, and the film goes on: it is
+ * what plays once the film stops. */
+async function waitsForTheStop(film: Film, letter = 'b') {
+  expect(film.on()).toBe('a')
+  const copy = reels[letter]!
+  expect(copy.video.getAttribute('src')).toBe(letter)
+  expect(copy.video.muted).toBe(true)
+  expect(copy.paused).toBe(true)
+  const { at } = film.reel()
+  film.reel().breaks()
+  await film.runs(2)
+  expect(film.on()).toBe(letter)
+  expect(film.reel()).toBe(copy)
+  expect(copy.paused).toBe(false)
+  expect(copy.video.muted).toBe(false)
+  expect(copy.at).toBeGreaterThanOrEqual(at)
+  expect(copy.at).toBeLessThan(at + 3)
+}
+
 /** What the only start came to. */
 function outcome() {
   const [report] = started.values()
@@ -254,10 +414,10 @@ test.each([
   'a file %s that takes over within the ten seconds of a start is no stop, nor another start',
   async (_, list) => {
     list()
-    const { on, runs, reel } = await playing(5)
+    const { on, runs, reel } = await playing(7)
     // The start counts from its sound.
-    reel().mute = 3
-    await runs(12.5)
+    reel().mute = 4
+    await runs(13.5)
     expect(on()).not.toBe('a')
     await runs(6)
     expect(outcome()).toMatchObject({ verdict: 'passed', retries: 1 })
@@ -328,7 +488,7 @@ test('a file of another length does not take the place of the slow one', async (
 })
 
 test.each([
-  ['a cut a little shorter', 5000],
+  ['an aligned file reporting a shorter duration', 5000],
   ['one whose length nobody knows', NaN],
 ])('%s still takes the place of the slow one', async (_, seconds) => {
   lasts.b = seconds
@@ -354,9 +514,13 @@ test('a film that breaks as another opens beside it plays again, alone', async (
   rates.a = 0.5
   delete reels.b
   fails()
-  await runs(20)
+  await runs(3)
   expect(on()).toBe('a')
-  expect(reels.b).toBeUndefined()
+  await runs(20)
+  // With room for one film only, the next files play by themselves.
+  expect(on()).toBe('c')
+  expect(reels.c).toBe(reels.a)
+  expect(reels.b).toBe(reels.a)
 })
 
 test('a film whose source drops as another opens beside it goes on to the next one at once', async () => {
@@ -441,7 +605,7 @@ test('pausing during a preview keeps the current file and releases the other one
   expect(reels.b!.heard).toBe(0)
 })
 
-test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
+test('nothing changes while paused, after a jump, or on mobile data', async () => {
   const paused = await playing()
   await paused.runs(5)
   paused.viewing.pause()
@@ -454,6 +618,7 @@ test('nothing changes while paused, after a jump, nor on a Chromecast', async ()
   await jumped.runs(15)
   expect(jumped.on()).toBe('a')
   await jumped.viewing.close()
+  vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
   const cast = await playing(20, 'chromecast')
   await cast.runs(20)
   expect(cast.on()).toBe('a')
@@ -784,11 +949,24 @@ test('the next title is asked for with the speed this one arrived at (#5448)', a
   expect(speedsSent()).toEqual([undefined, 3_000_000])
 })
 
+test('the TV browser ranks for its visible video box', async () => {
+  vi.spyOn(HTMLVideoElement.prototype, 'clientWidth', 'get').mockReturnValue(
+    640,
+  )
+  vi.spyOn(HTMLVideoElement.prototype, 'clientHeight', 'get').mockReturnValue(
+    360,
+  )
+  await playing()
+  const [, body] = asked.find(([action]) => action === 'resolver')!
+  expect(body.outputResolution).toBe(480)
+})
+
 test('a Chromecast sends no speed: its first request is the one of the server (#5448)', async () => {
   new NetworkSpeeds(localStorage).saw('unknown', 'a', 3_000_000)
   await playing(20, 'chromecast')
   const [, body] = asked.find(([action]) => action === 'resolver')!
   expect(body).not.toHaveProperty('networkSpeed')
+  expect(body).not.toHaveProperty('outputResolution')
 })
 
 test('a file left for being slow says what the network brings (#5448)', async () => {
@@ -799,7 +977,7 @@ test('a file left for being slow says what the network brings (#5448)', async ()
   Object.defineProperty(reel().video, 'currentSrc', { get: () => url })
   await runs(15)
   expect(on()).toBe('b')
-  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+  expect(new NetworkSpeeds(localStorage).usual('wifi')).toBe(500_000)
 })
 
 test('the search for another file waits for the measure to be whole (#5560)', async () => {
@@ -814,19 +992,467 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   reel().rate = 0.5
   await runs(17)
   expect(on()).toBe('b')
-  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+  expect(new NetworkSpeeds(localStorage).usual('wifi')).toBe(500_000)
 })
 
-test('a TV browser restores the previous quality after sustained headroom', async () => {
+test('the TV browser leaves a draining film on a metered connection too', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'cellular' })
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(18)
+  await waitsForTheStop(film, 'c')
+  // It does not go back up there, however much arrives.
+  rates.a = rates.c = film.reel().rate = 4
+  await film.runs(120)
+  expect(film.on()).toBe('c')
+  expect(picked()).not.toContain('a')
+})
+
+test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
   files.splice(1, 1)
   const film = await playing()
   await film.runs(16)
   expect(film.on()).toBe('c')
+  const first = reels.a
   rates.a = 2
+  for (let i = 0; i < 60 && reels.a === first; i++) await film.runs(0.5)
+  expect(reels.a).not.toBe(first)
+  connection.type = 'cellular'
+  connection.dispatchEvent(new Event('change'))
+  await film.runs(15)
+  expect(film.on()).toBe('c')
+  expect(reels.a!.heard).toBe(0)
+  connection.type = 'wifi'
+  connection.dispatchEvent(new Event('change'))
   await film.runs(40)
   expect(film.on()).toBe('a')
-  expect(film.reel().at).toBeCloseTo(96, 0)
 })
+
+test('protects the first Wi-Fi sample after leaving Ethernet', async () => {
+  localStorage.clear()
+  const connection = { type: 'ethernet' }
+  vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
+  files.splice(1, 1)
+  files = files.map((file) => ({ ...file, size: 5.4e9 }))
+  const film = await playing()
+  await film.runs(24)
+  expect(film.on()).toBe('c')
+  rates.a = 2
+  const url = new URL(film.on(), document.baseURI).href
+  Object.defineProperty(film.reel().video, 'currentSrc', { get: () => url })
+  connection.type = 'wifi'
+  await film.runs(7)
+  expect(picked()).not.toContain('a')
+  await film.runs(2)
+  expect(new NetworkSpeeds(localStorage).usual('wifi')).toBeGreaterThan(0)
+  await film.runs(25)
+  expect(film.on()).toBe('a')
+})
+
+test.each([undefined, 'chromecast'] as const)(
+  'lowers and restores after sustained headroom on %s',
+  async (kind) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 4,
+    })
+    files.splice(1, 1)
+    const film = await playing(20, kind)
+    await film.runs(16)
+    expect(film.on()).toBe('c')
+    rates.a = 2
+    await film.runs(40)
+    expect(film.on()).toBe('a')
+    expect(film.reel().at).toBeCloseTo(96, 0)
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'reconsiders a late higher file after starting low on %s',
+  async (kind) => {
+    files = [file(1, 'a', 720)]
+    late = [...files, file(2, 'b', 1080)]
+    rates.a = 2
+    const film = await playing(20, kind)
+    await film.runs(10)
+    expect(picked()).toEqual([])
+    expect(asked.filter(([, body]) => body.list)).toHaveLength(1)
+    await film.runs(22)
+    expect(film.on()).toBe('b')
+    expect(film.reel().at).toBe(72)
+    expect(picked()).toEqual(['b'])
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'retries a slow higher file after starting low on %s',
+  async (kind) => {
+    files = [file(1, 'a', 720), file(2, 'b', 1080)]
+    rates = { a: 2, b: 0.4 }
+    const film = await playing(20, kind)
+    await film.runs(30)
+    expect(film.on()).toBe('a')
+    expect(picked()).toEqual(['b'])
+    rates.b = 2
+    await film.runs(75)
+    expect(film.on()).toBe('b')
+    expect(picked()).toEqual(['b', 'b'])
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'checks the output again while a higher preview is loading on %s',
+  async (kind) => {
+    files = [file(1, 'a', 720), file(2, 'b', 1080)]
+    rates.a = 2
+    const film = await playing(20, kind)
+    for (let i = 0; i < 60 && !reels.b; i++) await film.runs(0.5)
+    const probe = reels.b!.video
+    vi.stubGlobal('innerWidth', 1280)
+    vi.stubGlobal('innerHeight', 720)
+    await film.runs(30)
+    expect(film.on()).toBe('a')
+    expect(probe.hasAttribute('src')).toBe(false)
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'a return that falls again waits ten minutes for the next one on %s',
+  async (kind) => {
+    files.splice(1, 1)
+    const film = await playing(20, kind)
+    const falls = async () => {
+      film.reel().end = film.reel().at + 20
+      film.reel().rate = 0.5
+      await film.runs(26)
+      expect(film.on()).toBe('c')
+      rates.a = 2
+    }
+    await falls()
+    await film.runs(40)
+    expect(film.on()).toBe('a')
+    expect(film.reel().at).toBe(106)
+    await falls()
+    await film.runs(540)
+    expect(picked()).toEqual(['c', 'a', 'c'])
+    await film.runs(100)
+    expect(film.on()).toBe('a')
+  },
+)
+
+test('a receiver without WebCodecs compares nothing, and its copy waits for the stop', async () => {
+  read = undefined
+  vi.stubGlobal('VideoDecoder', undefined)
+  const film = await playing(20, 'chromecast')
+  Object.defineProperty(film.reel().video, 'currentSrc', {
+    value: 'https://example.invalid/a.mp4',
+  })
+  await film.runs(20)
+  expect(picked()).toEqual(['b'])
+  await waitsForTheStop(film)
+})
+
+test('Cast refuses Matroska before opening a preview even with matching evidence', async () => {
+  files = files.slice(0, 2)
+  files[1]!.release = 'b.H264.AAC.mkv'
+  const film = await playing(20, 'chromecast')
+  await film.runs(22)
+  expect(picked()).toEqual(['b'])
+  expect(reels.b).toBeUndefined()
+  expect(film.on()).toBe('a')
+})
+
+test('resumes interrupted discovery once and ignores the cancelled response', async () => {
+  files = [file(1, 'a', 720)]
+  late = [...files, file(2, 'b', 1080)]
+  rates.a = 2
+  takes.list = 10000
+  const film = await playing(20, 'chromecast')
+  await film.runs(2)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(1)
+  film.viewing.pause()
+  takes.list = 0
+  film.viewing.play()
+  await film.runs(40)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(2)
+  expect(film.on()).toBe('b')
+})
+
+test('restarts pending subtitle discovery on the promoted copy', async () => {
+  captionsOn = true
+  takes.legendas = 20000
+  const film = await playing(20, 'chromecast')
+  takes.legendas = 0
+  await film.runs(16)
+  expect(film.on()).toBe('b')
+  expect(
+    asked
+      .filter(([action]) => action === 'legendas')
+      .map(([, body]) => body.release),
+  ).toEqual([files[0]!.release, files[1]!.release])
+  expect(film.line.textContent).toBe('Aqui')
+  await film.runs(6)
+  expect(film.line.textContent).toBe('Aqui')
+})
+
+test.each([undefined, 'chromecast'] as const)(
+  'tries another higher copy after missing evidence on %s',
+  async (kind) => {
+    files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+    rates.a = 2
+    read = async (video, at, signal) =>
+      video.getAttribute('src') === 'b' ? null : evidence(video, at, signal)
+    const film = await playing(20, kind)
+    await film.runs(90)
+    expect(picked()).toEqual(['b', 'c'])
+    expect(film.on()).toBe('c')
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'skips an incompatible 720p edition and restores 1080p on %s',
+  async (kind) => {
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    rates.a = 2
+    read = async (video, at, signal) => {
+      const window = await evidence(video, at, signal)
+      return window && video.getAttribute('src') === 'b'
+        ? { ...window, edition: 'different' }
+        : window
+    }
+    const film = await playing(20, kind)
+    await film.runs(90)
+    expect(picked()).toEqual(['b', 'c'])
+    expect(film.on()).toBe('c')
+    expect(film.reel().at).toBe(130)
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'retries a timed-out 720p copy after 1080p is refused on %s',
+  async (kind) => {
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    rates.a = 2
+    takes.b = 1_000_000
+    refused.c = { error: 'no_source' }
+    const film = await playing(20, kind)
+    await film.runs(35)
+    takes.b = 0
+    await film.runs(100)
+    expect(picked()).toEqual(['b', 'c', 'b'])
+    expect(film.on()).toBe('b')
+    expect(film.reel().at).toBe(175)
+  },
+)
+
+test('a receiver that runs out of buffer during preparation resumes the paused copy', async () => {
+  const film = await playing(20, 'chromecast')
+  await film.runs(12)
+  const at = film.reel().at
+  film.reel().breaks()
+  await film.runs(6)
+  expect(film.on()).toBe('b')
+  expect(film.reel().paused).toBe(false)
+  expect(film.reel().at).toBeGreaterThan(at)
+})
+
+test.each([undefined, 'chromecast'] as const)(
+  'a copy of another edition waits for the stop on %s',
+  async (kind) => {
+    read = async (video, at, signal) => {
+      const window = await evidence(video, at, signal)
+      return window && video.getAttribute('src') === 'b'
+        ? { ...window, edition: 'different' }
+        : window
+    }
+    const film = await playing(20, kind)
+    await film.runs(32)
+    expect(picked()).toEqual(['b'])
+    await waitsForTheStop(film)
+  },
+)
+
+test('never promotes a higher file that decodes at the same resolution', async () => {
+  files = [file(1, 'a', 720), file(2, 'b', 1080)]
+  rates.a = 2
+  const film = await playing(20, 'chromecast')
+  for (let i = 0; i < 60 && !reels.b; i++) await film.runs(0.5)
+  Object.defineProperties(reels.b!.video, {
+    videoWidth: { value: 1280 },
+    videoHeight: { value: 720 },
+  })
+  await film.runs(30)
+  expect(film.on()).toBe('a')
+})
+
+test.each([undefined, 2])(
+  'a receiver with %s GiB keeps only the link, and opens it once the film stands',
+  async (deviceMemory) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' }, deviceMemory })
+    const film = await playing(20, 'chromecast')
+    await film.runs(20)
+    expect(picked()).toEqual(['b'])
+    expect(reels.b).toBeUndefined()
+    expect(film.on()).toBe('a')
+    film.reel().breaks()
+    await film.runs(6)
+    expect(film.on()).toBe('b')
+    expect(picked()).toEqual(['b'])
+  },
+)
+
+test.each([
+  [1, 'b'],
+  [2, 'c'],
+])(
+  'the kept link that expired %i times is asked for once more, and %s plays (#6252)',
+  async (times, plays) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 2,
+    })
+    const film = await playing(20, 'chromecast')
+    await film.runs(20)
+    expires.b = times
+    film.reel().breaks()
+    await film.runs(8)
+    expect(film.on()).toBe(plays)
+    expect(picked()).toEqual(['b', 'b'])
+    const body = asked.filter(
+      ([action, told]) => action === 'desfecho' && told.played === false,
+    )
+    // Only a file that fails by a new link too counts as one that failed.
+    expect(body).toHaveLength(times - 1)
+  },
+)
+
+test('the link of a copy that waits for the stop expires: another is asked for once (#6252)', async () => {
+  candidate = undefined
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  rates.a = 0.9
+  const film = await playing(8)
+  for (let second = 0; second < 50; second++) {
+    const copy = reels.b
+    // It is of no more use each time that it is ready.
+    if (copy?.video.preload === 'metadata') {
+      delete reels.b
+      Object.defineProperty(copy.video, 'error', { value: { code: 2 } })
+      copy.video.dispatchEvent(new Event('error'))
+    }
+    await film.runs(1)
+  }
+  expect(film.on()).toBe('a')
+  expect(picked()).toEqual(['b', 'b'])
+})
+
+test.each(['pause', 'jump'])(
+  'on a network she pays for, a %s as the only copy opens does not use it up (#6252)',
+  async (does) => {
+    vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+    files = [file(1, 'a', 1080), file(3, 'c', 720)]
+    const film = await playing(60)
+    let times = 0
+    for (let look = 0; look < 400 && film.on() === 'a'; look++) {
+      if (reels.c && times < 3) {
+        times++
+        delete reels.c
+        if (does === 'pause') {
+          film.viewing.pause()
+          await film.runs(2)
+          film.viewing.play()
+        } else film.viewing.seek(film.viewing.now().position + 1000)
+      }
+      await film.runs(0.5)
+    }
+    expect(times).toBe(3)
+    expect(film.on()).toBe('c')
+  },
+)
+
+test('with every other file broken the slow one plays again, by a new link (#6252)', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('b')
+  film.fails('media_error_2')
+  await film.runs(3)
+  expect(film.on()).toBe('a')
+  expect(picked()).toEqual(['b', 'a'])
+})
+
+test('a receiver that saves data still gets a copy ready, and compares nothing', async () => {
+  vi.stubGlobal('navigator', {
+    connection: { type: 'wifi', saveData: true },
+    deviceMemory: 4,
+  })
+  read = vi.fn<ReadAlignment>(evidence)
+  const film = await playing(20, 'chromecast')
+  await film.runs(20)
+  expect(read).not.toHaveBeenCalled()
+  await waitsForTheStop(film)
+})
+
+test('a quality that stays slow is tried again less and less often', async () => {
+  vi.stubGlobal('navigator', {
+    connection: { type: 'wifi' },
+    deviceMemory: 4,
+  })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 0.5
+  const opened: number[] = []
+  let last = reels.a
+  for (let look = 0; look < 600; look++) {
+    await film.runs(0.5)
+    if (reels.a !== last) opened.push(look / 2)
+    last = reels.a
+  }
+  expect(film.on()).toBe('c')
+  const waits = opened.slice(1).map((at, i) => at - opened[i]!)
+  expect(opened.length).toBeGreaterThan(1)
+  expect(opened.length).toBeLessThanOrEqual(6)
+  expect(waits).toEqual(waits.toSorted((a, b) => a - b))
+  expect(new Set(waits).size).toBe(waits.length)
+  // Six tries beside the same film are all: a better network counts from there.
+  rates.a = 2
+  await film.runs(200)
+  expect(film.on()).toBe('c')
+})
+
+test.each([10, 30, 60])(
+  'a return that holds for %i s and falls again changes no more than before',
+  async (good) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 4,
+    })
+    files.splice(1, 1)
+    const film = await playing()
+    rates.a = 2
+    let changes = 0
+    let on = film.on()
+    let since = 0
+    for (let look = 0; look < 1200; look++) {
+      await film.runs(0.5)
+      if (film.on() !== on) {
+        changes++
+        on = film.on()
+        since = look
+      }
+      if (on === 'a' && changes && look - since >= good * 2)
+        film.reel().rate = 0.5
+    }
+    expect(changes).toBe(3)
+    expect(on).toBe('c')
+    for (let i = 0; i < 1400 && film.on() === 'c'; i++) await film.runs(0.5)
+    expect(film.on()).toBe('a')
+  },
+)
 
 test('a fixed TV quality never borrows a lower link', async () => {
   const film = {
@@ -859,6 +1485,110 @@ test('a fixed TV quality never borrows a lower link', async () => {
   expect(slow.changing).toBe(false)
 })
 
+test.each(['cut', 'audio', 'shifted', undefined] as const)(
+  'with no proof the film goes on, and the copy plays when it stops (%s)',
+  async (control) => {
+    candidate = control
+    files = files.slice(0, 2)
+    const film = await playing(20, 'chromecast')
+    await film.runs(20)
+    expect(film.reel().at).toBe(60)
+    expect(reels.b!.heard).toBe(0)
+    await waitsForTheStop(film)
+  },
+)
+
+test.each([undefined, 'chromecast'] as const)(
+  'keeps timed captions and one progress writer through both changes on %s',
+  async (kind) => {
+    captionsOn = true
+    files.splice(1, 1)
+    const film = await playing(20, kind)
+    film.viewing.subtitles(1)
+    await film.runs(16)
+    expect(film.line.textContent).toBe('Aqui')
+    expect(film.on()).toBe('c')
+    expect(film.reel().video.muted).toBe(false)
+    expect(film.reel().at).toBe(56)
+    rates.a = 2
+    await film.runs(40)
+    expect(film.on()).toBe('a')
+    expect(film.reel().at).toBe(96)
+    expect(film.line.textContent).toBe('Aqui')
+    expect(film.reel().video.muted).toBe(false)
+    await film.viewing.close()
+    const writes = asked.flatMap(([action, body]) =>
+      action === 'posicao' && 'position' in body ? [body.position] : [],
+    )
+    expect(writes.at(-1)).toBe(96_000)
+    expect(new Set(writes).size).toBe(writes.length)
+  },
+)
+
+test('an explicit subtitle change cancels the muted preview even if undone', async () => {
+  captionsOn = true
+  const film = await playing(20, 'chromecast')
+  film.viewing.subtitles(1)
+  await film.runs(12)
+  const preview = reels.b!.video
+  film.viewing.subtitles(0)
+  film.viewing.subtitles(1)
+  await film.runs(4)
+  expect(preview.hasAttribute('src')).toBe(false)
+  expect(film.on()).toBe('a')
+})
+
+test('inactive hidden tracks do not turn captions back on', async () => {
+  captionsOn = true
+  const film = await playing()
+  film.viewing.subtitles(0)
+  await film.runs(16)
+  expect(film.line.textContent).toBe('')
+  expect(film.on()).toBe('b')
+})
+
+test('a shifted active caption prevents promotion', async () => {
+  captionsOn = true
+  candidate = 'captions'
+  const film = await playing()
+  film.viewing.subtitles(1)
+  await film.runs(20)
+  expect(film.line.textContent).toBe('Aqui')
+  expect(film.on()).toBe('a')
+})
+
+test('a preview that never presents the matching frame stays silent', async () => {
+  behind = true
+  const film = await playing()
+  await film.runs(20)
+  expect(film.on()).toBe('a')
+  expect(reels.b!.heard).toBe(0)
+})
+
+test.each(['pause', 'seek', 'close'] as const)(
+  'discards late evidence after %s',
+  async (action) => {
+    const gate = Promise.withResolvers<void>()
+    let pending: AbortSignal | undefined
+    read = async (video, at, signal) => {
+      pending = signal
+      await gate.promise
+      return evidence(video, at, signal)
+    }
+    const film = await playing(20, 'chromecast')
+    for (let i = 0; !pending && i < 40; i++) await film.runs(0.5)
+    expect(pending?.aborted).toBe(false)
+    if (action === 'seek') film.viewing.seek(75_000)
+    else await film.viewing[action]()
+    expect(pending?.aborted).toBe(true)
+    gate.resolve()
+    await film.runs(1)
+    expect(reels.b!.video.hasAttribute('src')).toBe(false)
+    expect(reels.b!.heard).toBe(0)
+    expect(film.on()).toBe(action === 'close' ? null : 'a')
+  },
+)
+
 test('a failed preview cannot take sound or progress after its first frame', async () => {
   files = files.slice(0, 2)
   const { on, runs } = await playing()
@@ -873,6 +1603,18 @@ test('a failed preview cannot take sound or progress after its first frame', asy
   expect(asked.some(([, body]) => body.reason === 'media_decoding')).toBe(true)
 })
 
+test('a film heard in a dub is compared with nothing', async () => {
+  const seen = vi.fn<ReadAlignment>(evidence)
+  read = seen
+  const film = await playing(20, 'chromecast')
+  Object.assign(film.reel().video, {
+    audioTracks: [{ enabled: true, language: 'en' }],
+  })
+  await film.runs(20)
+  expect(seen).not.toHaveBeenCalled()
+  await waitsForTheStop(film)
+})
+
 test('the selected track overrides the advertised original at handoff', async () => {
   const { on, runs } = await playing()
   await runs(12)
@@ -884,11 +1626,44 @@ test('the selected track overrides the advertised original at handoff', async ()
   expect(reels.b!.heard).toBe(0)
 })
 
-test('a dubbed film leaves a slow file for one with the same dub (#5879)', async () => {
+test.each(['cellular', 'unknown', 'none'])(
+  'on %s nothing is compared, and the copy waits for the stop',
+  async (type) => {
+    vi.stubGlobal('navigator', { connection: { type }, deviceMemory: 4 })
+    const seen = vi.fn<ReadAlignment>(evidence)
+    read = seen
+    const film = await playing()
+    await film.runs(18)
+    expect(picked()).toEqual(['b'])
+    expect(seen).not.toHaveBeenCalled()
+    await waitsForTheStop(film)
+  },
+)
+
+test('a receiver ends a comparison when Wi-Fi is lost, and keeps the copy', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
+  let pending: AbortSignal | undefined
+  read = (_, __, signal) => {
+    pending = signal
+    return new Promise(() => {})
+  }
+  const film = await playing(20, 'chromecast')
+  for (let i = 0; !pending && i < 40; i++) await film.runs(0.5)
+  connection.type = 'cellular'
+  connection.dispatchEvent(new Event('change'))
+  expect(pending?.aborted).toBe(true)
+  await film.runs(2)
+  await waitsForTheStop(film)
+})
+
+test('a film in a dub goes on in the same dub, once it stops', async () => {
   original = ['ja']
-  const { on, runs } = await playing()
-  await runs(16)
-  expect(on()).toBe('b')
+  files.splice(1, 0, { ...file(4, 'd', 1080), audio: ['ja'] })
+  const film = await playing()
+  await film.runs(16)
+  expect(picked()).toEqual(['b'])
+  await waitsForTheStop(film)
 })
 
 test('a selected track with no language takes over (#5868)', async () => {
@@ -1087,5 +1862,155 @@ test.each([
         action === 'posicao' && 'position' in body ? [body.position] : [],
       ),
     ).toEqual([56000])
+  },
+)
+
+type Session = {
+  rate: number
+  held: number
+  /** Nothing of the film arrives after this second. */
+  stops: number
+  copies: { height: number; rate: number; link: number }[]
+  /** What the connection says: a new estimate of the same one at every five
+   * seconds, or once another kind. */
+  network?: 'estimate' | 'ethernet' | 'cellular'
+  turns: number
+  refuses: number
+  pauses?: number
+  jumps?: number
+}
+
+function session(seed: number): Session {
+  let state = seed * 7919 + 6282
+  const one = <T>(among: readonly T[]) => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+    return among[Math.floor((state / 2 ** 32) * among.length)]!
+  }
+  const times = Array.from({ length: 16 }, (_, i) => 10 + 5 * i)
+  return {
+    rate: one([0.5, 0.7, 0.9]),
+    held: one([8, 12, 20, 30]),
+    stops: one([...times, Infinity]),
+    copies: Array.from({ length: one([1, 2, 3]) }, () => ({
+      height: one([1080, 720, 720, 480]),
+      rate: one([2, 2, 4, 0.4]),
+      link: one([0, 0, 3, 8]),
+    })),
+    network: one([undefined, 'estimate', 'estimate', 'ethernet', 'cellular']),
+    turns: one(times),
+    refuses: one([0, 0, 1]),
+    pauses: one([undefined, undefined, undefined, one(times)]),
+    jumps: one([undefined, undefined, undefined, one(times)]),
+  }
+}
+
+/** For how many seconds of two minutes the film stands, though it is to play. */
+async function stands(given: Session) {
+  const letters = ['b', 'd', 'e']
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
+  localStorage.clear()
+  document.body.replaceChildren()
+  reels = {}
+  asked = []
+  files = [
+    file(1, 'a', 1080),
+    ...given.copies.map(({ height }, i) => file(i + 2, letters[i]!, height)),
+  ]
+  const each = (value: (copy: Session['copies'][number]) => number) =>
+    Object.fromEntries(
+      given.copies.map((copy, i) => [letters[i]!, value(copy)]),
+    )
+  rates = { a: given.rate, ...each(({ rate }) => rate) }
+  takes = each(({ link }) => link * 1000)
+  refuses = each(() => given.refuses)
+  const film = await playing(given.held)
+  const first = reels.a!
+  let stood = 0
+  const on = ['a']
+  for (let look = 0; look < 240; look++) {
+    const now = look / 2
+    if (now >= given.stops) first.rate = 0
+    if (given.network === 'estimate' ? now % 5 === 0 : now === given.turns) {
+      if (given.network && given.network !== 'estimate')
+        connection.type = given.network
+      if (given.network) connection.dispatchEvent(new Event('change'))
+    }
+    if (now === given.pauses) film.viewing.pause()
+    if (now === (given.pauses ?? NaN) + 10) film.viewing.play()
+    if (now === given.jumps) film.viewing.seek((film.reel().at + 30) * 1000)
+    const paused = now >= (given.pauses ?? NaN) && now < given.pauses! + 10
+    const before = film.reel()
+    const { at } = before
+    await film.runs(0.5)
+    if (!paused && film.reel() === before)
+      stood += Math.max(0, 0.5 - (before.at - at))
+    if (film.on() !== on.at(-1)) on.push(film.on())
+  }
+  await film.viewing.close()
+  return { stood, on: on.join('') }
+}
+
+/** For how many seconds each of them stood with the sources of fcf2ab627. */
+const STOOD_BEFORE =
+  `0 7 40.5 105 0 0 95 0 0 58 0 0 0 106 13 0 108 0 0 12 108.5 86 0 0
+107 15.5 78.5 98 106 0 104 3.9 63.5 0 4.5 106.5 0 105 86 0 0 0
+52.5 0 0 0 64.5 106 0 0 98.5 51 0 58 56 0 0 95 5 0 0 108 0 79.5 93
+3 0 0 51.5 0 0 91 0 102.5 0 0 95 0 100 0 53 72.5 87 0 48 9 90 66.5
+0 0`
+    .split(/\s+/)
+    .map(Number)
+/** Where it stands longer, each with what it costs. A session that joins or
+ * leaves this list fails the test. */
+const STANDS_LONGER: string[] = []
+
+test('on a TV a slow film stands no longer than before, whatever the network says (#6251)', async () => {
+  const longer: string[] = []
+  for (const [i, before] of STOOD_BEFORE.entries()) {
+    const given = session(i + 1)
+    const { stood, on } = await stands(given)
+    if (stood > before + 1)
+      longer.push(`${i + 1}: ${before} s, now ${stood.toFixed(1)} s in ${on}`)
+  }
+  expect(longer).toEqual(STANDS_LONGER)
+}, 60_000)
+
+test.each([0, 3, 8])(
+  'at half the speed a TV leaves the film though the network says a new estimate every five seconds, with links of %i s (#6251)',
+  async (link) => {
+    const { stood, on } = await stands({
+      rate: 0.5,
+      held: 20,
+      stops: Infinity,
+      copies: [{ height: 720, rate: 2, link }],
+      network: 'estimate',
+      turns: 0,
+      refuses: 0,
+    })
+    expect(on).toBe('ab')
+    expect(stood).toBe(0)
+  },
+)
+
+test.each([
+  [600, 7],
+  [900, 8],
+])(
+  'in %i s a TV opens a better file that stays slow %i times at most (#6251)',
+  async (seconds, times) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 4,
+    })
+    files.splice(1, 1)
+    const film = await playing()
+    await film.runs(16)
+    expect(film.on()).toBe('c')
+    asked = []
+    await film.runs(seconds)
+    expect(film.on()).toBe('c')
+    expect(
+      picked().filter((letter) => letter === 'a').length,
+    ).toBeLessThanOrEqual(times)
   },
 )
