@@ -5,8 +5,10 @@
 // deletes a Sessão, enters another profile or leaves this one.
 import { MAIN, frontGuard, profileGuard } from './phone-latency.ts'
 import {
+  isPoint,
   listScreen,
   phoneScreenPlan,
+  windowFor,
   type Act,
   type Find,
   type PhoneStep,
@@ -127,6 +129,87 @@ const PICTURE: Point = { x: 1200, y: 230 }
 /** The play button of the test film's page, upright. */
 const START: Point = { x: 540, y: 1606 }
 
+/** How `phoneRoute` cuts and paces the `pages` route. */
+export type RouteChoice = {
+  /** The kinds to measure; all of them without it. */
+  kinds?: readonly string[] | undefined
+  /** From one measured command to the next, in ms; about 3200 without it. */
+  pause?: number | undefined
+  /** Who to answer when the app asks who is watching at a cold start, as the
+   * lab app does, which has no Conta to say who holds the phone. */
+  asks?: string | undefined
+  /** How far down Início the second shelf is, in px. */
+  scroll?: number | undefined
+}
+
+/** What each page of the `pages` route has on the screen, in a dump. */
+const SHOWS = {
+  'open-shelf': /resource-id="title-header"/,
+  'back-shelf': /resource-id="poster\/1\//,
+  'open-list': /resource-id="title-header"/,
+  'back-list': /(text|content-desc)="Buscar no Catálogo"/,
+  // Told apart by their way back: Você, Ajustes and Reprodução show each
+  // other's names.
+  'open-settings': /content-desc="Voltar para Você"/,
+  'back-settings':
+    /^(?![^]*content-desc="Voltar para Você")[^]*(text|content-desc)="Ajustes"/,
+  'open-playback': /content-desc="Voltar para Ajustes"/,
+  'back-playback': /content-desc="Voltar para Você"/,
+}
+export type PageKind = keyof typeof SHOWS
+/** The kinds of command of the `pages` route. */
+export const PAGE_KINDS = Object.keys(SHOWS) as PageKind[]
+export const PAGE_SHOWS: Record<string, RegExp> = SHOWS
+/** The page a command of the `pages` route opens or leaves. */
+const pageOf = (kind: string) => kind.replace(/^(open|back)-/, '')
+
+/** The `pages` route in parts. A part with `pages` can be left out: the next
+ * one starts from the tab bar. */
+const pageParts = (
+  app: string,
+  { asks, scroll: down = 1760 }: RouteChoice = {},
+): { pages?: string[]; steps: PhoneStep[] }[] => [
+  {
+    steps: asks
+      ? [
+          ...coldStart(app),
+          { guard: { words: asks }, pause: 300 },
+          { do: [words(asks)], pause: 6000 },
+          { guard: 'profile', pause: 1000 },
+        ]
+      : toHome(app),
+  },
+  {
+    pages: ['shelf'],
+    steps: [
+      // Further than the shelves route: the card "Para começar", which a new
+      // account has, pushes the second shelf down.
+      scroll(-down),
+      ...times(4, () => opened('shelf', { id: 'poster/1/' })),
+    ],
+  },
+  {
+    pages: ['list'],
+    steps: [toTab('Explorar'), ...times(4, () => opened('list', CARD))],
+  },
+  {
+    pages: ['settings', 'playback'],
+    steps: [
+      toTab('Você'),
+      // Ajustes ends Você, two screens down.
+      scroll(-1100),
+      scroll(-1100),
+      ...times(3, (): PhoneStep[] => [
+        { kind: 'open-settings', do: [words('Ajustes')], ...page },
+        { kind: 'open-playback', do: [words('Reprodução')], ...page },
+        { kind: 'back-playback', do: [BACK], ...page },
+        { kind: 'back-settings', do: [BACK], ...page },
+      ]),
+    ],
+  },
+  { steps: [memory(app)] },
+]
+
 export const PHONE_ROUTES: Record<string, Route> = {
   shelves: {
     steps: (app) => [
@@ -171,28 +254,7 @@ export const PHONE_ROUTES: Record<string, Route> = {
   // The kinds of page that open over another, and Back (#4871). A Sessão and
   // Conta are not among them: the test account has no Sessão, and only the
   // profile of the account's owner has Conta.
-  pages: {
-    steps: (app) => [
-      ...toHome(app),
-      // Further than the shelves route: the card "Para começar", which a new
-      // account has, pushes the second shelf down.
-      scroll(-1760),
-      ...times(4, () => opened('shelf', { id: 'poster/1/' })),
-      toTab('Explorar'),
-      ...times(4, () => opened('list', CARD)),
-      toTab('Você'),
-      // Ajustes ends Você, two screens down.
-      scroll(-1100),
-      scroll(-1100),
-      ...times(3, (): PhoneStep[] => [
-        { kind: 'open-settings', do: [words('Ajustes')], ...page },
-        { kind: 'open-playback', do: [words('Reprodução')], ...page },
-        { kind: 'back-playback', do: [BACK], ...page },
-        { kind: 'back-settings', do: [BACK], ...page },
-      ]),
-      memory(app),
-    ],
-  },
+  pages: { steps: (app) => pageParts(app).flatMap((part) => part.steps) },
   // Signed out (#5054): Sobre o Finder names itself, and Back is Entrar.
   about: {
     steps: (app) => [
@@ -511,6 +573,100 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { do: [BACK], pause: 2000 },
     ],
   },
+}
+
+/** How many rehearsed places a step takes. */
+const placesIn = (step: PhoneStep) => {
+  if ('guard' in step)
+    return step.guard !== 'profile' && 'words' in step.guard ? 1 : 0
+  return 'do' in step
+    ? step.do.filter((act) => {
+        const target = 'tap' in act ? act.tap : 'drag' in act && act.drag
+        return target && !isPoint(target)
+      }).length
+    : 0
+}
+
+/** Less would leave a trial no time to answer and come to rest. */
+export const MIN_PAUSE_MS = 1000
+
+/** A route as chosen, with its share of `places`, those a rehearsal of the
+ * whole route found. Only `pages` takes a choice. A page on the way to one
+ * asked for, and the other half of an opening and its return, are walked at
+ * the same pace and not measured. `end`: what the page it ends on shows. */
+export function phoneRoute(
+  flow: string,
+  app: string,
+  choice: RouteChoice = {},
+  places: readonly Point[] = [],
+): {
+  steps: PhoneStep[]
+  points: Point[]
+  activity?: string | undefined
+  end?: RegExp | undefined
+} {
+  const route = PHONE_ROUTES[flow]
+  if (!route)
+    throw new Error(`no route ${flow}: ${Object.keys(PHONE_ROUTES).join(', ')}`)
+  const { kinds = PAGE_KINDS, pause } = choice
+  if (flow !== 'pages') {
+    if (Object.values(choice).some((each) => each !== undefined))
+      throw new Error(`only the pages route takes a choice, not ${flow}`)
+    return {
+      steps: route.steps(app),
+      points: [...places],
+      activity: route.activity,
+    }
+  }
+  const unknown = kinds.filter((kind) => !Object.hasOwn(PAGE_SHOWS, kind))
+  if (unknown.length || !kinds.length)
+    throw new Error(
+      `no kind ${unknown.join(', ')} in pages: ${PAGE_KINDS.join(', ')}`,
+    )
+  if (pause !== undefined && !(pause >= MIN_PAUSE_MS && pause < Infinity))
+    throw new Error(`the pause is at least ${MIN_PAUSE_MS} ms`)
+  if (
+    choice.scroll !== undefined &&
+    !(choice.scroll >= 0 && choice.scroll < Infinity)
+  )
+    throw new Error('the scroll is a distance in px')
+
+  const visited = new Set(kinds.map(pageOf))
+  // Reprodução opens from Ajustes.
+  if (visited.has('playback')) visited.add('settings')
+  const parts = pageParts(app, choice)
+  const wanted = parts
+    .flatMap((part) => part.steps)
+    .reduce((sum, step) => sum + placesIn(step), 0)
+  if (places.length && places.length !== wanted)
+    throw new Error(
+      `rehearse the route again: ${places.length} places for ${wanted} targets`,
+    )
+  const steps: PhoneStep[] = []
+  const points: Point[] = []
+  let next = 0
+  let last = ''
+  for (const part of parts) {
+    const inRoute = !part.pages || part.pages.some((each) => visited.has(each))
+    for (const step of part.steps) {
+      const own = places.slice(next, (next += placesIn(step)))
+      if (!inRoute || ('kind' in step && !visited.has(pageOf(step.kind))))
+        continue
+      points.push(...own)
+      if (!('kind' in step)) {
+        steps.push(step)
+        continue
+      }
+      last = step.kind
+      if (!kinds.includes(step.kind))
+        steps.push({ do: step.do, pause: pause ?? 3000 })
+      else
+        steps.push(
+          pause === undefined ? step : { ...step, window: windowFor(pause) },
+        )
+    }
+  }
+  return { steps, points, end: PAGE_SHOWS[last] }
 }
 
 // Unlike lists, page replacement needs live targets even during recording.

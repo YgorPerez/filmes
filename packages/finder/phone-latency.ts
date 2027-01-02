@@ -227,6 +227,14 @@ export function launchSettled(at: number, looks: Look[]) {
  * 1200x1200`: the screen in the middle at half its 1080 x 2400, and its clock
  * overlay on the black band to the left, clear of the status bar's own clock. */
 export const RECORDING = { size: 1200, contentLeft: 330 }
+/** The longest video `screenrecord` makes, in seconds. */
+export const RECORDER_LIMIT_S = 180
+/** Where the phone keeps the video until it is pulled. */
+export const VIDEO = '/sdcard/phone-latency.mp4'
+/** Ends on the phone what a tool that was cut left running there, and removes
+ * its video. In brackets, so that no pattern finds its own shell. */
+export const STOP_TOUCHER = "pkill -f '[P]honeTouch'; true"
+export const STOP_RECORDER = `pkill -INT -f '[s]creenrecord .*${VIDEO}'; rm -f ${VIDEO}; true`
 /** The overlay drawn at 1200 wide is the TV's at 960 (tv-latency.ts) scaled
  * by 1.25: this crop, brought down to the TV's strip, reads with its digits. */
 export const OVERLAY_CROP = { width: 250, height: 30 }
@@ -358,6 +366,22 @@ export function profileGuard(app: string, name: string | undefined) {
  * the app right before each input, after a `front` line. */
 export const frontGuard = (app: string) =>
   `guard dumpsys window | grep -q 'mCurrentFocus=.* ${app.replaceAll('.', '[.]')}/'`
+
+/** Whether the app is gone from the phone, or crashed or hung since `since`, a
+ * time of the phone's own clock in ms: the home screen is then in front, as
+ * when another app comes over it. */
+export function appDied(
+  shell: (command: string) => string,
+  app: string,
+  since: number,
+) {
+  if (!shell(`pidof ${app}; true`).trim()) return true
+  return shell(
+    `logcat -b events -d -T ${(since / 1000).toFixed(3)} -s am_crash am_anr`,
+  )
+    .split('\n')
+    .some((line) => /am_(crash|anr)/.test(line) && line.includes(`,${app},`))
+}
 
 const SEEN = '/data/local/tmp/phoneguard.xml'
 /** Reads the screen up to three times, until `test` passes on it. */

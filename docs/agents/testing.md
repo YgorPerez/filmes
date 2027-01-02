@@ -27,6 +27,10 @@ git diff --name-only -z origin/master...HEAD | node scripts/device-suite/pr-plan
 
 O orçamento de 10 minutos inclui o preparo. `--minutes` informa a fila e `--max-minutes` evita iniciar outra etapa que o executor estima que não cabe. Confira o tempo do início ao fechamento do pedido. O piloto (#5895) ainda não demonstrou que a execução completa cabe nesse intervalo.
 
+### Tempo das páginas no Redmi (#6351)
+
+Para saber se uma mudança deixa mais rápido abrir uma página do app de celular, ou voltar dela, leia `docs/agents/phone-comparison.md`: quando medir, o plano, o pedido à fila e o veredito.
+
 ### Início a frio no Fire Stick 2 (#6234)
 
 Para comparar só o `TotalTime` do Android, use dois APKs de laboratório RingTiming da mesma versão e assinatura, com os mesmos dados inventados no seletor. Leia `devq help request` e substitua o número do ticket e o ID do pedido.

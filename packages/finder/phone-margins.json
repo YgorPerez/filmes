@@ -1,0 +1,14 @@
+{
+  "from": "devq 707, 712 and 718 (its first block), on the Redmi",
+  "how": "How far B - A of one block of 12 recordings falls from the truth, 95 times in 100, in ms of the mean without the lowest and highest tenth. In 707 and 712: every choice of two rounds of each build against the whole run, times the root of 1.5, because the choice is a third of that run. In 718: its rounds and recordings drawn again, 2000 times. The largest of the three, rounded up. Measured at a pause of 3 s.",
+  "kinds": {
+    "open-shelf": { "response": 11, "settled": 58 },
+    "back-shelf": { "response": 17, "settled": 17 },
+    "open-list": { "response": 17, "settled": 65 },
+    "back-list": { "response": 16, "settled": 16 },
+    "open-settings": { "response": 9, "settled": 9 },
+    "back-settings": { "response": 19, "settled": 19 },
+    "open-playback": { "response": 28, "settled": 44 },
+    "back-playback": { "response": 30, "settled": 30 }
+  }
+}
