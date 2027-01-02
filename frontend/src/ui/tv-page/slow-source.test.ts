@@ -726,7 +726,7 @@ test.each([720, 1080])(
     } as Found
     const next = { ...current, detail: files[1]!, audio: 'pt-BR' }
     const slow = new SlowSource({
-      fixed: () => 1080,
+      hers: () => ({ quality: 1080 }),
       files: () => {
         throw new Error('No new lookup')
       },
@@ -1448,18 +1448,19 @@ test.each([10, 30, 60])(
   },
 )
 
-test('a fixed TV quality never borrows a lower link', async () => {
+test('below the quality she picked a link gets ready, and plays once the film stops (#6253)', async () => {
   const film = {
     detail: file(1, 'a', 1080),
     listed: [file(1, 'a', 1080), file(2, 'c', 720)],
   } as unknown as Found
   const reel = new Reel(0.5)
   reel.end = 20
-  const pick = vi.fn<Sources['pick']>()
+  const pick = vi.fn<Sources['pick']>(() => new Promise(() => {}))
+  const takes = vi.fn<() => void>()
   const slow = new SlowSource({
     files: () => ({ pick }) as unknown as Sources,
     blocked: new RestrictedFiles(),
-    fixed: () => 1080,
+    hers: () => ({ quality: 1080 }),
     maxResolution: 1080,
     now: () =>
       ({
@@ -1468,15 +1469,15 @@ test('a fixed TV quality never borrows a lower link', async () => {
         playing: true,
       }) as Playing,
     measures: () => false,
-    takes: () => {},
+    takes,
   })
   for (let i = 0; i < 60; i++) {
     reel.goes(true)
     await vi.advanceTimersByTimeAsync(500)
     slow.look(reel.video, film, 'pt-BR', true)
   }
-  expect(pick).not.toHaveBeenCalled()
-  expect(slow.changing).toBe(false)
+  expect(pick.mock.calls.map(([{ resolution }]) => resolution)).toEqual([720])
+  expect(takes).not.toHaveBeenCalled()
 })
 
 test.each(['cut', 'audio', 'shifted', undefined] as const)(

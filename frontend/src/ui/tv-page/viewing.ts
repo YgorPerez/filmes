@@ -362,6 +362,8 @@ export class Viewing {
   private _tried = new TriedCopies()
   /** The file she picked by hand. */
   private _chosen: Found | undefined
+  /** That file when she picked it as a source: the film goes back to it. */
+  private _source: string | undefined
   /** The quality she picked in this title. */
   private _held: QualityPick | undefined
   /** The language she picked in Voz, or when nothing of hers was left. */
@@ -611,6 +613,7 @@ export class Viewing {
     this._life.replace()
     this._starts?.replace()
     const restoring =
+      this._slow!.returns(this._found, file) ||
       (file.detail.resolution ?? 0) > (this._found?.detail.resolution ?? 0)
     if (!restoring && !failed) this._delivery(this._found, 'stalled')
     this._files!.take?.(file)
@@ -1097,7 +1100,7 @@ export class Viewing {
           }
         )
       },
-      fixed: () => this._held?.quality,
+      hers: () => ({ fileId: this._source, quality: this._held?.quality }),
       output: () => outputResolution(this._player.video?.()),
       files: () => this._files!,
       blocked: this._blocked,
@@ -1409,7 +1412,14 @@ export class Viewing {
   private _episodeTap?: number
 
   private _matchesChallenger(file: Found, original?: string) {
-    if (this._held && file.detail.resolution !== this._held.quality)
+    const { resolution = 0 } = file.detail
+    // A film that stopped goes on below the quality that she picked.
+    if (
+      this._held &&
+      (original
+        ? resolution > this._held.quality
+        : resolution !== this._held.quality)
+    )
       return false
     return !original || (!!file.audio && speaks([file.audio], original))
   }
@@ -2049,7 +2059,7 @@ export class Viewing {
     this._stopCount()
     this._cancelOpening?.()
     this._slow!.end()
-    this._spare = this._chosen = undefined
+    this._spare = this._chosen = this._source = undefined
     this._held = this._told = this._voice = this._search = undefined
     this._broken.clear()
     this._leaveTimes()
@@ -2231,7 +2241,12 @@ export class Viewing {
   select(kind: 'quality' | 'source', value: number) {
     if (!this._casting || !this._found) return
     const options = this._options()
-    if (options.report[kind] === value) return this._keepFilm()
+    if (options.report[kind] === value)
+      return this._keepFilm(
+        kind === 'quality'
+          ? { quality: value, language: options.marks.get(value) }
+          : undefined,
+      )
     if (!value) return
     if (kind === 'source')
       return this._switchFile([
@@ -2239,9 +2254,12 @@ export class Viewing {
       ])
     return this._selectQuality(value, options)
   }
-  /** What plays already ends the pick of another. */
-  private _keepFilm() {
+  /** What plays already ends the pick of another, and is what she picked. */
+  private _keepFilm(picked?: QualityPick) {
     if (this._pending?.picks) this.cancel()
+    if (!picked) this._chosen = this._found
+    this._slow?.cancel()
+    this._hold(this._found!, undefined, picked)
   }
   private _selectQuality(
     value: number,
@@ -2563,6 +2581,8 @@ export class Viewing {
    * own ends it. */
   private _hold(file: Found, voice?: VoicePick, picked?: QualityPick) {
     const { resolution } = file.detail
+    this._source = picked || voice ? undefined : file.detail.fileId
+    this._slow?.picked(file.detail.fileId)
     if (picked)
       this._held = { ...picked, quality: resolution ?? picked.quality }
     // A source of her own says what is heard too.
@@ -2670,6 +2690,8 @@ export class Viewing {
    * left of the quality she asked for, and then the ones below. */
   private _lost(picked?: QualityPick) {
     if (picked) {
+      this._source = undefined
+      this._slow?.picked()
       this._held = picked
       this._told = undefined
       this._relists = true

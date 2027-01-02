@@ -31,6 +31,8 @@ export type Device = keyof typeof DEVICES
 const STEP_S = 0.5
 const LASTS_S = 150
 const LONG_S = 600
+/** For how long the network is good at the end of a play with picks. */
+const ENDS_WELL_S = 240
 /** How much a browser reads ahead, in seconds. */
 const AHEAD_S = 60
 /** What a file takes, in Mb for a second of film. */
@@ -43,6 +45,8 @@ type Copy = {
   link: number
   fault?: 'breaks' | 'silent' | 'short'
 }
+/** What she picks by hand: a file by its place in the list, or a quality. */
+type Pick = { source: number } | { quality: number }
 export type Session = {
   files: Copy[]
   /** In Mb/s, for each five seconds. */
@@ -54,9 +58,11 @@ export type Session = {
   dubbed: boolean
   steals: boolean
   held: number
-  acts: Map<number, 'pause' | 'ahead' | 'back' | 'source' | 'return'>
+  acts: Map<number, 'pause' | 'ahead' | 'back' | 'source' | 'return' | Pick>
   /** How many seconds are played. */
   lasts: number
+  /** The profile's: with none, a Chromecast offers no other file. */
+  ceiling?: number
   /** It is an Episódio, which ends at this second. */
   ends?: number
 }
@@ -159,6 +165,72 @@ export function recovery(seed: number): Session {
   }
 }
 
+/** What she picks by hand on a network that is good at first, falls a few times
+ * and recovers, in ten minutes (#6253). */
+export function picks(seed: number): Session {
+  const one = draws(seed + 200_000)
+  const copy = (): Copy => ({
+    height: one([1080, 1080, 720, 720, 480]),
+    sends: one([40, 40, 40, 12, 3]),
+    link: one([0, 0.5, 3, 8, 14]),
+    fault: one([
+      ...Array.from({ length: 8 }, () => undefined),
+      'breaks',
+      'silent',
+    ] as const),
+  })
+  const files = [
+    { height: 1080, sends: 40, link: 0.5 },
+    { height: one([1080, 1080, 720]), sends: 40, link: one([0, 0.5, 3]) },
+    { height: 720, sends: 40, link: one([0, 3, 8]) },
+    ...Array.from({ length: one([0, 1]) }, copy),
+  ]
+  const network: number[] = []
+  const part = (lasts: number, sends: number) => {
+    for (let n = lasts / 5; n > 0; n--) network.push(sends)
+  }
+  part(40, 40)
+  while (network.length < (LONG_S - ENDS_WELL_S) / 5) {
+    part(one([70, 100, 130]), one([1, 2, 3, 4]))
+    part(one([90, 150, 200]), one([16, 20, 40]))
+  }
+  part(ENDS_WELL_S, 40)
+  const source = { source: one([1, 2, 2]) }
+  const quality = { quality: one([1080, 1080, 720]) }
+  const acts: Session['acts'] = new Map<number, Pick>(
+    one([
+      [[10, source]],
+      [[10, quality]],
+      [
+        [10, source],
+        [20, quality],
+      ],
+      [
+        [10, quality],
+        [20, source],
+      ],
+    ] as [number, Pick][][]),
+  )
+  for (let act = one([0, 0, 1, 2]); act > 0; act--)
+    acts.set(
+      one([45, 52, 60, 75, 100, 180, 260, 400]),
+      one(['pause', 'ahead', 'back', source, quality] as const),
+    )
+  return {
+    files,
+    network,
+    acts,
+    kind: one(['wifi', 'wifi', 'wifi', 'wifi', 'cellular'] as const),
+    good: one([Infinity, Infinity, 20]),
+    shows: one(['aligned', 'aligned', 'aligned', 'cut', 'nothing'] as const),
+    dubbed: false,
+    steals: one([true, false]),
+    held: one([5, 10, 20]),
+    lasts: network.length * 5,
+    ceiling: 1080,
+  }
+}
+
 type Screen = {
   reel: Reel
   video: HTMLVideoElement
@@ -181,6 +253,13 @@ export type Result = {
   /** Everything read, in MB. */
   read: number
   on: string
+  /** What plays at the end, and whether it is what she picked last: none when
+   * nothing of hers opened. */
+  height: number
+  hers?: boolean
+  /** Seconds played above the quality that she picked, or in another file before
+   * the one she picked stopped. */
+  over: number
 }
 
 const letterOf = (at: number) => 'abcd'[at]!
@@ -203,7 +282,14 @@ export async function plays(given: Session, device: Device): Promise<Result> {
   const clock = performance.now()
   const seconds = () => (performance.now() - clock) / 1000
   const open = new Map<HTMLVideoElement, Screen>()
-  const result = { stood: 0, changes: 0, openings: 0, beside: 0, read: 0 }
+  const result = {
+    stood: 0,
+    changes: 0,
+    openings: 0,
+    beside: 0,
+    read: 0,
+    over: 0,
+  }
   const details = given.files.map(({ height }, i) => ({
     next: i + 1,
     fileId: letterOf(i).repeat(64),
@@ -378,7 +464,7 @@ export async function plays(given: Session, device: Device): Promise<Result> {
           fallbackAudioLanguage: 'en',
           subtitleLanguage: 'pt-BR',
           subtitleFallbacks: [],
-          maxResolution: 0,
+          maxResolution: given.ceiling ?? 0,
           autoplay: true,
         },
       } as unknown as Profile,
@@ -453,6 +539,14 @@ export async function plays(given: Session, device: Device): Promise<Result> {
   let on = ''
   let held = false
   let pausedUntil = -1
+  let asked: Pick | undefined
+  /** What she asked for last played, and since then the film stood. */
+  let reached = false
+  let stoodSince = 0
+  const isHers = ({ letter, copy }: Screen) =>
+    asked && 'source' in asked
+      ? letter === letterOf(asked.source - 1)
+      : copy!.height === asked?.quality
   try {
     await vi.advanceTimersByTimeAsync(0)
     for (let step = 0; step * STEP_S < given.lasts; step++) {
@@ -467,7 +561,12 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       else if (act === 'back') viewing.seek(Math.max(0, at - 30_000))
       else if (act === 'source' && viewing.view().at === 'playing')
         void viewing.select('source', 2)
-      else if (act === 'return') {
+      else if (typeof act === 'object' && viewing.view().at === 'playing') {
+        const [kind, value] = Object.entries(act)[0]!
+        void viewing.select(kind as 'source' | 'quality', value)
+        asked = act
+        reached = false
+      } else if (act === 'return') {
         await viewing.close()
         viewing = starts()
         viewing.start()
@@ -490,6 +589,20 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       // A file that only trickles in plays in bits.
       if (now >= pausedUntil && screen !== 'next')
         result.stood += Math.max(0, STEP_S - moved)
+      if (film && asked && moved > 0) {
+        if (isHers(film)) {
+          if (!reached || film.letter !== on.at(-1)) stoodSince = 0
+          reached = true
+        } else if (reached && !stoodSince) result.over += moved
+        else if (
+          reached &&
+          'quality' in asked &&
+          film.copy!.height > asked.quality
+        )
+          result.over += moved
+      }
+      if (reached && moved < STEP_S / 2 && now >= pausedUntil)
+        stoodSince += STEP_S
       if (film && moved > 0 && film.letter !== on.at(-1)) on += film.letter
       await vi.advanceTimersByTimeAsync(STEP_S * 1000)
     }
@@ -499,5 +612,13 @@ export async function plays(given: Session, device: Device): Promise<Result> {
     made.mockRestore()
   }
   result.changes = Math.max(0, on.length - 1)
-  return { ...result, on }
+  const last = given.files['abcd'.indexOf(on.at(-1) ?? 'a')]!
+  return {
+    ...result,
+    on,
+    height: last.height,
+    hers: reached
+      ? isHers({ letter: on.at(-1)!, copy: last } as Screen)
+      : undefined,
+  }
 }

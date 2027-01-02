@@ -117,6 +117,8 @@ const MEASURED_MS = 45_000
 /** One that never played has no measure to outlive. */
 const UNTRIED_MS = 15_000
 const TURNS = 6
+/** The longest that a file which failed for now waits for another turn. */
+const ASIDE_MS = 600_000
 /** What a browser says of an address that answers no more. */
 const EXPIRED = ['media_error', 'media_error_2']
 /** What it says of a picture it has no decoder for. With another film open, that
@@ -162,13 +164,18 @@ class Link {
   }
 }
 
+/** The file, or the quality, that she picked. The film leaves it only once it
+ * stops, for none above the quality, and goes back to it alone. */
+export type Hers = { fileId?: string; quality?: number }
+
 type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
   files: () => Sources
   blocked: RestrictedFiles
   maxResolution: number
   output?: () => number | undefined
-  fixed?: () => number | undefined
+  /** What she picked by hand in this title. */
+  hers?: () => Hers
   now: () => Playing
   read?: ReadAlignment
   /** The film in play, when it may be compared with another file. */
@@ -356,8 +363,8 @@ export class SlowSource {
   /** Back to a better quality, when the film arrives with room for it and the
    * new file can be proved. */
   private _rise(film: Found, voice: string, now: number, look: FilmLook) {
-    const { fixed, mayRise, comparable, read } = this._of
-    if (!this.holdsTwo || fixed?.() || !mayRise?.(film)) return
+    const { mayRise, comparable, read } = this._of
+    if (!this.holdsTwo || !this._goesBack(film, mayRise?.(film))) return
     // One that proves nothing itself opens no other.
     if (!this._slow.mayRise(film.detail.fileId)) return
     const video = comparable?.()
@@ -367,14 +374,63 @@ export class SlowSource {
       look,
       true,
       film.detail.resolution,
-      this._eligible(film, voice).filter(({ fileId }) =>
-        this._slow.mayProve(film.detail.fileId, fileId!),
-      ),
+      this._upwards(film, voice),
+      this._target(film)?.resolution,
     )
     if (!restore) return
     this.cancel()
     this._slow.rising(film.detail.fileId)
     this._leave(film, voice, now, restore)
+  }
+
+  private get _hers(): Hers {
+    return this._of.hers?.() ?? {}
+  }
+
+  private _isPicked({ fileId, resolution }: Partial<SourceDetail>) {
+    const hers = this._hers
+    return hers.fileId
+      ? hers.fileId === fileId
+      : hers.quality !== undefined && hers.quality === resolution
+  }
+
+  /** What the film left and goes back to, while it may: a file that was refused
+   * for good leaves the play to itself. */
+  private _target(film: Found): { resolution?: number } | undefined {
+    const { fileId, quality } = this._hers
+    if (this._isPicked(film.detail)) return undefined
+    const file = film.listed?.find((detail) => detail.fileId === fileId)
+    if (!fileId || !file || this._isRefused(file))
+      return quality ? { resolution: quality } : undefined
+    return file
+  }
+
+  private _isRefused(file: SourceDetail) {
+    return this._failed.has(file.fileId!) || this._of.blocked.excludes(file)
+  }
+
+  private _goesBack(film: Found, rises = false) {
+    return !this._isPicked(film.detail) && (rises || !!this._target(film))
+  }
+
+  /** The files that may take the place of `film` as it moves, for a better
+   * picture or to go back to what she picked. */
+  private _upwards(film: Found, voice: string) {
+    const target = this._target(film)
+    const files = this._eligible(film, voice).filter(({ fileId }) =>
+      this._slow.mayProve(film.detail.fileId, fileId!),
+    )
+    if (!target) return files
+    const hers = files.filter((detail) => this._isPicked(detail))
+    return 'fileId' in target
+      ? hers
+      : files.filter(({ resolution }) => resolution === target.resolution)
+  }
+
+  /** None that plays by itself is above the quality that she picked. */
+  private _isOverHers({ resolution = 0 }: Partial<SourceDetail>) {
+    const { quality } = this._hers
+    return quality !== undefined && resolution > quality
   }
 
   /** With room for one film only, the link of the next file is all that gets
@@ -429,11 +485,10 @@ export class SlowSource {
   }
 
   private _mayReturn(fileId: string, { detail }: Found) {
-    const fixed = this._of.fixed?.()
     return (
       !this._failed.has(fileId) &&
       detail.next !== undefined &&
-      (!fixed || detail.resolution === fixed)
+      !this._isOverHers(detail)
     )
   }
 
@@ -487,9 +542,7 @@ export class SlowSource {
     const files = this._eligible(film, voice).filter(
       (detail) => !this._wasSlowAlone(detail),
     )
-    const lower = this._of.fixed?.()
-      ? undefined
-      : nextDown(files, resolution, voice)
+    const lower = nextDown(files, resolution, voice)
     const [same] = ofQuality(files, resolution, voice)
     const [below] = ofQuality(files, lower, voice)
     return { same, below }
@@ -543,11 +596,11 @@ export class SlowSource {
   }
 
   refusal(film: Found, file: Found, probe: VideoPlayer, voice: string) {
-    const fixed = this._of.fixed?.()
+    const { resolution } = file.detail
     if (
-      fixed &&
-      (file.detail.resolution !== fixed ||
-        !matchesQuality(fixed, probe.height(fixed)))
+      this._hers.quality &&
+      (this._isOverHers(file.detail) ||
+        !matchesQuality(resolution, probe.height(resolution)))
     )
       return 'source_changed'
     if (
@@ -622,6 +675,22 @@ export class SlowSource {
     this._slow.cancelCheck()
   }
 
+  /** She picked `fileId`, or a quality: what was seen before says nothing of
+   * it. */
+  picked(fileId?: string) {
+    this._slow.picked()
+    this._slow.lowered = undefined
+    if (!fileId) return
+    this._failed.delete(fileId)
+    this._aside.delete(fileId)
+    this._slow.files.delete(fileId)
+  }
+
+  /** Whether the film goes back from `film` to what she picked in `next`. */
+  returns(film: Found | undefined, next: Found) {
+    return !!film && !this._isPicked(film.detail) && this._isPicked(next.detail)
+  }
+
   /** What was prepared is for this film no more. */
   end() {
     this.cancel()
@@ -673,7 +742,8 @@ export class SlowSource {
 
   private _setAside(fileId: string) {
     const times = this._aside.get(fileId)?.times ?? 0
-    const until = performance.now() + LIMIT_MS * 2 ** times
+    const delay = Math.min(ASIDE_MS, LIMIT_MS * 2 ** times)
+    const until = performance.now() + delay
     this._aside.set(fileId, { until, times: times + 1 })
   }
 
@@ -724,9 +794,18 @@ export class SlowSource {
     )
   }
 
+  /** A picture larger than the screen is only for who picked it. */
+  private _mayPlay(detail: Found['detail']) {
+    const { maxResolution, output } = this._of
+    const hers = this._isPicked(detail) ? detail.resolution : undefined
+    return (
+      !this._isOverHers(detail) &&
+      eligibleChallenger(detail, maxResolution, hers, output?.())
+    )
+  }
+
   private _eligible(film: Found, voice: string) {
-    const { blocked, maxResolution } = this._of
-    const output = this._of.output?.()
+    const { blocked } = this._of
     const files = (film.listed ?? [])
       .filter(
         (detail) =>
@@ -734,12 +813,7 @@ export class SlowSource {
           !this._preparing.has(detail.fileId!) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
-          eligibleChallenger(
-            detail,
-            maxResolution,
-            this._of.fixed?.(),
-            output,
-          ) &&
+          this._mayPlay(detail) &&
           confirmedVoice(detail, voice),
       )
       .sort(
@@ -754,17 +828,18 @@ export class SlowSource {
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
         restoring: !!restore,
+        hers: !!restore && !!this._target(film),
         lastTrial: this._slow.lastTrial,
         height: restore ?? film.detail.resolution,
-        fixed: !!this._of.fixed?.(),
         voice,
         files: () =>
-          this._eligible(film, voice).filter((detail) =>
-            restore
-              ? detail.resolution === restore &&
-                this._slow.mayProve(film.detail.fileId, detail.fileId!)
-              : !this._slow.passes(detail),
-          ),
+          restore
+            ? this._upwards(film, voice).filter(
+                ({ resolution }) => resolution === restore,
+              )
+            : this._eligible(film, voice).filter(
+                (detail) => !this._slow.passes(detail),
+              ),
         ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) => {
           this._slow.opens(detail.fileId!)
@@ -834,9 +909,11 @@ export class SlowSource {
   /** What to compare before `ready` takes the place of a film that moves. */
   private _alignment(film: Found, ready: SlowReady, voice: string) {
     const { file, probe } = ready
-    const { maxResolution, fixed, output, comparable, read } = this._of
-    if (!eligibleChallenger(file.detail, maxResolution, fixed?.(), output?.()))
-      return undefined
+    const { comparable, read } = this._of
+    if (!this._mayPlay(file.detail)) return undefined
+    // What she picked stays until it stops, whatever is proved.
+    if (this._isPicked(film.detail) && !this._isPicked(file.detail))
+      return 'unprovable' as const
     const current = comparisonsAllowed() ? comparable?.() : undefined
     if (!current || !read || !speaks(film.converts.original, voice))
       return 'unprovable' as const
@@ -876,8 +953,9 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = next.resolution ?? 0
     const lower = to > 0 && to < from
-    if (to > from) {
-      this._slow.restored(next.fileId, to)
+    const hers = this._isPicked(next) && !this._isPicked(film.detail)
+    if (to > from || hers) {
+      this._slow.restored(next.fileId, to, performance.now(), hers)
       this._changed(next)
     } else this.rescued(film, { detail: next }, voice, from)
     return switchNotice(
@@ -886,7 +964,7 @@ export class SlowSource {
         : {
             kind: 'source',
             label: sourceLabel(next),
-            previous: to > from ? undefined : 'slow',
+            previous: to > from || hers ? undefined : 'slow',
           },
     )
   }
@@ -1070,14 +1148,13 @@ export class SlowSource {
     const link = this.takeLink()
     if (!link) return undefined
     const { detail } = link
-    const fixed = this._of.fixed?.()
     if (
       (this._slow.isHigher(detail) &&
         !this._slower.delete(detail.fileId!) &&
         !link.retry) ||
       this._failed.has(detail.fileId!) ||
       this._of.blocked.excludes(detail) ||
-      (fixed && detail.resolution !== fixed)
+      this._isOverHers(detail)
     ) {
       link.leave()
       return undefined

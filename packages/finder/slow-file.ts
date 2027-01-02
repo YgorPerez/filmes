@@ -18,6 +18,9 @@ export const CHANGES = 2
 /** How many files of a quality are tried in the place of one, and for how
  * long; the next quality down has the same, once. */
 export const FILES = 3
+/** A film that holds this much and loses none of it has all that its player reads
+ * ahead: that is room too, for going back to what she picked (#6253). */
+export const PLENTY_MS = READY_MS + WINDOW_MS
 export const LIMIT_MS = 60_000
 /** How many files of the quality below get their links beside the search of the
  * film's own (#5304), so one bad file costs no time: one that is silent for a
@@ -140,6 +143,10 @@ export class FilmPace {
     )
   }
 
+  keeps(now: number, speed: number) {
+    return (this.rate(now) ?? 0) >= speed * 0.95
+  }
+
   /** Since `ago`, or none before the whole window was seen. */
   rate(now: number, ago = this.window) {
     const { looks } = this
@@ -171,10 +178,17 @@ export class SlowFileWatch {
 
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
-  headroom(now: number, { held, left, speed }: FilmLook, network?: string) {
+  headroom(
+    now: number,
+    { held, left, speed }: FilmLook,
+    network?: string,
+    full = false,
+  ) {
+    const rests =
+      full && held >= PLENTY_MS * speed && this.pace.keeps(now, speed)
     if (
       !network ||
-      !this.pace.surplus(now, speed) ||
+      !(rests || this.pace.surplus(now, speed)) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined

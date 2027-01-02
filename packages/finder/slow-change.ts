@@ -35,6 +35,7 @@ import {
   nextDown,
   ofQuality,
   OPENS_MS,
+  PLENTY_MS,
   READY_MS,
   SlowFileWatch,
   WINDOW_MS,
@@ -137,7 +138,7 @@ export class SlowFiles {
   /** The last look at the film. */
   private film?: FilmLook
   /** The last return to a higher quality, until it lasted or fell. */
-  private risen?: { at: number; height?: number }
+  private risen?: { at: number; height?: number; hers?: string }
 
   /** One that fell counts as a failed trial, and as more than one: she saw
    * both changes. */
@@ -153,22 +154,27 @@ export class SlowFiles {
     this.risen = undefined
   }
 
+  /** `to`: the quality that she picked and the film left. Nothing else is gone
+   * back to, and it may be the one in play. */
   restore(
     now: number,
     film: FilmLook,
     automatic: boolean,
     height?: number,
     eligible?: readonly SourceDetail[],
+    to?: number,
   ) {
+    const fell = height && height < (this.risen?.height ?? 0)
     // A film that stopped went down by the search, which says nothing here.
-    this.settle(now, Boolean(height && height < (this.risen?.height ?? 0)))
+    this.settle(now, Boolean(fell || (to && this.risen?.hers)))
     const network =
       automatic && comparisonsAllowed() ? browserNetwork() : undefined
-    if (!this.watch.headroom(now, film, network) || now < this.retryAt) return
+    const room = this.watch.headroom(now, film, network, to !== undefined)
+    if (!room || now < this.retryAt) return
     if (!height || !eligible) return this.previous
     const higher = eligible
       .map((file) => file.resolution ?? 0)
-      .filter((value) => value > height)
+      .filter((value) => (to ? value === to : value > height))
     if (!higher.length) return
     // Rotate after an unsuccessful trial, including a slow or unsynchronized
     // file. Wrapping keeps temporary failures eligible for another attempt.
@@ -269,11 +275,17 @@ export class SlowFiles {
     this.watch.again()
   }
 
-  /** The return took over. What failed before still counts until it lasts. */
-  restored(file?: string, height?: number, now = performance.now()) {
+  /** The return took over. What failed before still counts until it lasts.
+   * `hers`: to the file that she picked. */
+  restored(
+    file?: string,
+    height?: number,
+    now = performance.now(),
+    hers = false,
+  ) {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
-    this.risen = { at: now, height }
+    this.risen = { at: now, height, hers: hers ? file : undefined }
     this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
@@ -395,7 +407,8 @@ export class SlowFiles {
     previous?: number,
     now = performance.now(),
   ) {
-    this.settle(now, lower !== undefined)
+    const hers = file !== undefined && this.risen?.hers === file
+    this.settle(now, lower !== undefined || hers)
     if (file) this.files.add(file)
     this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower
@@ -475,6 +488,8 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   runtime?: number | null
   /** The quality of the film, and the language another file has to have. */
   restoring?: boolean
+  /** It goes back to what she picked. */
+  hers?: boolean
   lastTrial?: Map<number, string>
   fixed?: boolean
   height?: number
@@ -707,6 +722,11 @@ export class SlowChange<F extends SourceDetail, S> {
     if (this.trial) this.trial.since = now
   }
 
+  /** A film that holds all it may loses a little while its reading rests. */
+  private isFull({ held, speed }: FilmLook) {
+    return Boolean(this.of.hers) && held >= PLENTY_MS * speed
+  }
+
   /** Each look at the film, which may `stand` still. `paused`: by her, and only
    * the ready file is looked at. */
   look(now: number, film: FilmLook, stands: boolean, paused = false) {
@@ -718,7 +738,7 @@ export class SlowChange<F extends SourceDetail, S> {
       (stands ||
         now - this.now > WINDOW_MS / 2 ||
         film.held < READY_MS * film.speed ||
-        (this.film && film.held < this.film.held))
+        (this.film && film.held < this.film.held && !this.isFull(film)))
     )
       return this.end()
     this.comparison.look(now, film.at + film.held)
