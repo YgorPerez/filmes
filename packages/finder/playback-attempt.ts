@@ -23,6 +23,9 @@ type Attempt<C, T, F> = {
   next: (
     stop: AbortController,
   ) => readonly C[] | undefined | Promise<readonly C[] | null | undefined>
+  /** What opens beside a film that needs no conversion and says nothing, as
+   * `next`. None where no other file may open there. */
+  silent?: Attempt<C, T, F>['next']
   key: (file: C) => string | number
   prepare: (file: C, signal: AbortSignal) => Promise<T | undefined>
   rejected: (file: C, error: unknown) => boolean
@@ -32,6 +35,43 @@ type Attempt<C, T, F> = {
   idle?: () => void
   won: (value: T, failure?: F) => void
   playing: () => void
+}
+
+/** Whether `height` is enough for a play, and no 4K that it did not need. */
+export const isEnough = (height: number | undefined, needed: number) =>
+  !!height && height >= needed && (height < 2160 || needed >= 2160)
+
+/** The seconds of film that the browser holds, for `progress`. None while it
+ * shows no range. The sum, since the index of some files is at their end: the
+ * last range then stands still while the film arrives before it. */
+export function secondsHeld({ buffered }: Pick<HTMLMediaElement, 'buffered'>) {
+  let seconds = 0
+  for (let at = 0; at < buffered.length; at++)
+    seconds += buffered.end(at) - buffered.start(at)
+  return buffered.length ? seconds : undefined
+}
+
+/** Whether the browser loads nothing until she acts, as on an iPhone: it rests by
+ * itself, with no picture, and nobody asked it to play. */
+const restsForHer = (video: HTMLMediaElement) =>
+  video.paused &&
+  video.readyState < 2 &&
+  // NETWORK_IDLE: a file that says nothing is still NETWORK_LOADING.
+  video.networkState === 1
+
+/** Tells `waits` whether the file waits for her gesture, as that changes, and
+ * gives what stops it. */
+export function hearsGesture(
+  video: HTMLMediaElement,
+  waits: (on: boolean) => void,
+) {
+  const look = () => waits(restsForHer(video))
+  const events = ['suspend', 'loadstart', 'progress', 'play']
+  for (const event of events) video.addEventListener(event, look)
+  look()
+  return () => {
+    for (const event of events) video.removeEventListener(event, look)
+  }
 }
 
 export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
@@ -47,6 +87,11 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   let remaining = episode ? Infinity : PROBE_LIMIT
   let held: { file: C; value: T } | undefined
   let openedAt = -Infinity
+  let converts = false
+  /** The film was given up as silent, and only `silent` opens beside it. */
+  let quiet = false
+  /** The page waits for her gesture: the silence is not the file's. */
+  let holding = false
 
   function promote(value: T) {
     clearTimeout(timer)
@@ -115,7 +160,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
 
   async function next() {
     if (queue.length) return queue.shift()
-    const batch = await adapter.next(stop)
+    const batch = await (quiet ? adapter.silent! : adapter.next)(stop)
     if (!batch) return batch
     for (const file of batch) {
       const key = adapter.key(file)
@@ -127,8 +172,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     // One at a time: a 4K would hold up a 1080p that starts sooner.
     if (episode && episode.elapsed() < SLOW_START_MS) {
       const placeOf = (file: C) => {
-        const height = episode.height(file) ?? 0
-        const isFirst = height >= episode.needed && height < 2160
+        const isFirst = isEnough(episode.height(file), episode.needed)
         return 2 * Number(episode.hers?.(file) ?? true) + Number(isFirst)
       }
       queue.sort((a, b) => placeOf(b) - placeOf(a))
@@ -141,9 +185,15 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     phase = 'probing'
     const { signal } = stop
     while (!signal.aborted && remaining > 0) {
+      if (quiet && holding) return exhausted()
+      const wasQuiet = quiet
       const file = await next()
       if (signal.aborted) return
-      if (file === undefined) return exhausted()
+      if (file === undefined) {
+        // The wait of the conversion ended meanwhile, and it has its own list.
+        if (wasQuiet && !quiet) continue
+        return exhausted()
+      }
       remaining--
       if (file === null) continue
       let value: T | undefined
@@ -161,11 +211,23 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     if (!signal.aborted) exhausted()
   }
 
+  /** The conversion said nothing for its time. What opened beside the silence
+   * before it keeps its turn, and the files that it refused have theirs. */
+  function leaveConversion() {
+    if (quiet) remaining = PROBE_LIMIT
+    quiet = false
+    if (phase === 'probing') return
+    phase = 'waiting'
+    void available()
+  }
+
   function arm(delay: number) {
     clearTimeout(timer)
+    if (holding) return
     timer = setTimeout(
       () => {
         phase = 'waiting'
+        quiet = Boolean(adapter.silent)
         void available()
       },
       Math.max(0, delay),
@@ -173,12 +235,28 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   }
 
   if (episode) arm(EPISODE_IDLE_MS - episode.elapsed())
+  else if (adapter.silent) arm(EPISODE_IDLE_MS)
   let buffered = 0
   return {
-    progress(end: number) {
-      if (!episode || phase !== 'opening' || !(end > buffered)) return
-      buffered = end
-      arm(EPISODE_IDLE_MS)
+    /** The browser said that data came, and holds `seconds` of film. With
+     * ranges, only more of them counts. With none, the event alone does in a
+     * film: browsers send it as bytes arrive, and an index fills no range. They
+     * drop ranges too, as after a seek: what comes next counts from there. */
+    progress(seconds: number | undefined) {
+      if (converts || phase !== 'opening') return
+      if (!(episode || adapter.silent)) return
+      const isMore = seconds === undefined ? !episode : seconds > buffered
+      buffered = seconds ?? buffered
+      if (isMore) arm(EPISODE_IDLE_MS)
+    },
+    /** While the page waits for her gesture nothing counts as silence, and the
+     * whole wait starts after it. */
+    hold(on: boolean) {
+      if (on === holding) return
+      holding = on
+      if (converts || !(episode || adapter.silent)) return
+      if (phase === 'waiting' && quiet) phase = 'opening'
+      if (phase === 'opening') arm(EPISODE_IDLE_MS)
     },
     probe() {
       if (phase !== 'opening') return
@@ -187,16 +265,19 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       return available()
     },
     converting(on: boolean) {
-      if (episode) return
-      if (phase !== 'opening') return
+      if (episode || phase === 'playing' || phase === 'done') return
+      if (phase !== 'opening' && !quiet) return
       if (!on) {
+        if (!converts) return
         clearTimeout(timer)
         timer = undefined
       } else {
-        timer ??= setTimeout(() => {
-          phase = 'waiting'
-          void available()
-        }, CONVERSION_MS)
+        if (!converts) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        converts = true
+        timer ??= setTimeout(leaveConversion, CONVERSION_MS)
       }
     },
     available,
@@ -213,7 +294,14 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     },
     // Keep the pending resolution when the foreground fails. Starting
     // normal recovery now would ask for the same file twice.
+    // A file beside a film's silence is no such wait: it may be silent too, and
+    // recovery starts at once, as with nothing beside it.
     failed(reason: F, recover: () => void | Promise<void>) {
+      if (phase === 'probing' && quiet) {
+        cancel()
+        adapter.idle?.()
+        return recover()
+      }
       if (phase === 'probing') {
         failure ??= { reason, recover }
         if (held) promote(held.value)

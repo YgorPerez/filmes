@@ -2,6 +2,7 @@ import {
   deliveryMeasurement,
   deliveryOutcome,
   type DeliveryResult,
+  holdsTwo,
   mayOpenBeside,
 } from '@filmes/finder/playback-outcome'
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
@@ -29,7 +30,12 @@ import {
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
 import { startClock } from '@filmes/finder/start-intent'
-import { playbackAttempt } from '@filmes/finder/playback-attempt'
+import {
+  isEnough,
+  playbackAttempt,
+  hearsGesture,
+  secondsHeld,
+} from '@filmes/finder/playback-attempt'
 import { neededHeight } from '@filmes/finder/start-rule'
 import {
   fallbackTiers,
@@ -1430,11 +1436,14 @@ export class Viewing {
   private _openingFailed?: (reason: string) => void
   private _episodeTap?: number
 
+  private _opensBeside({ resolution }: Partial<SourceDetail>, first: Found) {
+    const enough = neededHeight(undefined, this._tastes.maxResolution)
+    return mayOpenBeside(resolution, first.detail.resolution, enough)
+  }
+
   private _matchesChallenger(file: Found, first: Found, original?: string) {
     const { resolution = 0 } = file.detail
-    const enough = neededHeight(undefined, this._tastes.maxResolution)
-    if (!mayOpenBeside(resolution, first.detail.resolution, enough))
-      return false
+    if (!this._opensBeside(file.detail, first)) return false
     // A film that stopped goes on below the quality that she picked.
     if (
       this._held &&
@@ -1448,7 +1457,12 @@ export class Viewing {
 
   /** A hidden direct file at the opening position, or the current one
    * during a stall. The conversion and stall paths share the probe budget. */
-  private _challenger(first: Found, position?: number, original?: string) {
+  private _challenger(
+    first: Found,
+    position?: number,
+    original?: string,
+    fits?: (detail: SourceDetail) => boolean,
+  ) {
     const files = this._files!
     const deadline = Date.now() + FIRST_MS
     // Only a film that stopped has a link waiting.
@@ -1464,7 +1478,7 @@ export class Viewing {
           if (ready && this._matchesChallenger(ready, first, original))
             return [ready]
         }
-        const file = await files.beside?.(first, stop)
+        const file = await files.beside?.(first, stop, fits)
         if (!file) return file
         return this._matchesChallenger(file, first, original) ? [file] : null
       },
@@ -1504,20 +1518,87 @@ export class Viewing {
     return races ? this._episodeTap : undefined
   }
 
+  /** Whether another copy may open beside a film that needs no conversion and
+   * says nothing. Not on a Chromecast, which has one decoder and gets no 4K. */
+  private _mayRaceSilence(first: Found) {
+    return Boolean(
+      !this._casting &&
+      this._title.episodeId === undefined &&
+      !first.film &&
+      !this._isChosen(first) &&
+      !first.detail.camera &&
+      this._player.promote &&
+      this._files!.beside &&
+      holdsTwo() &&
+      this._slow?.holdsTwo,
+    )
+  }
+
+  /** Whether she picked `file`. By its ID: another link, or its other way to
+   * play, makes another object of the same file. */
+  private _isChosen(file: Found) {
+    const { fileId } = file.detail
+    return (
+      file === this._chosen ||
+      (fileId !== undefined && fileId === this._chosen?.detail.fileId)
+    )
+  }
+
+  /** What opens beside a film that says nothing: a file as high as the play
+   * needs. No link of another is asked for. */
+  private _besideSilence(first: Found, position: number, needed: number) {
+    const fits = (detail: Partial<SourceDetail>) =>
+      isEnough(detail.resolution, needed) &&
+      !(detail.fileId && this._broken.has(detail.fileId)) &&
+      this._opensBeside(detail, first)
+    const { next } = this._challenger(first, position, undefined, fits)
+    return async (stop: AbortController) => {
+      const files = await next(stop)
+      return files?.every(({ detail }) => fits(detail)) === false ? null : files
+    }
+  }
+
+  /** Tells `attempt` of the data that arrives for the file in the foreground, and
+   * gives what stops that. */
+  private _hearsArrival({
+    progress,
+    hold,
+  }: Pick<
+    ReturnType<typeof playbackAttempt<Found, Prepared, string>>,
+    'progress' | 'hold'
+  >) {
+    const video = this._player.video?.()
+    if (!video) return
+    const came = () => progress(secondsHeld(video))
+    const stopGesture = hearsGesture(video, hold)
+    video.addEventListener('progress', came)
+    return () => {
+      stopGesture()
+      video.removeEventListener('progress', came)
+    }
+  }
+
   private async _startFile(first: Found, position: number, mine: number) {
     const files = this._files!
     const asked = Date.now()
     let why: string | undefined
     const tap = this._raceSince(first)
+    const needed = neededHeight(this._held?.quality, this._tastes.maxResolution)
     const confirms = tap !== undefined && this._player.confirm
     let awaitingMotion = false
+    const silent = this._mayRaceSilence(first)
+      ? this._besideSilence(first, position, needed)
+      : undefined
+    let stopHearing: (() => void) | undefined
     const finished = () => {
+      stopHearing?.()
       this._cancelOpening = undefined
       this._openingFailed = undefined
     }
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, position),
+        silent,
         episode:
           tap === undefined
             ? undefined
@@ -1525,7 +1606,7 @@ export class Viewing {
                 elapsed: () => startClock() - tap,
                 foreground: first.detail.resolution,
                 height: (file) => file.detail.resolution,
-                needed: neededHeight(undefined, this._tastes.maxResolution),
+                needed,
               },
         won: ({ file, probe, began }) => {
           finished()
@@ -1548,6 +1629,7 @@ export class Viewing {
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
+      if (silent) stopHearing = this._hearsArrival(attempt)
       const began = performance.now()
       const converted = first.film && this._starts?.stage('conversion')
       void openAt(this._player, first, position).then((failed) => {

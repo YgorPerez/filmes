@@ -1447,6 +1447,248 @@ it('with "Só estes", a ready 1080p in her second language does not wait for its
   expect(play.files()[0]).toBe(C)
 })
 
+const sharpFilm = { ...film, profile: episode.profile }
+
+it.each([
+  ['a debrid file', {}],
+  ['a direct link', { addons: ['nuvio'], selfSufficient: true }],
+])(
+  'a film plays the 1080p beside a 4K that shows nothing, with no conversion: %s',
+  async (_, kind) => {
+    files[0]!.resolution = 2160
+    files[1]!.resolution = 2160
+    Object.assign(files[2]!, kind)
+    const { files: shown, besideReady, firstReady } = await open(sharpFilm)
+    await pass(2999)
+    expect(resolved).toHaveLength(1)
+    await pass(1)
+    expect(shown()).toEqual([A, C])
+    await besideReady()
+    expect(shown()).toEqual([C, undefined])
+    await firstReady()
+    await pass(10_000)
+    expect(shown()).toEqual([C, undefined])
+    expect(resolved).toHaveLength(2)
+  },
+)
+
+it('a film whose 4K has its picture opens nothing beside it', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, firstReady } = await open(sharpFilm)
+  await pass(2000)
+  await firstReady()
+  await pass(10_000)
+  expect(shown()).toEqual([A, undefined])
+  expect(resolved).toHaveLength(1)
+})
+
+it('a film that only told its length is silent too', async () => {
+  files[0]!.resolution = 2160
+  const { video, files: shown } = await open(sharpFilm)
+  Object.defineProperty(video, 'readyState', { value: 1 })
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+})
+
+it('a file to download never opens beside a silent 4K', async () => {
+  files[0]!.resolution = 2160
+  Object.assign(files[1]!, { toFetch: true })
+  const { files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+})
+
+it.each([
+  ['loads nothing until she taps', 1, false],
+  ['refused to play the film', 2, true],
+])(
+  'the silence of a film counts from her tap when the browser %s',
+  async (_, networkState, refuses) => {
+    files[0]!.resolution = 2160
+    const { player, video, files: shown } = await open(sharpFilm)
+    let rests = networkState
+    Object.defineProperties(video, {
+      networkState: { get: () => rests },
+      readyState: { value: refuses ? 1 : 0 },
+      paused: { configurable: true, value: true },
+    })
+    await pass(1000)
+    if (refuses) {
+      video.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+      await act(async () => player().loaded(video))
+    } else video.dispatchEvent(new Event('suspend'))
+    await pass(10_000)
+    // Data that comes before the tap does not start the wait either.
+    if (refuses) video.dispatchEvent(new Event('progress'))
+    await pass(10_000)
+    expect(resolved).toHaveLength(1)
+    Object.defineProperty(video, 'paused', { value: false })
+    rests = 2
+    video.dispatchEvent(new Event('play'))
+    await pass(2999)
+    expect(resolved).toHaveLength(1)
+    await pass(1)
+    expect(shown()).toEqual([A, B])
+  },
+)
+
+it('leaving a film cancels what opens beside its silent 4K', async () => {
+  files[0]!.resolution = 2160
+  holds.set(B!, new Promise(() => {}))
+  const requests = vi.spyOn(server, 'resolver')
+  const { unmount } = await open(sharpFilm)
+  await pass(3000)
+  const signal = requests.mock.calls.at(-1)![1]!.signal!
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+})
+
+it('a film with only lower files left opens none beside a silent 4K', async () => {
+  only720Beside()
+  await open(sharpFilm)
+  await pass(10_000)
+  expect(resolved).toHaveLength(1)
+})
+
+it.each([
+  ['little memory', { deviceMemory: 2 }],
+  ['data saving', { connection: { saveData: true } }],
+])('a film opens nothing beside a silent 4K with %s', async (_, device) => {
+  vi.stubGlobal('navigator', device)
+  files[0]!.resolution = 2160
+  await open(sharpFilm)
+  await pass(10_000)
+  expect(resolved).toHaveLength(1)
+})
+
+it('on mobile data a film opens nothing above the silent file', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+  files[1]!.resolution = 1440
+  const { files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+})
+
+it('a film heard only in its original opens no dub beside a silent 4K', async () => {
+  files = [file(1, 'a', ['en']), file(2, 'b'), file(3, 'c', ['en'])].map(
+    (each) => ({ ...each, originalAudio: ['en'] }),
+  )
+  files[0]!.resolution = 2160
+  const { files: shown } = await open({
+    ...sharpFilm,
+    profile: {
+      ...sharpFilm.profile,
+      preferredAudioLanguage: 'original',
+      onlyAudioLanguages: true,
+      audioLanguages: ['original'],
+    },
+  })
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+  expect(resolved.at(-1)).toMatchObject({ requestedAudio: 'en' })
+})
+
+it('a film that the server converts keeps its own wait', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, waits } = await open(sharpFilm)
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  await waits(false)
+  await pass(10_000)
+  expect(resolved).toHaveLength(2)
+})
+
+it('a film whose conversion starts after the silence opens the 720p that is left', async () => {
+  only720Beside()
+  const { files: shown, waits, besideReady } = await open(sharpFilm)
+  await pass(3500)
+  expect(resolved).toHaveLength(1)
+  await waits()
+  await pass(1999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('a conversion that starts beside a 1080p leaves it its turn, and then the 720p', async () => {
+  files[0]!.resolution = 2160
+  files[2]!.resolution = 720
+  const { files: shown, waits, besideFails } = await open(sharpFilm)
+  await pass(3500)
+  expect(shown()).toEqual([A, B])
+  await waits()
+  await pass(2500)
+  expect(shown()).toEqual([A, B])
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
+})
+
+it.each<[string, (ms: number) => [number, number][]]>([
+  ['its index, with no range yet', () => []],
+  ['film', (ms) => [[0, ms / 1000]]],
+  [
+    'film before the index at the end of the file',
+    (ms) => [
+      [0, ms / 1000],
+      [890, 900],
+    ],
+  ],
+])('a film keeps its 4K while data comes: %s', async (_, ranges) => {
+  files[0]!.resolution = 2160
+  const { video, files: shown } = await open(sharpFilm)
+  const arrives = (all: [number, number][]) => {
+    Object.defineProperty(video, 'buffered', {
+      configurable: true,
+      value: {
+        length: all.length,
+        start: (at: number) => all[at]![0],
+        end: (at: number) => all[at]![1],
+      },
+    })
+    video.dispatchEvent(new Event('progress'))
+  }
+  Object.defineProperty(video, 'readyState', { value: 1 })
+  for (let ms = 250; ms <= 5000; ms += 250) {
+    arrives(ranges(ms))
+    await pass(250)
+  }
+  expect(resolved).toHaveLength(1)
+  // The same range again is no data, and with none nothing came at all.
+  if (ranges(5000).length)
+    for (let ms = 0; ms < 2500; ms += 250) {
+      arrives(ranges(5000))
+      await pass(250)
+    }
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+})
+
+it('a film whose 4K breaks beside a silent file goes on at once', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('a film she picked stays alone while it shows nothing', async () => {
+  files[1]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(sharpFilm)
+  await act(async () => void player().chooseSource(2))
+  await pass()
+  await besideReady()
+  await act(async () => void player().attach(element(0)))
+  await pass(10_000)
+  expect(shown()).toEqual([B, undefined])
+})
+
 it('a file she picked stays alone, however long it takes', async () => {
   files[1]!.resolution = 2160
   const { player, files: shown, besideReady } = await open(episode)

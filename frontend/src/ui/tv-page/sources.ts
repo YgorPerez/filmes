@@ -112,9 +112,12 @@ export type Sources = {
   /** What the site knows by now of the Episódio that follows; none with no
    * answer, or a later one than `limit`, in ms. */
   atTheEnd: (limit?: number) => Promise<AtTheEnd<Episode> | undefined>
+  /** The next one that may open beside `first`. With `fits`, no link is asked
+   * of a listed file that it refuses. */
   beside?: (
     first: Found,
     cancel: AbortController,
+    fits?: (detail: SourceDetail) => boolean,
   ) => Promise<Found | null | undefined>
   take?: (file: Found) => void
   /** Keep the remaining routes of the file she picked ahead of the queue. */

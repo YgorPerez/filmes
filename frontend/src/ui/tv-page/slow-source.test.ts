@@ -55,13 +55,17 @@ let started: Map<string, StartReport>
 let refuses: Record<string, number>
 /** How many times the link of a file answers no more, by its letter. */
 let expires: Record<string, number>
+/** A file that says nothing once it is opened. */
+let mute: string | undefined
+/** The quality limit of the profile; with none, nothing can be picked on Cast. */
+let limit: number
 /** A file whose picture this TV does not decode. */
 let blind: string | undefined
 let candidate: keyof typeof controls | undefined
 let read: ReadAlignment | undefined
 let captionsOn: boolean
 let behind: boolean
-let late: ReturnType<typeof file>[] | undefined
+let late: typeof files | undefined
 
 // Shift the decoded lab window to the frame the two simulated players present.
 const evidence: ReadAlignment = async (video, at) => {
@@ -162,6 +166,7 @@ function videoOf() {
       configurable: true,
       value: gone ? { code: 4 } : null,
     })
+    if (letter === mute) return
     queueMicrotask(() => {
       if (gone) return video.dispatchEvent(new Event('error'))
       video.dispatchEvent(new Event('loadedmetadata'))
@@ -199,7 +204,8 @@ beforeEach(() => {
   refuses = {}
   expires = {}
   started = new Map()
-  blind = undefined
+  blind = mute = undefined
+  limit = 0
   candidate = 'aligned'
   read = evidence
   captionsOn = behind = false
@@ -302,7 +308,7 @@ async function playing(
         fallbackAudioLanguage: 'en',
         subtitleLanguage: 'pt-BR',
         subtitleFallbacks: [],
-        maxResolution: 0,
+        maxResolution: limit,
       },
     } as unknown as Profile,
     title: pack
@@ -1362,6 +1368,81 @@ test.each(['pause', 'jump'])(
     expect(film.on()).toBe('c')
   },
 )
+
+test('a film file that she picked stays alone when it opens again and says nothing (#6333)', async () => {
+  limit = 1080
+  const film = await playing(60, 'chromecast')
+  void film.viewing.select('source', 2)
+  await film.runs(3)
+  expect(film.on()).toBe('b')
+  const before = asked.length
+  mute = 'b'
+  film.fails('media_error_2')
+  await film.runs(8)
+  // The queue gives it again, with another link.
+  const links = asked.slice(before).filter(([action]) => action === 'resolver')
+  expect(links).toHaveLength(1)
+  expect(film.on()).toBe('b')
+  expect(reels.c).toBeUndefined()
+})
+
+test('the 1080p that an add-on brings late opens beside a silent 4K (#6333)', async () => {
+  files = [file(1, 'a', 2160)]
+  late = [...files, file(2, 'b', 720), file(3, 'c', 1080)]
+  mute = 'a'
+  const film = await playing()
+  await film.runs(2.5)
+  expect(asked.filter(([, { list }]) => list)).toHaveLength(0)
+  await film.runs(1.5)
+  expect(film.on()).toBe('c')
+  expect(picked()).toEqual(['c'])
+})
+
+/** How many links were asked for, by name or as the next of the queue. */
+const links = () =>
+  asked.filter(([action, { list }]) => action === 'resolver' && !list).length
+
+test('beside a silent file, a 1080p that broke before is not asked for again (#6333)', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 1080)]
+  const film = await playing()
+  for (let second = 0; second < 30 && film.on() === 'a'; second++)
+    await film.runs(1)
+  expect(film.on()).toBe('c')
+  mute = 'b'
+  film.fails('media_error_2')
+  await film.runs(1)
+  expect(film.on()).toBe('b')
+  const before = links()
+  await film.runs(6)
+  expect(film.on()).toBe('b')
+  expect(links()).toBe(before)
+})
+
+test.each([
+  ['little memory', { deviceMemory: 2 }],
+  ['data saving', { deviceMemory: 4, connection: { saveData: true } }],
+])(
+  'a TV browser with %s opens nothing beside a silent 4K (#6333)',
+  async (_, device) => {
+    vi.stubGlobal('navigator', device)
+    files = [file(1, 'a', 2160), file(2, 'b', 1080)]
+    mute = 'a'
+    const film = await playing()
+    await film.runs(6)
+    expect(links()).toBe(1)
+    expect(Object.keys(reels)).toEqual(['a'])
+  },
+)
+
+test('a 1080p to download that an add-on brings late is not asked for (#6333)', async () => {
+  files = [file(1, 'a', 2160)]
+  late = [...files, { ...file(2, 'b', 1080), toFetch: true }]
+  mute = 'a'
+  const film = await playing()
+  await film.runs(6)
+  expect(film.on()).toBe('a')
+  expect(links()).toBe(1)
+})
 
 test('with every other file broken the slow one plays again, by a new link (#6252)', async () => {
   files = [file(1, 'a', 1080), file(2, 'b', 1080)]

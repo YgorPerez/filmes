@@ -5,6 +5,7 @@ import { sameFile } from './cast-files'
 import {
   eligibleChallenger,
   keepsLanguage,
+  opensBeside,
   speaks,
   guessedFirst,
   unnamedTrack,
@@ -616,18 +617,86 @@ export function titleSources(
 
   /** Keep borrowed resolutions in order, even after a slow probe. Only
    * the winner leaves this queue before a full foreground attempt. */
-  async function beside(first: Found, cancel: AbortController) {
+  async function beside(
+    first: Found,
+    cancel: AbortController,
+    fits?: (detail: SourceDetail) => boolean,
+  ) {
     // The next one may be of another quality than the one she picked.
     if (held || end || ahead.some((file) => 'error' in file)) return
-    const file = await files.next(cancel, true)
+    const ofTurn = await besideTurn(first, cancel, fits)
+    if (!ofTurn || cancel.signal.aborted) return
+    if (ofTurn !== 'next') return outOfTurn(ofTurn, first, cancel)
+    const file = await nextListed(cancel, true)
     if (cancel.signal.aborted) return
+    // A server that did not answer is asked again when the file has its turn.
+    if ('error' in file && isPassing(file.error)) return
     ahead.push(file)
     if ('error' in file) return
     return direct(file, first) ? file : null
   }
 
+  /** The row that the queue is at. */
+  let row = 0
+  async function nextListed(cancel?: AbortController, speculative?: boolean) {
+    const file = await files.next(cancel, speculative)
+    if (!('error' in file)) row = file.detail.next ?? row
+    return file
+  }
+
+  /** Asked for before their turn in the queue, which still has them. */
+  const early = new Set<string | number>()
+  /** The ones of `early` that played: their turn is over. */
+  const spent = new Set<string | number>()
+  const idOf = ({ fileId, next }: Found['detail']) => fileId ?? next!
+
+  /** What to ask for beside `first`, by what the list says: the next of the queue,
+   * or a file by its name. On `next` the server goes on by itself past a file that
+   * does not open, and would start the download of one that is not ready: with such
+   * a file in the list, or a list that is not whole, only a name is asked for. */
+  async function besideTurn(
+    first: Found,
+    cancel: AbortController,
+    fits?: (detail: SourceDetail) => boolean,
+  ) {
+    const among = (listed: readonly SourceDetail[] = []) => {
+      const left = listed.filter((detail) => hasTurn(detail, first))
+      const detail = left.find(
+        (each) =>
+          mayStandFor(each, first) &&
+          (!fits || (fits(each) && mayServe(each, first))),
+      )
+      return { detail, isNext: detail === left[0] }
+    }
+    const { detail, isNext } = among(first.listed)
+    if (first.more) {
+      // Add-ons are still searching. A list asks no link.
+      if (detail) return detail
+      const list = await files.availability?.(cancel)
+      return among(list?.sourceDetails).detail
+    }
+    if (first.listed?.some(({ toFetch }) => toFetch)) return detail
+    return !fits || (detail && isNext) ? 'next' : detail
+  }
+
+  const hasTurn = (detail: SourceDetail, first: Found) =>
+    detail.next > Math.max(row, first.detail.next ?? 0) &&
+    !early.has(idOf(detail))
+
+  async function outOfTurn(
+    detail: SourceDetail,
+    first: Found,
+    cancel: AbortController,
+  ) {
+    early.add(idOf(detail))
+    const file = await files.pick(detail, undefined, cancel)
+    if (cancel.signal.aborted) return
+    return typeof file === 'object' && direct(file, first) ? file : null
+  }
+
   function take(file: Found) {
     conversions.replaced()
+    if (early.has(idOf(file.detail))) spent.add(idOf(file.detail))
     const index = ahead.indexOf(file)
     if (index >= 0) ahead.splice(index, 1)
   }
@@ -663,13 +732,22 @@ export function titleSources(
   }
 
   function mayReplace(file: Found, first: Found) {
-    const detail = file.detail
-    return (
-      !refused(file) &&
-      !sameFile(first, detail) &&
-      eligibleChallenger(detail, body.maxResolution) &&
-      !detail.assumedAudio
-    )
+    return !refused(file) && mayStandFor(file.detail, first)
+  }
+  const mayStandFor = (detail: Found['detail'], first: Found) =>
+    !sameFile(first, detail) &&
+    opensBeside(detail, isOut, body.maxResolution) &&
+    !detail.assumedAudio
+  const isOut = (fileId: string) =>
+    Boolean(restricted?.has(fileId)) || conversions.denied(fileId)
+
+  /** Whether a file of the list, with no link yet, may take the place of `first`:
+   * it is not known to speak another language, or several. */
+  function mayServe(detail: SourceDetail, first: Found) {
+    const { audio = [], ambiguousAudio, selfSufficient } = detail
+    if (selfSufficient || !audio.length) return true
+    const heard = [first.film?.voices.language() ?? first.audio ?? '']
+    return !ambiguousAudio && audio.length === 1 && keepsLanguage(audio, heard)
   }
 
   function sameVoice(file: Found, first: Found) {
@@ -876,7 +954,8 @@ export function titleSources(
     const way = otherWay
     otherWay = undefined
     if (way) return way(cancel)
-    const file = ahead.shift() ?? (await files.next(cancel))
+    const file = ahead.shift() ?? (await nextListed(cancel))
+    if (!('error' in file) && spent.has(idOf(file.detail))) return
     if ('error' in file) {
       end = file
       converting = true

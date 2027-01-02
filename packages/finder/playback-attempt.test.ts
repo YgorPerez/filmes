@@ -125,3 +125,147 @@ void test('a 720p in hers is opened beside before a 1080p in another language', 
   await play.advance(3000)
   assert.deepEqual(play.asked, ['SD'])
 })
+
+/** A film whose first file is silent. `silent` opens beside it, and `all`
+ * once the server converts. */
+function film(silent: File[], all: File[]) {
+  const asked: string[] = []
+  const won: string[] = []
+  const opens = new Map<string, (name?: string) => void>()
+  let recovered = 0
+  const attempt = playbackAttempt<File, string, string>({
+    silent: () => silent,
+    next: () => all,
+    key: (file) => file.name,
+    prepare: (file) => {
+      asked.push(file.name)
+      return new Promise((resolve) => opens.set(file.name, resolve))
+    },
+    rejected: () => true,
+    won: (name) => won.push(name),
+    playing: () => undefined,
+  })
+  return {
+    attempt,
+    asked,
+    won,
+    recovered: () => recovered,
+    fails: () => attempt.failed('error', () => void recovered++),
+    async open(name: string, opened = true) {
+      opens.get(name)!(opened ? name : undefined)
+      await settle()
+    },
+    async advance(ms: number) {
+      mock.timers.tick(ms)
+      await settle()
+    },
+  }
+}
+
+void test('a conversion that starts after the silence of a film has its own wait and files', async () => {
+  const play = film([], [SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(1999)
+  assert.deepEqual(play.asked, [])
+  await play.advance(1)
+  assert.deepEqual(play.asked, ['SD'])
+  await play.open('SD')
+  assert.deepEqual(play.won, ['SD'])
+})
+
+void test('a conversion that ends in its wait opens nothing more', async () => {
+  const play = film([], [SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(1000)
+  play.attempt.converting(false)
+  await play.advance(10_000)
+  assert.deepEqual(play.asked, [])
+})
+
+void test('the files beside the silence take no turn from the ones of the conversion', async () => {
+  const beside = ['x', 'y', 'z'].map((name) => ({ name, height: 1080 }))
+  const play = film(beside, [...beside, SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(2000)
+  for (const { name } of beside) await play.open(name, false)
+  assert.deepEqual(play.asked, ['x', 'y', 'z', 'SD'])
+})
+
+void test('a film that fails beside a silent file recovers at once, and once', async () => {
+  const play = film([HD], [HD])
+  await play.advance(3300)
+  assert.deepEqual(play.asked, ['HD'])
+  void play.fails()
+  assert.equal(play.recovered(), 1)
+  await play.open('HD')
+  await play.advance(90_000)
+  assert.deepEqual(play.won, [])
+  assert.equal(play.recovered(), 1)
+})
+
+void test('in a film, data with no range renews the wait, and a range that stands does not', async () => {
+  const play = film([HD], [HD])
+  await play.advance(2900)
+  play.attempt.progress(undefined)
+  await play.advance(2900)
+  play.attempt.progress(2)
+  await play.advance(2900)
+  play.attempt.progress(2)
+  assert.deepEqual(play.asked, [])
+  await play.advance(100)
+  assert.deepEqual(play.asked, ['HD'])
+})
+
+void test('in a film, data counts again after the browser dropped a range', async () => {
+  const play = film([HD], [HD])
+  play.attempt.progress(60)
+  await play.advance(2000)
+  // She jumped: the range before it went, and the film comes at the new place.
+  play.attempt.progress(1)
+  await play.advance(900)
+  play.attempt.progress(2)
+  await play.advance(2900)
+  play.attempt.progress(3)
+  await play.advance(2900)
+  assert.deepEqual(play.asked, [])
+  await play.advance(100)
+  assert.deepEqual(play.asked, ['HD'])
+})
+
+void test('a range that only shrinks is no data', async () => {
+  const play = film([HD], [HD])
+  play.attempt.progress(60)
+  await play.advance(2000)
+  play.attempt.progress(1)
+  await play.advance(1000)
+  assert.deepEqual(play.asked, ['HD'])
+})
+
+void test('the silence of a film does not count while the page waits for her gesture', async () => {
+  const play = film([HD], [HD])
+  await play.advance(1000)
+  play.attempt.hold(true)
+  play.attempt.progress(undefined)
+  await play.advance(20_000)
+  assert.deepEqual(play.asked, [])
+  play.attempt.hold(false)
+  await play.advance(2999)
+  assert.deepEqual(play.asked, [])
+  await play.advance(1)
+  assert.deepEqual(play.asked, ['HD'])
+})
+
+void test('with the gesture awaited again, no other file opens after the one that failed', async () => {
+  const play = film([HD, SD], [])
+  await play.advance(3000)
+  play.attempt.hold(true)
+  await play.open('HD', false)
+  await play.advance(5000)
+  assert.deepEqual(play.asked, ['HD'])
+  play.attempt.hold(false)
+  await play.advance(3000)
+  assert.deepEqual(play.asked, ['HD', 'SD'])
+})
