@@ -1047,7 +1047,7 @@ it('nothing her own file does becomes a step or a report', async () => {
 it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
   using _ = reporting()
   const connection = { type: 'wifi', downlink: 12, rtt: 40, ssid: 'private' }
-  vi.stubGlobal('navigator', { ...navigator, connection })
+  vi.stubGlobal('navigator', { onLine: true, connection })
   let now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   const { player } = open()
