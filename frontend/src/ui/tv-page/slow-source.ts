@@ -128,6 +128,8 @@ class Link {
   private readonly stop = new AbortController()
   private free = false
   private came = Infinity
+  /** It is another turn, and may be above the quality the play went down to. */
+  retry = false
   readonly found: Promise<Found>
   constructor(
     readonly detail: SourceDetail,
@@ -379,12 +381,17 @@ export class SlowSource {
    * ready: of the same quality once, and then of the one below. */
   borrow(film: Found, voice: string) {
     if (this._going) return
-    const next = this._nextAlone(film, voice)
-    if (next) this._keepsLink(next, voice)
+    const first = this._first(film, voice)
+    const next = first ?? this._again(film, voice)
+    if (next) this._keepsLink(next, voice, !first)
   }
 
   private _nextAlone(film: Found, voice: string) {
-    return this._first(film, voice) ?? this._better() ?? this._turn(film, voice)
+    return this._first(film, voice) ?? this._again(film, voice)
+  }
+
+  private _again(film: Found, voice: string) {
+    return this._better() ?? this._turn(film, voice)
   }
 
   /** One that did not play yet, while the play may still leave slow files. */
@@ -431,8 +438,8 @@ export class SlowSource {
   }
 
   /** The film still stops long after the last change, when what was measured
-   * says no more: the file that had the fewest turns, and of those the best one
-   * that is not below the quality in play. */
+   * says no more: the file that had the fewest turns, and of those the best one.
+   * One that never played and is below the quality in play counts one more. */
   private _turn(film: Found, voice: string) {
     const { given, changed } = this._turns
     if (given >= TURNS) return undefined
@@ -448,7 +455,7 @@ export class SlowSource {
       files.set(detail.fileId!, detail)
     const playing = film.detail.resolution ?? 0
     const turns = ({ fileId, resolution = 0 }: SourceDetail) =>
-      (this._tried.get(fileId!) ?? 0) + Number(resolution < playing)
+      this._tried.get(fileId!) ?? Number(resolution < playing)
     const [next] = [...files.values()].sort(
       (a, b) =>
         turns(a) - turns(b) || (b.resolution ?? 0) - (a.resolution ?? 0),
@@ -488,8 +495,9 @@ export class SlowSource {
     return { same, below }
   }
 
-  private _keepsLink(file: SourceDetail, voice: string) {
+  private _keepsLink(file: SourceDetail, voice: string, retry: boolean) {
     const link = this._link(file, voice)
+    link.retry = retry
     this._going = link
     link.found.catch((error: unknown) => {
       // One that was left says nothing of its file, and whoever took it hears.
@@ -1064,7 +1072,9 @@ export class SlowSource {
     const { detail } = link
     const fixed = this._of.fixed?.()
     if (
-      (this._slow.isHigher(detail) && !this._slower.delete(detail.fileId!)) ||
+      (this._slow.isHigher(detail) &&
+        !this._slower.delete(detail.fileId!) &&
+        !link.retry) ||
       this._failed.has(detail.fileId!) ||
       this._of.blocked.excludes(detail) ||
       (fixed && detail.resolution !== fixed)
