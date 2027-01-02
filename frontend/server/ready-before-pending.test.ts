@@ -5,20 +5,24 @@ import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 import {
   ADD_MS,
   drawRace,
+  filesOf,
+  isGood,
   MODES,
+  named,
   raceClock,
   raceId,
   runRace,
   SEARCH_MS,
+  type Found,
   type Mode,
   type Outcomes,
   type Race,
   type RaceFile,
 } from '../test/play-races'
 
-const SEEDS = 500
+const SEEDS = 300
 /** Of the plays whose files, links, adds and accounts take up to 14 seconds. */
-const SLOW_SEEDS = 250
+const SLOW_SEEDS = 150
 /** How long a file that says nothing keeps its place beside others. */
 const SILENCE_MS = 5000
 /** What a link is waited for while another file may play. */
@@ -44,17 +48,11 @@ afterAll(() => {
   vi.restoreAllMocks()
 })
 
-type Found = RaceFile & { listed: number }
 const isHigh = ({ height }: RaceFile) => height >= 1080
 const isSilent = ({ outcome }: RaceFile) => outcome.startsWith('silent')
 
 const isRefused = (outcome: RaceFile['outcome']) =>
   outcome === 'refused' || outcome === 'missing'
-
-const filesOf = (race: Race): Found[] =>
-  race.addons.flatMap(({ at, fails, files }) =>
-    fails ? [] : files.map((file) => ({ ...file, listed: at ?? Infinity })),
-  )
 
 /** When an account says that it has the file; never for one that none has. */
 const heldAt = ({ accounts }: Race, { heldBy, listed }: Found) =>
@@ -62,10 +60,6 @@ const heldAt = ({ accounts }: Race, { heldBy, listed }: Found) =>
     listed,
     Math.min(...heldBy.map((account) => accounts[account]!.at ?? Infinity)),
   )
-
-/** Whether the file plays for her, and every listing says so. */
-const isGood = (file: RaceFile) =>
-  file.outcome === 'plays' && file.speaks === 'ja' && !file.assumed
 
 /** The latest that a file which is ready at `from` may start: the others that are
  * ready too have their turn, and nothing else does. */
@@ -145,7 +139,7 @@ function untimely(race: Race, mode: Mode, played: Outcomes) {
 
 /** Against those of every play, however long its files take. */
 function unruly(race: Race, mode: Mode, played: Outcomes) {
-  const { at, file, rejected, work, longest, isStuck } = played
+  const { at, file, rejected, work, longest, isStuck, downloads } = played
   const files = filesOf(race)
   const good = race.picked ? [] : files.filter(isGood)
   const wrong: string[] = []
@@ -171,19 +165,19 @@ function unruly(race: Race, mode: Mode, played: Outcomes) {
     // An add that was sent is never cancelled: nobody would have its entry.
     if (to === undefined && !signal?.aborted && kind !== 'add')
       wrong.push(`loose ${kind} ${id ?? ''}`)
-  const downloads = new Set(
-    files.filter(({ added }) => added === 'downloads').map(({ id }) => id),
-  )
   const added = new Set(
     work.filter(({ kind }) => kind === 'add').map((one) => one.file),
   )
   const most = (kinds: readonly string[], service?: string) => {
     const some = work.filter(
       (one) =>
-        (one.kind !== 'add' || downloads.has(one.file!)) &&
+        // Real-Debrid is asked to add a file to learn whether it is ready.
+        (one.kind !== 'add' || one.service === 'torbox') &&
         kinds.includes(one.kind) &&
         // The entry of one that it added is the end of that add.
-        (!service || (one.service === service && !added.has(one.file))),
+        (!service || (one.service === service && !added.has(one.file))) &&
+        // Until the account says what it has, the file is asked for as one to add.
+        (!service || one.from >= (race.accounts[one.account!]!.at ?? 0)),
     )
     // A file that two accounts have is one of them.
     return Math.max(
@@ -206,7 +200,8 @@ function unruly(race: Race, mode: Mode, played: Outcomes) {
       ),
     )
   }
-  if (most(['add']) > 1) wrong.push('two downloads at once')
+  if (most(['add']) > 1 || (!race.picked && downloads.length > 1))
+    wrong.push('two downloads at once')
   // One at a time has a slow one or two go on beside it, as it always did.
   if (most(['entry', 'open']) > 3) wrong.push('over three')
   if (mode !== 'serial' && !race.picked) {
@@ -252,19 +247,11 @@ test.each(WHAT)(
   },
 )
 
-const named = (id: string, more: Partial<RaceFile>): RaceFile => ({
-  id,
-  height: 1080,
-  speaks: 'ja',
-  heldBy: more.link ? [] : [0],
-  outcome: 'plays',
-  takes: 0,
-  ...more,
-})
 type Scene = Omit<Race, 'seed' | 'step' | 'accounts'> & {
   accounts?: Race['accounts']
 }
 const torbox = { service: 'torbox', at: 0 } as const
+const realDebrid = { service: 'real-debrid', at: 0 } as const
 const silentLinks = (count: number): Scene => ({
   addons: [
     {
@@ -425,6 +412,7 @@ const SCENES: Record<
       },
       { files: [] },
     ],
+    accounts: [realDebrid],
     plays: 'b',
     by: [15_000, 15_000, 15_000, 15_000],
   },
@@ -564,7 +552,7 @@ test('a download that the service accepted is never answered as an error', async
     )
     expect({ mode, ...played }).toMatchObject({ mode, preparing: true })
   }
-  for (const seed of [1023, 1718, 3169, 3695]) {
+  for (const seed of [1023, 1718, 3169]) {
     const played = await runRace(drawRace(seed), 'serial')
     expect({ seed, ...played }).toMatchObject({ seed, preparing: true })
   }

@@ -2,7 +2,11 @@
 // links that answer, refuse or hang by the clock of the test (#6242).
 import { vi } from 'vite-plus/test'
 import { AddonFailure, type Addon, type Stream } from '../server/addons/stremio'
-import { DebridFailure, type DebridClient } from '../server/debrid-client'
+import {
+  DebridFailure,
+  episodeIdentity,
+  type DebridClient,
+} from '../server/debrid-client'
 import { forgetDirectLinks } from '../server/direct-probe'
 import { closeFileTracks } from '../server/file-tracks'
 import { forgetKeptLists } from '../server/kept-list'
@@ -20,9 +24,11 @@ export const MODES: readonly Mode[] = ['serial', 1, 2, 3]
 /** `refused` and `missing` are the service's word on the file, or a 404 of a
  * link. The other two never answer. */
 type Outcome = 'plays' | 'refused' | 'missing' | 'silent entry' | 'silent open'
-/** What a service says when it is asked to add the file: that it downloads it, that
- * it has none, that the account has no free slot, asks for fewer requests or is
- * refused, or nothing. One that is `ready` opens as soon as it is added. */
+/** What a service says when it is asked for a file that the account does not have:
+ * that it downloads it, that it has none, that the account has no free slot, asks for
+ * fewer requests or is refused, or nothing. Real-Debrid tells no cache: it takes one
+ * that is `ready` as it takes one to download, and only its entry tells them apart.
+ * TorBox says what it has cached, and downloads anything else. */
 type Added =
   | 'downloads'
   | 'ready'
@@ -50,6 +56,10 @@ export type RaceFile = {
   adds?: number
   /** A download when nothing else is said. */
   added?: Added
+  /** An NZB, which only TorBox takes. */
+  usenet?: true
+  /** The season that an addon lists it under, when that is not the one asked for. */
+  season?: number
 }
 export type Race = {
   seed: number
@@ -57,11 +67,38 @@ export type Race = {
   lastHeight?: 720 | 1080 | 2160
   /** The file that she picked. */
   picked?: string
-  /** When each account says what it has. */
-  accounts: readonly { service: DebridClient['service']; at?: number }[]
+  /** An episode of a series, or one whose addons number it in two ways. */
+  episode?: 'plain' | 'mapped'
+  /** When each account says what it has; `shared` is a key of the Finder. */
+  accounts: readonly {
+    service: DebridClient['service']
+    at?: number
+    shared?: true
+  }[]
   /** When each addon answers; never without `at`. */
   addons: readonly { at?: number; fails?: true; files: readonly RaceFile[] }[]
 }
+
+export const named = (id: string, more: Partial<RaceFile>): RaceFile => ({
+  id,
+  height: 1080,
+  speaks: 'ja',
+  heldBy: more.link ? [] : [0],
+  outcome: 'plays',
+  takes: 0,
+  ...more,
+})
+
+/** A file, and when its addon lists it. */
+export type Found = RaceFile & { listed: number }
+export const filesOf = (race: Race): Found[] =>
+  race.addons.flatMap(({ at, fails, files }) =>
+    fails ? [] : files.map((file) => ({ ...file, listed: at ?? Infinity })),
+  )
+
+/** Whether the file plays for her, and every listing says so. */
+export const isGood = (file: RaceFile) =>
+  file.outcome === 'plays' && file.speaks === 'ja' && !file.assumed
 
 /** A repeatable draw of numbers from 0 up to 1 (mulberry32). */
 function draws(seed: number) {
@@ -162,11 +199,66 @@ export function drawRace(seed: number, isSlow = false): Race {
   }
 }
 
+export type Draw = {
+  isSlow?: boolean
+  /** How many of the files open as soon as they are added, from 0 to 1. */
+  ready?: number
+  /** The services of the accounts; each its own, when not said. */
+  services?: readonly DebridClient['service'][]
+  usenet?: true
+  shared?: true
+  episodes?: true
+}
+/** The play of `drawRace` with more of what the services do, from draws of its own:
+ * the rest of it stays as it was. */
+export function drawPlay(seed: number, more: Draw = {}): Race {
+  const race = drawRace(seed, more.isSlow)
+  const draw = draws(seed + 0x6242_0000)
+  const { services } = more
+  const accounts = (services ?? race.accounts).map((of, index) => ({
+    at: 0,
+    ...race.accounts[index],
+    ...(typeof of === 'string' && { service: of }),
+    ...(more.shared && draw() < 0.6 && { shared: true as const }),
+  }))
+  // An account nobody hears from leaves nothing to check beside itself.
+  if (accounts.length === 1) accounts[0]!.at ??= 0
+  const episode = more.episodes && (draw() < 0.5 ? 'plain' : 'mapped')
+  const again = (file: RaceFile): RaceFile => {
+    const usenet = more.usenet && !file.link && draw() < 0.5
+    const heldBy = accounts.flatMap(({ service }, account) => {
+      const isKnown = account < race.accounts.length
+      const isHeld = isKnown ? file.heldBy.includes(account) : draw() < 0.4
+      const isOpen = !file.link && !(usenet && service !== 'torbox')
+      return isHeld && isOpen ? [account] : []
+    })
+    return {
+      ...file,
+      heldBy,
+      ...(usenet && { usenet }),
+      ...(more.ready !== undefined &&
+        draw() < more.ready && { added: 'ready' as const }),
+      ...(episode === 'mapped' && draw() < 0.5 && { season: 2 }),
+    }
+  }
+  return {
+    ...race,
+    accounts,
+    ...(episode && { episode }),
+    addons: race.addons.map((addon) => ({
+      ...addon,
+      files: addon.files.map(again),
+    })),
+  }
+}
+
 /** What an add takes. */
 export const ADD_MS = 200
-const ADDED = {
-  ready: undefined,
-  downloads: 'file_not_ready',
+/** How long Real-Debrid is asked about a file that it downloads, and how long when
+ * the first look at it is enough. */
+const LOOKS_MS = 2000
+const LOOK_MS = 500
+const REFUSALS = {
   missing: 'file_not_found',
   full: 'account_full',
   limited: 'account_limited',
@@ -176,10 +268,27 @@ const ADDED = {
 
 const ADDRESS = 'https://93.184.215.14/'
 const CDN = 'https://cdn.example/'
-const streamOf = (file: RaceFile): Stream => ({
+const ASKED = { film: 'tt0063350' }
+const EPISODES = {
+  plain: { ...ASKED, season: 1, episode: 3 },
+  mapped: { film: 'tt7441658', season: 5, episode: 13 },
+}
+const NAMES = { plain: 'Show.S01E03.mkv', mapped: 'Black.Clover.S05E13.mkv' }
+const nameOf = ({ season }: RaceFile, { episode }: Pick<Race, 'episode'>) => {
+  if (season !== undefined) return 'Black Clover 183.mkv'
+  return episode ? NAMES[episode] : 'film.mkv'
+}
+const streamOf = (
+  file: RaceFile,
+  race: Pick<Race, 'episode'> = {},
+): Stream => ({
+  ...(file.usenet && {
+    kind: 'usenet' as const,
+    nzb: ADDRESS + file.id + '.nzb',
+  }),
   hash: file.id.repeat(40),
   index: 0,
-  filename: 'film.mkv',
+  filename: nameOf(file, race),
   audio: [file.assumed ? 'ja' : file.speaks],
   ...(file.assumed && { assumedAudio: true as const, ambiguousAudio: true }),
   resolution: file.height,
@@ -202,7 +311,7 @@ const headerOf = (language: string) =>
 
 /** What a play asked for, and when. */
 type Work = {
-  kind: 'inventory' | 'link' | 'entry' | 'open' | 'add'
+  kind: 'inventory' | 'list' | 'link' | 'entry' | 'open' | 'add'
   file?: string
   service?: string
   /** Which of the accounts. */
@@ -220,6 +329,8 @@ export type Outcomes = {
   preparing?: true
   rejected: string[]
   work: Work[]
+  /** The files that a service was left to download. */
+  downloads: string[]
   /** What the longest of its requests took. */
   longest: number
   /** It went round without waiting for anything. */
@@ -278,7 +389,153 @@ function waitsCounted() {
   }
 }
 
+/** More than a server remembers an add. */
+const FORGOTTEN_MS = 12 * 3_600_000
 let plays = 0
+
+type Around = {
+  play: string
+  race: Race
+  files: ReadonlyMap<string, RaceFile>
+  working: <A>(one: Omit<Work, 'from'>, done: () => Promise<A>) => Promise<A>
+  downloads: Map<string, string>
+}
+/** An account that answers as its service does. */
+function fakeClient(
+  { service, at, shared }: Race['accounts'][number],
+  account: number,
+  { play, race, files, working, downloads }: Around,
+): DebridClient {
+  const said = after(at)
+  const isTorBox = service === 'torbox'
+  const mine = (signal: AbortSignal) => ({ service, account, signal })
+  /** No two plays have an entry of one name. */
+  const entryOf = (id: string, kind: string) =>
+    [play, account, kind, id].join('-')
+  const fileIn = (entry: string) => files.get(entry.at(-1)!)!
+  const isAdded = (entry: string) => entry.includes('-added-')
+  const isHeld = (file: RaceFile) => file.heldBy.includes(account)
+  const held = () => [...files.values()].filter(isHeld)
+  const added = new Set<string>()
+  const placeOf = (file: RaceFile) => ({
+    position: 0,
+    link: CDN + file.id + '.mkv',
+    episodeIdentity: episodeIdentity(nameOf(file, race)),
+  })
+  const read = (entry: string, signal: AbortSignal) => {
+    const file = fileIn(entry)
+    return working(
+      { kind: 'entry', file: file.id, ...mine(signal) },
+      async () => {
+        await after(file.outcome === 'silent entry' ? undefined : file.takes)
+        if (file.outcome === 'refused') throw new DebridFailure('file_refused')
+        if (file.outcome === 'missing')
+          throw new DebridFailure('file_not_found')
+        return placeOf(file)
+      },
+    )
+  }
+  const notReady = (isGoing = false) =>
+    new DebridFailure('file_not_ready', {
+      ...(isGoing && { reading: { state: 'downloading' } }),
+      ...(!isGoing && { reason: 'no_source' }),
+    })
+  /** The entry of a file that the account did not have. */
+  const addedEntry = ({ hash }: { hash: string }, signal: AbortSignal) => {
+    const {
+      id,
+      added: answer = 'downloads',
+      adds = ADD_MS,
+    } = files.get(hash[0]!)!
+    return working({ kind: 'add', file: id, ...mine(signal) }, async () => {
+      const entry = entryOf(id, 'added')
+      const isTaken = answer === 'downloads' || answer === 'ready'
+      // It is asked for now, whether the play hears of it or not.
+      if (isTorBox && isTaken) downloads.set(entry, id)
+      await after(answer === 'silent' ? undefined : adds)
+      if (!isTaken) throw new DebridFailure(REFUSALS[answer])
+      added.add(entry)
+      return entry
+    })
+  }
+  const isReady = (entry: string) =>
+    !isAdded(entry) || (!isTorBox && fileIn(entry).added === 'ready')
+  return {
+    service,
+    account: play + '-' + String(account),
+    kinds: isTorBox ? ['torrent', 'usenet'] : ['torrent'],
+    checksCache: isTorBox,
+    ...(shared && { cachedOnly: true as const }),
+    held: (signal, listed) =>
+      working({ kind: 'inventory', ...mine(signal) }, async () => {
+        // TorBox is asked about the files, and names no entry of them.
+        const asked =
+          isTorBox && new Set((await listed()).map(({ hash }) => hash[0]!))
+        await said
+        return new Map(
+          held()
+            .filter(({ id }) => !asked || asked.has(id))
+            .map(({ id }) => [
+              id.repeat(40),
+              isTorBox ? '' : entryOf(id, 'held'),
+            ]),
+        )
+      }),
+    contents: async () => undefined,
+    ...(!isTorBox && {
+      torrents: (signal: AbortSignal) =>
+        working({ kind: 'list' as const, ...mine(signal) }, async () => {
+          await said
+          const entries = new Map(
+            held().map(({ id }) => [id.repeat(40), entryOf(id, 'held')]),
+          )
+          for (const entry of added)
+            entries.set(fileIn(entry).id.repeat(40), entry)
+          return { ids: new Set(entries.values()), entries }
+        }),
+    }),
+    add: async (source, signal) => {
+      if (!isTorBox) return { id: await addedEntry(source, signal) }
+      const file = files.get(source.hash[0]!)!
+      if (!isHeld(file)) throw notReady()
+      return { id: entryOf(file.id, 'held') }
+    },
+    ...(isTorBox && !shared && { fetch: addedEntry }),
+    state: async (entry, signal) => {
+      const isNew = isAdded(entry)
+      const place = isNew ? undefined : await read(entry, signal)
+      return { isNew, file: () => place }
+    },
+    ready: async (entry, _, signal, { mayPrepare, atOnce } = {}) => {
+      if (isReady(entry)) return read(entry, signal)
+      const { id } = fileIn(entry)
+      if (!isTorBox) {
+        // Real-Debrid fetches what is chosen in the entry, and says so later.
+        if (mayPrepare && !(await mayPrepare()))
+          throw new DebridFailure('file_not_found')
+        if (added.has(entry)) downloads.set(entry, id)
+        await working({ kind: 'entry', file: id, ...mine(signal) }, () =>
+          after(atOnce ? LOOK_MS : LOOKS_MS),
+        )
+      }
+      throw notReady(true)
+    },
+    open: ({ link }, signal) => {
+      const file = files.get(link!.slice(-5, -4))!
+      const { id, outcome, opens = 0 } = file
+      return working({ kind: 'open', file: id, ...mine(signal) }, async () => {
+        await after(outcome === 'silent open' ? undefined : opens)
+        const { position, episodeIdentity: names } = placeOf(file)
+        return { url: link!, position, episodeIdentity: names }
+      })
+    },
+    remove: async ({ id }) => {
+      added.delete(id)
+      downloads.delete(id)
+    },
+  }
+}
+
 export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
   const waits = waitsCounted()
   try {
@@ -298,6 +555,8 @@ async function raced(
   forgetAddonAnswers()
   forgetNumbers()
   vi.clearAllTimers()
+  // That takes the clock back to where it was first set.
+  vi.setSystemTime(Date.now() + (plays + 1) * FORGOTTEN_MS)
   const play = 'race-' + String(plays++)
   const began = Date.now()
   const now = () => Date.now() - began
@@ -338,87 +597,25 @@ async function raced(
       },
     )
   })
-  const said = new Map<number, Promise<void>>()
-  const clients = race.accounts.map(({ service, at }, account) => {
-    said.set(account, after(at))
-    const refusal = (file: RaceFile) =>
-      new DebridFailure(
-        file.outcome === 'refused' ? 'file_refused' : 'file_not_found',
-      )
-    const entryOf = (id: string) => {
-      const file = files.get(id)!
-      return { position: 0, link: CDN + file.id + '.mkv' }
-    }
-    async function read(id: string, signal: AbortSignal) {
-      const file = files.get(id)!
-      return working(
-        { kind: 'entry', file: id, service, account, signal },
-        async () => {
-          await after(file.outcome === 'silent entry' ? undefined : file.takes)
-          if (file.outcome === 'refused' || file.outcome === 'missing')
-            throw refusal(file)
-          return entryOf(id)
-        },
-      )
-    }
-    const fetched = (source: { hash: string }, signal: AbortSignal) =>
-      working(
-        { kind: 'add', file: source.hash[0]!, account, signal },
-        async () => {
-          const { added = 'downloads', adds = ADD_MS } = files.get(
-            source.hash[0]!,
-          )!
-          await after(added === 'silent' ? undefined : adds)
-          const refused = ADDED[added]
-          if (refused) throw new DebridFailure(refused)
-          return source.hash[0]!
-        },
-      )
-    const client: DebridClient = {
-      service,
-      account: play + '-' + String(account),
-      kinds: ['torrent'],
-      checksCache: service === 'torbox',
-      held: (signal) =>
-        working({ kind: 'inventory', service, account, signal }, async () => {
-          await said.get(account)
-          return new Map(
-            [...files.values()]
-              .filter(({ heldBy }) => heldBy.includes(account))
-              .map(({ id }) => [id.repeat(40), id]),
-          )
-        }),
-      contents: async () => undefined,
-      add: async (source, signal) => ({ id: await fetched(source, signal) }),
-      ...(service === 'torbox' && { fetch: fetched }),
-      state: async (id, signal) => {
-        const entry = await read(id, signal)
-        return { isNew: false, file: () => entry }
-      },
-      ready: async (id, _, signal) => read(id, signal),
-      open: (opened, signal) => {
-        const id = opened.link!.slice(-5, -4)
-        return working(
-          { kind: 'open', file: id, service, account, signal },
-          async () => {
-            const { outcome, opens = 0 } = files.get(id)!
-            await after(outcome === 'silent open' ? undefined : opens)
-            return { url: opened.link!, position: 0 }
-          },
-        )
-      },
-      remove: async () => {},
-    }
-    return client
-  })
+  /** What each service was asked to download, by entry, until it is removed. */
+  const downloads = new Map<string, string>()
+  const clients = race.accounts.map((account, index) =>
+    fakeClient(account, index, { play, race, files, working, downloads }),
+  )
   const from = race.addons.map(({ at, fails, files: listed }, index): Addon => {
     const answer = after(at).then(() => {
       if (fails) throw new AddonFailure('addon_unavailable')
-      return listed.map(streamOf)
+      return listed
     })
     // A play that ends first never asks for it.
     answer.catch(() => undefined)
-    return { name: 'addon-' + String(index), streams: () => answer }
+    return {
+      name: 'addon-' + String(index),
+      streams: async ({ season }) =>
+        (await answer)
+          .filter((file) => (season === 2) === (file.season === 2))
+          .map((file) => streamOf(file, race)),
+    }
   })
   const picked = race.picked && files.get(race.picked)
   const failedFiles = new Set<string>()
@@ -433,6 +630,7 @@ async function raced(
         language: 'ja',
         original: ['ja'],
         requestedAudio: 'ja',
+        ...(race.episode && { verifyOriginal: true }),
         play,
         step: race.step || undefined,
         failedFiles: race.step ? new Set(failedFiles) : undefined,
@@ -443,7 +641,7 @@ async function raced(
       }
       const asked = now()
       const found = await resolveAddon(
-        { film: 'tt0063350', from: next },
+        { ...(race.episode ? EPISODES[race.episode] : ASKED), from: next },
         clients,
         options,
         async () => null,
@@ -470,9 +668,7 @@ async function raced(
       next = advance.next
     }
   }
-  let over:
-    | Omit<Outcomes, 'rejected' | 'work' | 'longest' | 'isStuck'>
-    | undefined
+  let over: Pick<Outcomes, 'at' | 'file' | 'error' | 'preparing'> | undefined
   const end = playing().then(
     (answer) => (over = { ...answer, at: now() }),
     (error: unknown) => (over = { error: 'threw ' + String(error), at: now() }),
@@ -488,5 +684,11 @@ async function raced(
   for (let i = 0; i < 3; i++) await new Promise(setImmediate)
   void end
   closeFileTracks()
-  return { ...over, rejected: [...rejected], work, longest }
+  return {
+    ...over,
+    rejected: [...rejected],
+    work,
+    downloads: [...new Set(downloads.values())],
+    longest,
+  }
 }

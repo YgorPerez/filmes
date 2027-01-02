@@ -434,8 +434,10 @@ async function openEntry(
   signal: AbortSignal,
   attempted = new Set<string>(),
   options: Parameters<DebridClient['ready']>[3] = {},
+  read = () => {},
 ) {
   const ready = await readyFile(client, id, source, signal, options)
+  read()
   return openReady(client, signal, ready, attempted)
 }
 
@@ -645,6 +647,7 @@ async function openCached(
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
+  read = () => {},
 ) {
   const end = await turnToCheck(client, source, signal)
   // Another process looks at it.
@@ -659,6 +662,7 @@ async function openCached(
           atOnce: true,
         })
       : await readyIn(client, source, entry, signal)
+    read()
     const opened = await openReady(client, signal, file, attempted)
     if (ours) leaveEntry(entry)
     end()
@@ -691,18 +695,28 @@ export async function addAndOpen(
     readyOnly = client.cachedOnly ?? false,
     pressed = false,
     lists = listTime(),
+    /** Hears that the account said all it has to, before the file opens. */
+    read = () => {},
   } = {},
 ) {
   if (inventoryOnly) throw notCached()
-  if (readyOnly) return openCached(client, source, signal, attempted)
+  if (readyOnly) return openCached(client, source, signal, attempted, read)
   const adding = () => job(client, source, signal, fetches, pressed, lists)
   const added = () => (patient ? patiently(signal, adding) : adding())
   const opening = ({ id, mayChoose }: Awaited<ReturnType<typeof job>>) =>
-    openEntry(client, id, source, signal, attempted, {
-      // One look tells of a download that a play waits for already.
-      atOnce: fetches || isFollowed(client, source.hash),
-      mayPrepare: pressed ? undefined : mayChoose,
-    })
+    openEntry(
+      client,
+      id,
+      source,
+      signal,
+      attempted,
+      {
+        // One look tells of a download that a play waits for already.
+        atOnce: fetches || isFollowed(client, source.hash),
+        mayPrepare: pressed ? undefined : mayChoose,
+      },
+      read,
+    )
   const first = await added()
   try {
     return await opening(first)

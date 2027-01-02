@@ -1,0 +1,216 @@
+// What is ready plays in the place of a download, and nothing is downloaded that
+// nobody asked for (#6242). Real-Debrid takes any file, and only its entry says
+// whether it is ready; TorBox says what it has cached, and downloads the rest.
+import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
+import {
+  drawPlay,
+  filesOf,
+  isGood,
+  MODES,
+  named,
+  raceClock,
+  runRace,
+  SEARCH_MS,
+  type Draw,
+  type Race,
+  type RaceFile,
+} from '../test/play-races'
+
+let restore = () => {}
+beforeAll(() => {
+  for (const level of ['info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockReturnValue(undefined)
+  restore = raceClock()
+})
+afterAll(() => {
+  restore()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const torbox = { service: 'torbox', at: 0 } as const
+const realDebrid = { service: 'real-debrid', at: 0 } as const
+const uhd = named('a', { height: 2160, heldBy: [] })
+/** One of an account that tells no cache: only its entry says that it is ready. */
+const untold = named('b', { heldBy: [], added: 'ready' })
+const cached = named('b', { height: 720 })
+type Waited = Omit<Race, 'seed' | 'step' | 'accounts'> & {
+  accounts?: Race['accounts']
+  plays: string
+  /** When, one at a time and with one, two and three preparations. */
+  by: number[]
+  /** What a service is left to download. */
+  leaves: string[]
+}
+const WAITED: [string, Waited][] = []
+
+/** Real-Debrid downloads the UHD, and has the other ready: it plays, whenever the
+ * second addon answers, if it does (#4669). */
+for (const at of [600, 900, 1600, 2500, 7000, undefined]) {
+  const pending = { at, files: [] }
+  const scene = (files: RaceFile[], by: number[], more?: Partial<Waited>) => ({
+    accounts: [realDebrid],
+    addons: [{ at: 600, files }, pending],
+    plays: 'b',
+    by,
+    leaves: ['a'],
+    ...more,
+  })
+  const when = at === undefined ? 'never answers' : `answers at ${String(at)}`
+  const late = Math.max(at ?? SEARCH_MS, 3000)
+  const four = (ms: number) => [ms, ms, ms, ms]
+  WAITED.push(
+    [
+      `a ready HD plays in the place of a download, and an addon ${when}`,
+      scene([uhd, untold], four(3000)),
+    ],
+    [
+      `a ready 720p plays in the place of a download, and an addon ${when}`,
+      scene([uhd, { ...untold, height: 720 }], four(late)),
+    ],
+    [
+      `a ready HD plays after two to download, and an addon ${when}`,
+      scene([uhd, named('c', { heldBy: [] }), untold], four(3700)),
+    ],
+    [
+      `a ready HD of an episode plays in the place of a download, and an addon ${when}`,
+      scene([uhd, untold], four(3000), { episode: 'plain' }),
+    ],
+  )
+}
+WAITED.push([
+  'a ready HD plays in the place of a download, with no other addon',
+  {
+    accounts: [realDebrid],
+    addons: [{ at: 600, files: [uhd, untold] }],
+    plays: 'b',
+    by: [3000, 3000, 3000, 3000],
+    leaves: ['a'],
+  },
+])
+
+/** TorBox has the other cached, and is asked to download nothing (#3454). */
+for (const at of [4000, 6000, 9000, undefined]) {
+  const when = at === undefined ? 'never answers' : `answers at ${String(at)}`
+  const late = at ?? SEARCH_MS
+  for (const [what, more, file] of [
+    ['', {}, cached],
+    [' NZB', {}, { ...cached, usenet: true as const }],
+    [
+      ' file of a Finder key',
+      { accounts: [{ ...torbox, shared: true as const }] },
+      cached,
+    ],
+    [' episode', { episode: 'plain' as const }, cached],
+  ] as const)
+    WAITED.push([
+      `a cached 720p${what} plays and nothing is downloaded, and an addon ${when}`,
+      {
+        addons: [
+          { at: 600, files: [uhd, file] },
+          { at, files: [] },
+        ],
+        plays: 'b',
+        by: [late, late, late, late],
+        leaves: [],
+        ...more,
+      },
+    ])
+  if (at !== undefined)
+    WAITED.push([
+      `a cached HD of an addon that answers at ${String(at)} plays, and nothing is downloaded`,
+      {
+        addons: [
+          { at: 600, files: [uhd] },
+          { at, files: [named('b', {})] },
+        ],
+        plays: 'b',
+        by: [at, at, at, at],
+        leaves: [],
+      },
+    ])
+}
+// It opens for longer than a lower file has before the next one begins.
+WAITED.push([
+  'a cached 720p that takes 7 s to open plays, and nothing is downloaded',
+  {
+    addons: [{ at: 0, files: [named('b', { height: 720, opens: 7000 }), uhd] }],
+    plays: 'b',
+    by: [7000, 7000, 7000, 7000],
+    leaves: [],
+  },
+])
+
+test.each(WAITED)('%s', async (_, waited) => {
+  const { plays, by, leaves, accounts = [torbox], ...scene } = waited
+  for (const step of [false, true])
+    for (const [index, mode] of MODES.entries()) {
+      const race = { seed: 0, step, accounts, ...scene }
+      const { file, at, downloads } = await runRace(race, mode)
+      const what = { mode, step, file: file?.id, downloads }
+      expect(what).toEqual({ mode, step, file: plays, downloads: leaves })
+      expect(at).toBeLessThanOrEqual(by[index]!)
+    }
+})
+
+/** From here on a download begins even so: a file that says nothing may never
+ * open, and the play would end with neither. */
+const LAST_CALL_MS = 13_000
+/** TorBox plays that once had another file downloaded beside the one that played. */
+const DOWNLOADED: [string, Draw, number[]][] = [
+  [
+    'which answers at once',
+    { services: ['torbox'] },
+    [156, 318, 388, 439, 506, 536, 540],
+  ],
+  [
+    'which takes long',
+    { services: ['torbox'], isSlow: true },
+    [11, 23, 48, 122, 183, 193, 195, 196, 204, 206, 291, 323, 337, 338, 366],
+  ],
+]
+test.each(DOWNLOADED)(
+  'a play that has a file downloads no other (%s)',
+  async (_, more, seeds) => {
+    const unasked: string[] = []
+    for (const seed of seeds)
+      for (const mode of MODES) {
+        const played = await runRace(drawPlay(seed, more), mode)
+        const { file, work } = played
+        const isUnasked = work.some(
+          ({ kind, file: id, from }) =>
+            kind === 'add' && id !== file?.id && from < LAST_CALL_MS,
+        )
+        if (file && isUnasked)
+          unasked.push(`${String(mode)}, seed ${String(seed)}`)
+      }
+    expect(unasked).toEqual([])
+  },
+)
+
+/** No addon is late and the files fit in what a play looks at: nothing keeps one
+ * that Real-Debrid has ready from playing (#4669). */
+function hasUntold(race: Race) {
+  const files = filesOf(race)
+  return (
+    !race.picked &&
+    race.addons.every(({ at }) => at === 0) &&
+    files.filter(({ link }) => !link).length <= 5 &&
+    files.some((one) => isGood(one) && !one.link && one.added === 'ready')
+  )
+}
+test.each([0.4, 0.7])(
+  'a ready file of an account that tells no cache plays (%s)',
+  async (ready) => {
+    const lost: string[] = []
+    for (let seed = 1; seed <= 600; seed++) {
+      const race = drawPlay(seed, { services: ['real-debrid'], ready })
+      if (!hasUntold(race)) continue
+      for (const mode of MODES) {
+        const { file } = await runRace(race, mode)
+        if (!file) lost.push(`${String(mode)}, seed ${String(seed)}`)
+      }
+    }
+    expect(lost).toEqual([])
+  },
+)

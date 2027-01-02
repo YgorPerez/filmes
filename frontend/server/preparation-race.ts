@@ -29,8 +29,10 @@ export type Offer<C> = {
   high: boolean
   /** The services it reads, or the origin of its link. */
   routes: readonly string[]
-  /** The service has to download it. */
+  /** The service may have to download it. */
   fetches?: boolean
+  /** It said so. */
+  downloads?: boolean
 }
 
 /** What did not answer yet, and whether it may bring a file that starts at once. */
@@ -52,6 +54,8 @@ export type Race<C, T> = {
   signal: AbortSignal
   /** The time alone. What is in reserve plays then. */
   deadline: AbortSignal
+  /** When an addon that says nothing keeps no download from beginning. */
+  lastCall?: number
   /** Every way to get a file, best first. It is asked again after each
    * answer: a late account or addon moves the files. */
   offers: () => readonly Offer<C>[]
@@ -261,15 +265,20 @@ class Preparations<C, T> {
     const { high, accounts, addons } = this.race.pending()
     const isQuiet = this.#isQuiet
     if (offer.kind === 'add') {
+      const { lastCall = 0 } = this.race
+      const isLast = Date.now() >= lastCall
+      // What is slow to open may still play: no download begins beside it.
       const busy = [...this.#active.values()].some(
-        (one) => !this.#isStalled(one),
+        (one) => !this.#isStalled(one) || (offer.downloads && !isLast),
       )
       const first = waiting.some(
         ({ kind, key }) => kind !== 'add' && !this.#later.has(key),
       )
       // An account may hold it, and an addon may bring what needs no download.
-      const waits = accounts || (addons && offer.fetches === true)
-      return !this.#reserve && !busy && !first && (!waits || isQuiet)
+      const waits = offer.downloads
+        ? (addons && !isLast) || (accounts && !isQuiet)
+        : (accounts || (addons && offer.fetches === true)) && !isQuiet
+      return !this.#reserve && !busy && !first && !waits
     }
     if (offer.high) return true
     if (this.#reserve) return false
@@ -328,6 +337,8 @@ class Preparations<C, T> {
     return (
       !this.#high(waiting) &&
       (this.#reserve !== undefined ||
+        // Nothing else opens, and what is left needs an add.
+        [...this.#active.values()].every(this.#isStalled) ||
         waiting.some(({ kind, high }) => kind !== 'add' && !high))
     )
   }
@@ -335,7 +346,11 @@ class Preparations<C, T> {
   /** When something changes with no answer: an attempt had its time, or the
    * moment for a better file did. */
   #wakes() {
-    const ends = [this.#quiet + LOW_MS, this.#quiet + SILENCE_MS].concat(
+    const ends = [
+      this.#quiet + LOW_MS,
+      this.#quiet + SILENCE_MS,
+      this.race.lastCall ?? 0,
+    ].concat(
       [...this.#active.values()].flatMap(({ offer, since }) => [
         since + shareOf(offer),
         since + KEEPS_MS,
