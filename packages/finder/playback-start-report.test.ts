@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import type { StartReport } from './playback-start.ts'
 import {
   MOST_TOLD,
+  startOutbox,
   sendWebStart,
   startId,
   tellStart,
@@ -238,15 +239,124 @@ void test('a report that does not get there is said by its kind, and fails nothi
   )
 })
 
-void test('one the server refuses is not sent again, and one it is too busy for is', async (t) => {
+void test('only 2xx acknowledges a report', async (t) => {
   onSite(t)
   t.mock.method(console, 'warn', () => undefined)
   const answer = t.mock.method(globalThis, 'fetch', () =>
     Promise.resolve(new Response(null, { status: 400 })),
   )
-  assert.equal(await sendWebStart()(phone()), true)
+  assert.equal(await sendWebStart()(phone()), false)
   answer.mock.mockImplementation(() =>
     Promise.resolve(new Response(null, { status: 429 })),
   )
   assert.equal(await sendWebStart()(phone()), false)
+})
+
+function memoryStorage() {
+  const stored = new Map<string, string>()
+  const storage = {
+    get length() {
+      return stored.size
+    },
+    key: (i: number) => [...stored.keys()][i] ?? null,
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  }
+  return { stored, storage }
+}
+
+void test('a crash before ACK preserves only the latest snapshot and drops expired or foreign data', async () => {
+  const { stored, storage } = memoryStorage()
+  const received: StartReport[] = []
+  const restart = (day = '2026-11-20') =>
+    startOutbox(
+      'site',
+      async (report) => {
+        received.push(report)
+        return true
+      },
+      storage,
+      () => day,
+    )
+  const report = (id: string, day = '2026-11-20'): StartReport => ({
+    ...phone(),
+    id,
+    timeline: { day, entries: [{ type: 'ended', at: 3, order: 1 }] },
+  })
+  const first = restart()
+  const old = report(startId())
+  const ack = first(old)
+  first.keep({
+    ...old,
+    timeline: {
+      day: '2026-11-20',
+      entries: [{ type: 'gap', at: 5, order: 2 }],
+    },
+  })
+  await ack
+  assert.equal(stored.size, 1)
+  await restart().resumed
+  assert.equal(received.at(-1)?.timeline?.entries[0]?.order, 2)
+  assert.equal(stored.size, 0)
+  for (let i = 0; i < 20; i++) first.keep(report(startId()))
+  assert.equal(stored.size, 16)
+  const foreign = { ...report(startId()), media: 'excluded' }
+  first.keep(foreign)
+  assert.ok(![...stored.values()].join('').includes('excluded'))
+  await restart('2026-11-27').resumed
+  assert.equal(stored.size, 0)
+  assert.equal(received.length, 2)
+})
+
+void test('an ongoing play sends a bounded snapshot before the page disappears', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { start, sent } = telling()
+  start.tell({ type: 'started', at: 0, trigger: 'play' })
+  for (let at = 1; at <= 220; at++) start.record({ type: 'stall', at })
+  t.mock.timers.tick(10000)
+  await settle()
+  assert.equal(sent.length, 2)
+  const entries = sent[1]?.timeline?.entries
+  assert.equal(entries?.length, 180)
+  assert.deepEqual(entries?.[1], { type: 'gap', at: 42, order: 43 })
+  assert.equal(entries?.at(-1)?.order, 221)
+})
+
+void test('offline Cast halves retry separately until acknowledged', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { stored: entries, storage } = memoryStorage()
+  const id = startId()
+  const attempts: string[] = []
+  let online = false
+  const send = startOutbox(
+    'receiver',
+    async (report) => {
+      if (report.mode === 'cast') attempts.push(report.from)
+      return online
+    },
+    storage,
+    () => '2026-11-20',
+  )
+  for (const from of ['sender', 'receiver'] as const) {
+    await send({
+      id,
+      from,
+      mode: 'cast',
+      sample: 'controlled',
+      half: { events: [] },
+      timeline: {
+        day: '2026-11-14',
+        entries: [{ type: 'gap', at: 0, order: 1 }],
+      },
+    })
+  }
+  assert.equal(entries.size, 2)
+  online = true
+  t.mock.timers.tick(60000)
+  await settle()
+  assert.equal(entries.size, 0)
+  t.mock.timers.tick(60000)
+  await settle()
+  assert.deepEqual(attempts, ['sender', 'receiver', 'sender', 'receiver'])
 })

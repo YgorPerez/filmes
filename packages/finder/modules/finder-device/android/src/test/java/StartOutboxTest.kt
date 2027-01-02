@@ -48,7 +48,56 @@ class StartOutboxTest {
         assertEquals(report(6).toString(), sent.single().getJSONObject("start").toString())
     }
 
-    @Test fun aSiteThatDoesNotTakeItIsNotAskedAgainAndNorIsOneAfterTwoDays() {
+    @Test @Config(sdk = [25, 35])
+    fun utcExpiryOnOlderAndroidDoesNotDependOnTheDeviceZone() {
+        val midnight = 1795219200000L // 2026-11-21 UTC
+        fun save(day: String) = outbox.keep(report(5).put("timeline", JSONObject().put("day", day)))
+        save("2026-11-14")
+        outbox.send(now = midnight - 1, post = post(503))
+        assertEquals(1, sent.size)
+        outbox.send(now = midnight, post = post())
+        for (day in listOf("2026-11-22", "2026-11-31", "invalid")) {
+            save(day)
+            outbox.send(now = midnight, post = post())
+        }
+        assertEquals(1, sent.size)
+        assertEquals(0, File(folder.root, "starts").listFiles()!!.size)
+    }
+
+    @Test fun replayAfterRestartNeedsAnAcknowledgmentAndExpiresByOccurrence() {
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        val start = report(5).put("timeline", JSONObject().put("day", today.minusDays(6).toString()))
+        outbox.keep(start)
+        outbox.send(post = post(400))
+        outbox.send(post = post(503))
+        outbox.send(post = post())
+        outbox.send(post = post())
+        assertEquals(3, sent.size)
+        outbox.keep(start)
+        outbox.send(now = today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), post = post())
+        assertEquals(3, sent.size)
+    }
+
+    @Test fun interruptedWritesAreCleanedOnBothOpeningAndSaving() {
+        val dir = folder.newFolder("starts")
+        fun interrupt() = repeat(20) { File(dir, "$it.json.new").writeText("{") }
+        interrupt()
+        outbox.keep(report(5))
+        assertEquals(1, dir.listFiles()!!.size)
+        interrupt()
+        outbox.send(post = post())
+        assertEquals(0, dir.listFiles()!!.size)
+        assertEquals(1, sent.size)
+    }
+
+    @Test fun overflowKeepsTheNewestSnapshots() {
+        repeat(20) { outbox.keep(report(5).put("id", it.toString().padStart(32, '0'))) }
+        outbox.send(post = post())
+        assertEquals(16, sent.size)
+        assertEquals(true, sent.any { it.getJSONObject("start").getString("id").endsWith("19") })
+    }
+
+    @Test fun aLegacyStartExpiresAfterTwoDays() {
         outbox.keep(report(5))
         outbox.send(post = post(400))
         outbox.keep(report(5))

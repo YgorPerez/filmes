@@ -159,7 +159,7 @@ it('returns only anonymous ordered evidence for the chosen sample through an aut
   const expired = 'c'.repeat(32)
   expect((await tell(code, 'real', '2026-11-14')).status).toBe(204)
   expect((await tell(control, 'cold', '2026-11-20')).status).toBe(204)
-  expect((await tell(expired, 'real', '2026-11-13')).status).toBe(204)
+  expect((await tell(expired, 'real', '2026-11-13')).status).toBe(400)
   const read = async (id: string, ...options: string[]) => {
     const result = await run('timeline', file, id, ...options)
     expect(result.err).toBe('')

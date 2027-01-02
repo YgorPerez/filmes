@@ -1,0 +1,121 @@
+import type { StartReport } from './playback-start.ts'
+import { measure, notMeasured } from './playback-start-guard.ts'
+import { isReport } from './playback-start-validation.ts'
+
+type Store = Pick<
+  Storage,
+  'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'
+>
+type Post = (report: StartReport) => Promise<boolean>
+const retry = new Map<string, ReturnType<typeof setTimeout>>()
+const sending = new Map<string, string>()
+type Pending = { report: StartReport; key: string; body: string }
+const prefix = 'finder.pending-start.'
+
+// One snapshot per play and Cast side. Never persist the transport or its
+// credentials. Resume only through a fresh transport for the same surface.
+export function startOutbox(
+  scope: 'site' | 'shared' | 'tv' | 'receiver',
+  post: Post,
+  storage: Store | undefined = measure(() => globalThis.localStorage),
+  today = () => new Date().toISOString().slice(0, 10),
+) {
+  const path = prefix + scope + '.'
+  const keyOf = (report: StartReport) =>
+    path + report.id + '.' + (report.mode === 'cast' ? report.from : 'whole')
+  function current(report: StartReport) {
+    const day = report.timeline?.day
+    const now = today()
+    return day && day <= now && Date.parse(now) - Date.parse(day) < 7 * 86400000
+  }
+  function keysOf(store: Store) {
+    const keys: string[] = []
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i)
+      if (key?.startsWith(prefix)) keys.push(key)
+    }
+    return keys
+  }
+  function waiting(store: Store) {
+    const reports: Pending[] = []
+    for (const key of keysOf(store)) {
+      const body = store.getItem(key)
+      const report: unknown =
+        body && body.length <= 65536 && measure(() => JSON.parse(body))
+      if (!body || !isReport(report) || !current(report)) {
+        store.removeItem(key)
+        continue
+      }
+      reports.push({ key, body, report })
+    }
+    return reports
+  }
+  function keep(report: StartReport) {
+    if (!storage || !isReport(report) || !current(report)) return
+    return measure(() => {
+      const key = keyOf(report)
+      const body = JSON.stringify(report)
+      if (body.length > 65536) return
+      const pending = keysOf(storage).filter((other) => other !== key)
+      while (pending.length >= 16) storage.removeItem(pending.shift()!)
+      storage.setItem(key, body)
+      return { key, body, report }
+    })
+  }
+  function later() {
+    if (retry.has(scope)) return
+    retry.set(
+      scope,
+      setTimeout(() => {
+        retry.delete(scope)
+        void drain()
+      }, 60000),
+    )
+  }
+  async function deliver({ report, key, body }: Pending) {
+    sending.set(key, body)
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    try {
+      const deadline = new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => {
+          console.warn('playback start: timeout')
+          resolve(false)
+        }, 15000)
+      })
+      if (await Promise.race([post(report), deadline])) {
+        measure(() => {
+          if (storage?.getItem(key) === body) storage.removeItem(key)
+        })
+        return true
+      }
+    } catch (error) {
+      notMeasured(error)
+    } finally {
+      clearTimeout(timeout)
+      if (sending.get(key) === body) sending.delete(key)
+    }
+    later()
+    return false
+  }
+  async function drain() {
+    if (!storage) return
+    const pending = measure(() => waiting(storage)) ?? []
+    for (const entry of pending) {
+      if (
+        sending.get(entry.key) === entry.body ||
+        entry.key !== keyOf(entry.report) ||
+        !current(entry.report)
+      )
+        continue
+      if (measure(() => storage.getItem(entry.key)) === entry.body)
+        await deliver(entry)
+    }
+  }
+  const send = async (report: StartReport) => {
+    if (!isReport(report) || (report.timeline && !current(report))) return false
+    const entry = keep(report)
+    return entry ? deliver(entry) : post(report)
+  }
+  const resumed = storage ? drain() : Promise.resolve()
+  return Object.assign(send, { keep, drain, resumed })
+}

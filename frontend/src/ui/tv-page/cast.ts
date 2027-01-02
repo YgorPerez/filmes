@@ -1,6 +1,6 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
 import { measure } from '@filmes/finder/playback-start-guard'
-import { isTold } from '@filmes/finder/playback-start-report'
+import { isTold, startOutbox } from '@filmes/finder/playback-start-report'
 import { startClock } from '@filmes/finder/start-intent'
 import {
   sameTitle,
@@ -319,8 +319,9 @@ export function castTv({
       named,
       starts: receiverStarts(
         got,
-        async (start) =>
+        startOutbox('receiver', async (start) =>
           isTold((await grant('desfecho', { body: { start } }))?.status),
+        ),
         (code) => {
           if (previous && sender)
             measure(() =>

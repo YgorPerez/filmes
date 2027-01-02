@@ -12,6 +12,7 @@ import {
 import native from '../../../packages/finder/playback-start-native.json'
 import {
   closeStarts,
+  isPlaybackCode,
   keepStart,
   MOST_BYTES,
   MOST_OPEN_EACH,
@@ -85,6 +86,13 @@ const ROW = {
   retries: 0,
   stages: { list: 1300, motion: 3100, audio: 3100, wait: 3100, stable: 13_100 },
 }
+
+test('the report accepts the same playback codes as timeline ingestion', () => {
+  expect(isPlaybackCode(ID)).toBe(true)
+  expect(isPlaybackCode(native.start.id)).toBe(true)
+  expect(isPlaybackCode('a'.repeat(31))).toBe(false)
+  expect(isPlaybackCode([ID])).toBe(false)
+})
 
 test('a start told as it goes is one row, with nothing of who, what or when', async () => {
   const it = telling(useFixture())
@@ -370,6 +378,21 @@ test('only a controlled resume leaves the unclassified test group', async () => 
   ])
 })
 
+test('a 204 on the last UTC day survives a sweep before quiet time', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const timeline = {
+    day: '2026-11-14',
+    entries: [{ type: 'started', trigger: 'play', at: 0, order: 1 }],
+  }
+  expect(await it.tell(start(PASSED, { timeline }))).toBe(204)
+  const next = { FILMES_HOJE: '2026-11-21' }
+  expect(await fixture.ok(playbackTimelineByCode(ID), next)).toEqual([])
+  expect(await fixture.ok(playbackStarts, next)).toEqual([
+    { ...ROW, day: timeline.day },
+  ])
+})
+
 test('anonymous detail outlives judgment, with overlapping spans and an explicit gap', async () => {
   const fixture = useFixture()
   const it = telling(fixture)
@@ -418,6 +441,7 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
       mode: 'phone',
       sample: 'real',
       entries,
+      gaps: [{ from: 4, to: 6 }],
       missing: ['firstByte', 'decoderReady', 'motion', 'sound', 'effective'],
     },
   ])
@@ -542,6 +566,19 @@ test('a stale prompt cannot replace the answer or charge time spent deciding', a
   expect(await it.tell(start([...prefix, ...PASSED]))).toBe(204)
   expect(await it.tell(start(prefix))).toBe(204)
   expect(await it.rows()).toMatchObject([ROW])
+})
+
+test('expired and future snapshots get no acknowledgement and cannot create a start', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  for (const day of ['2026-11-13', '2026-11-21']) {
+    const entries = [{ type: 'started', trigger: 'play', at: 0, order: 1 }]
+    expect(await it.tell(start(PASSED, { timeline: { day, entries } }))).toBe(
+      400,
+    )
+  }
+  expect(await it.rows()).toEqual([])
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
 })
 
 test('late delivery and replay cannot keep a timeline past midnight UTC on the seventh local day', async () => {

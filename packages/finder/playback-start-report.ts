@@ -2,9 +2,8 @@
 // far, at the intent, each time what is known of it changes, and as the page
 // closes. The server keeps the fullest report of each id and closes the start
 // after five minutes with no news, so one report lost or sent twice changes
-// nothing (`frontend/server/playback-starts.ts`). The last one has none after
-// it to make up for it, so what decides a start is sent again for as long as
-// the server still waits.
+// nothing (`frontend/server/playback-starts.ts`). The outbox keeps unacknowledged snapshots
+// across restarts, independently of the short retry window for judgment.
 //
 // Any client sends `{ start: report }` and nothing beside it, by the
 // `desfecho` it already has:
@@ -23,10 +22,17 @@ import {
 } from './playback-start.ts'
 import { notMeasured } from './playback-start-guard.ts'
 import { playbackTimeline } from './playback-timeline.ts'
+import { startOutbox } from './playback-start-outbox.ts'
+import { MOST_TOLD } from './playback-start-validation.ts'
 import { siteFetch } from './web-profile.ts'
 
-/** The most events, and the most messages, the server takes of a start. */
-export const MOST_TOLD = 400
+export { startOutbox, MOST_TOLD }
+export {
+  FURTHEST,
+  isPlaybackCode,
+  isStartBody,
+} from './playback-start-validation.ts'
+
 /** Kept for how the start ends. */
 const SPARE = 40
 
@@ -34,10 +40,9 @@ const SPARE = 40
  * five minutes the server waits for news. */
 const AGAIN_MS = [2000, 10_000, 30_000, 60_000, 120_000]
 
-/** Whether the server has a report it answered with `status`, or will never
- * take it. Not when nobody answered, it is down or it is too busy. */
+/** Only an acknowledged write can leave the outbox. */
 export const isTold = (status: number | undefined) =>
-  status !== undefined && status < 500 && status !== 429
+  status !== undefined && status >= 200 && status < 300
 
 /** A new id. `crypto.randomUUID` came after the browsers of old TVs. */
 export const startId = () =>
@@ -92,10 +97,12 @@ export function tellStart(
   let timeline = events[0]
     ? playbackTimeline(events[0].at, begun.timeline)
     : undefined
+  let batch: ReturnType<typeof setTimeout> | undefined
   function record(event: PlayEvent) {
-    // A deferred sample must precede any later event that gets an ordinal.
-    if (event.type !== 'conditions' && event.type !== 'seen')
-      drainConditions?.()
+    if (event.type === 'seen') return
+    // Drain earlier samples before assigning this event its ordinal.
+    if (event.type !== 'conditions') drainConditions?.()
+    batch ??= setTimeout(() => flush(), 10000)
     timeline ??= playbackTimeline(event.at)
     timeline.record(event)
     untold = true
@@ -120,6 +127,8 @@ export function tellStart(
   }
   /** Nothing waits for this, the film least of all. */
   async function deliver(tries = 0) {
+    clearTimeout(batch)
+    batch = undefined
     clearTimeout(again)
     untold = false
     const mine = ++sends
@@ -189,19 +198,22 @@ export function tellStart(
 /** Sends a report from a page of the site; `shared`, from a browser that
  * entered with the Casa's password. It may be the last thing the page does,
  * and never fails the film. */
-export const sendWebStart =
-  ({ shared = false }: { shared?: boolean } = {}) =>
-  async (report: StartReport): Promise<boolean> => {
-    const said = await siteFetch(`/api/${shared ? 'casa' : 'tv'}/desfecho`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ start: report }),
-      keepalive: true,
-    }).then(
-      ({ status }) => status,
-      (error: Error) => error.name,
-    )
-    if (typeof said === 'string' || said >= 400)
-      console.warn('playback start: not told:', said)
-    return isTold(typeof said === 'number' ? said : undefined)
-  }
+export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) =>
+  startOutbox(
+    shared ? 'shared' : 'site',
+    async (report: StartReport): Promise<boolean> => {
+      const said = await siteFetch(`/api/${shared ? 'casa' : 'tv'}/desfecho`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ start: report }),
+        keepalive: true,
+        redirect: 'error',
+      }).then(
+        ({ status }) => status,
+        (error: Error) => error.name,
+      )
+      if (typeof said === 'string' || !isTold(said))
+        console.warn('playback start: not told:', said)
+      return isTold(typeof said === 'number' ? said : undefined)
+    },
+  )

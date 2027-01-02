@@ -52,14 +52,21 @@ function asked(says?: Says, ago = 0) {
   }
 }
 
+function expectPendingSummary(starts: ReturnType<typeof playbackStarts>) {
+  // Only the sampler and the pending delivery remain after judgment.
+  expect(vi.getTimerCount()).toBe(2)
+  starts.left()
+  expect(vi.getTimerCount()).toBe(0)
+}
+
 it('a film whose sound this browser never counts ends unmeasured', async () => {
-  const { film, video, run, outcomes } = asked()
+  const { film, video, run, starts, outcomes } = asked()
   film.sound = false
   await run(1000)
   await video.play()
   await run(20_000)
   expect(outcomes()).toMatchObject([UNMEASURED])
-  expect(vi.getTimerCount()).toBe(1) // Only the timeline sampler remains until exit.
+  expectPendingSummary(starts)
 })
 
 it('the next file, tried after a sound nobody counted, is no stall', async () => {
@@ -102,11 +109,11 @@ it('one whose picture does not come in time is a stop', async () => {
 })
 
 it('a film whose frames nobody tells ends unmeasured, with her still there', async () => {
-  const { video, run, outcomes } = asked({ frames: 'none' })
+  const { video, run, starts, outcomes } = asked({ frames: 'none' })
   await video.play()
   await run(20_000)
   expect(outcomes()).toMatchObject([UNMEASURED])
-  expect(vi.getTimerCount()).toBe(1)
+  expectPendingSummary(starts)
 })
 
 it('a silent film in a browser that counts sound is a miss, and the watch ends', async () => {
@@ -122,7 +129,7 @@ it('a silent film in a browser that counts sound is a miss, and the watch ends',
     { verdict: 'passed' },
     { verdict: 'missed', reason: 'slow' },
   ])
-  expect(vi.getTimerCount()).toBe(1)
+  expectPendingSummary(starts)
 })
 
 it.each([
@@ -271,8 +278,11 @@ it.each([
     if (end === 'pause') video.pause()
     if (end === 'seek') video.currentTime = 42
     if (end === 'ended') video.dispatchEvent(new Event('ended'))
-    expect(vi.getTimerCount()).toBe(end === 'ended' ? 0 : 1)
+    expect(vi.getTimerCount()).toBe(
+      end === 'ended' ? 0 : end === 'stable' ? 2 : 1,
+    )
     starts.left()
+    expect(vi.getTimerCount()).toBe(0)
     expect(outcomes()).toMatchObject([{ verdict, elapsed: { firstByte: 60 } }])
     expect(outcomes()[0]?.reason).toBe(reason)
     expect(reports).toHaveLength(before + (end === 'ended' ? 1 : 2))
@@ -343,14 +353,14 @@ it('counts a continuous replacement without closing a slow start early', async (
 })
 
 it('observes ten steady seconds even after missing the eight second goal', async () => {
-  const { video, run, outcomes } = asked()
+  const { video, run, starts, outcomes } = asked()
   await run(9000)
   await video.play()
   await run(12_000)
   const [result] = outcomes()
   expect(result).toMatchObject({ verdict: 'missed', reason: 'slow' })
   expect(result?.elapsed?.stable).toBe(result!.startMs! + 10_000)
-  expect(vi.getTimerCount()).toBe(1)
+  expectPendingSummary(starts)
 })
 
 it('keeps the explicit cache control when automation marks every run controlled', () => {

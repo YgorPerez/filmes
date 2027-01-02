@@ -503,6 +503,22 @@ class PlaybackStartsTest {
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
     }
 
+    @Test fun aStallAfterJudgmentIsSavedWithoutClosingThePlayer() {
+        screen
+        begins()
+        run(12)
+        analytics { onIsPlayingChanged(time, true) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        run(11)
+        assertEquals(listOf("stall", "recovered"), timelineTypes().filter { it != "conditions" }.takeLast(2))
+        val before = timelineTypes()
+        run(11)
+        assertTrue(timelineTypes().size > before.size)
+        assertEquals(before, timelineTypes().take(before.size))
+        assertTrue(timelineTypes().drop(before.size).all { it == "conditions" })
+    }
+
     @Test fun riskJustAfterASummaryKeepsTheFourEarlierSecondsInOrder() {
         var now = 0L
         val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
