@@ -710,8 +710,9 @@ function Cookies() {
         Se o envio da medida de reprodução falhar, o navegador pode tentar de
         novo enquanto a página estiver aberta. No Android, o app guarda a medida
         no aparelho, fora da cópia de segurança, para tentar de novo mesmo se
-        você fechar o app. Ao tentar enviar, descarta o que já passou de 47
-        horas desde a última atualização.
+        você fechar o app. Se ele fechar de repente, na próxima abertura avisa o
+        servidor de que aquela reprodução foi interrompida. Ao tentar enviar,
+        descarta o que já passou de 47 horas desde a última atualização.
       </p>
     </>
   )

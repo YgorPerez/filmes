@@ -43,6 +43,8 @@ internal class PlaybackStarts(
     /** Keeps a report on the device; `leaves`: and sends it. */
     private val keep: (report: JSONObject, leaves: Boolean) -> Unit,
     private val newStart: (String?) -> Unit,
+    /** The measuring of a play broke: how it ends will not be told. */
+    private val unwatched: (id: String) -> Unit = {},
 ) {
     private enum class Stall { BUFFERING, RECOVERING }
 
@@ -155,6 +157,8 @@ internal class PlaybackStarts(
     /** She is asked something before the film: the start is her answer. */
     private var asked: Start? = null
     private var title = ""
+    /** The last play this player began, or went on with. */
+    private var lastId: String? = null
 
     /**
      * The measuring broke. What was told until then stays, with nobody to tell the rest; each step may be the one that
@@ -162,12 +166,13 @@ internal class PlaybackStarts(
      */
     private fun broke(error: Throwable) {
         StartGuard.say(error)
-        val current = start
+        val broken = start
         val before = watched
         start = null
         watched = null
         asked = null
-        StartGuard.measure { current?.tell(StartEvent.Lost(clock())) }
+        StartGuard.measure { broken?.tell(StartEvent.Lost(clock())) }
+        StartGuard.measure { lastId?.let(unwatched) }
         StartGuard.measure { before?.stop() }
     }
 
@@ -204,6 +209,7 @@ internal class PlaybackStarts(
         next.own = own
         asked = null
         start = next
+        lastId = next.id
         newStart(next.id.takeIf { pending == null })
         if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
         keep(next.report(), false)
@@ -372,6 +378,7 @@ internal class PlaybackStarts(
         resumed = true
         val said = JSONObject(saved)
         val report = said.optJSONObject("report") ?: return
+        lastId = report.getString("id")
         val told = report.getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } }
         // The device started again: its clock is another one.
         if (told.maxOf { it.at } > clock() + HELD_MS) return
@@ -544,6 +551,7 @@ internal class PlaybackStarts(
             val mode by lazy { context.startMode() }
             val controlled by lazy { context.controlledStarts() }
             return PlaybackStarts({ mode }, { controlled }, main, SystemClock::elapsedRealtime,
+                unwatched = { id -> disk.execute { outbox.unwatched(id) } },
                 newStart = { newStart(it, disk) },
                 keep = { report, leaves ->
                     disk.execute {

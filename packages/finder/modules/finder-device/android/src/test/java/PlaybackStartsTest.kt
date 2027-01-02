@@ -789,6 +789,55 @@ class PlaybackStartsTest {
         assertEquals(StartTrigger.PLAY, trigger(sent.single()))
     }
 
+    /** The plays the next opening of the app says were cut off. */
+    private fun cutOff() = mutableListOf<String>().also { ids ->
+        repeat(2) { _ ->
+            StartOutbox(RuntimeEnvironment.getApplication(), "next").send { said -> said.optJSONObject("cut")?.let { ids += it.getString("id") }; 204 }
+        }
+    }
+
+    @Test fun aFilmTheSystemClosedIsCutOffAtTheNextOpening() {
+        screen
+        begins()
+        run(12)
+        assertEquals(ids(), cutOff())
+    }
+
+    @Test fun aFilmSheLeftIsNotCutOff() {
+        screen
+        begins()
+        run(12)
+        screen.finish()
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun aFilmThatEndedIsNotCutOffWithItsPlayerStillOpen() {
+        screen
+        begins()
+        run(12)
+        analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun aFilmWhoseMeasuringBrokeIsNotCutOff() {
+        Played.breaks = "watching"
+        screen
+        wait(1)
+        begins()
+        run(2)
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun thePlayerMadeAgainByAndroidLeavesOneMarkAndItsEndTakesIt() {
+        screen
+        begins()
+        run(12)
+        opened.recreate()
+        wait(1)
+        screen.finish()
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
     @Test fun eachWayOfAskingIsTold() {
         tap = "resume"
         screen

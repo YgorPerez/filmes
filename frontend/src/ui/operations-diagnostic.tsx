@@ -178,6 +178,10 @@ const COPY = {
       'Cada aparelho conta pelo próprio relógio. Não compare os tempos de um com os do outro.',
     missing: 'Não observado',
     missingLead: 'Ninguém mediu. Isso não prova que não aconteceu.',
+    cutOff:
+      'Interrompida. O app fechou sem registrar o fim. Não dá para saber quando.',
+    noEnd:
+      'Sem fim registrado. Pode estar aberta, ou ter parado sem o aparelho avisar.',
     lost: (from: number, to: number) =>
       from === to ? `Observação ${from}` : `Observações ${from} a ${to}`,
     head: ['Nº', 'Tempo', 'O que aconteceu'],
@@ -425,7 +429,10 @@ function Missing({ missing, gaps }: Pick<PlaybackPart, 'missing' | 'gaps'>) {
 
 function Part({ part }: { part: PlaybackPart }) {
   const id = useId()
-  const { entries, gaps, missing } = part
+  const { entries, gaps, missing, cutOff } = part
+  const end = cutOff
+    ? COPY.one.cutOff
+    : missing.includes('termination') && COPY.one.noEnd
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
       <div className="flex flex-col gap-0.5">
@@ -434,6 +441,7 @@ function Part({ part }: { part: PlaybackPart }) {
         </h4>
         <Meta parts={[MODES[part.mode], SAMPLES[part.sample]]} />
       </div>
+      {end && <p className="text-body-m">{end}</p>}
       <Missing missing={missing} gaps={gaps} />
       {/* Whole, with no scroll of its own: a stall at the end is in sight. */}
       <div className="overflow-clip rounded-md border border-line">

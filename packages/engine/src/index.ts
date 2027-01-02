@@ -818,6 +818,7 @@ export {
 } from './speed/cohorts.ts'
 export {
   closePlaybackStarts,
+  keepCutPlay,
   keepPlaybackStart,
   playbackTimelineByCode,
   playbackStarts,

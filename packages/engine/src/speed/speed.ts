@@ -8,6 +8,7 @@ import {
   castDigest,
   CLOSED_DAYS,
   COHORTS_SCHEMA,
+  CUT_SCHEMA,
   PENDING_SCHEMA,
   STARTS_SCHEMA,
   TIMELINE_SCHEMA,
@@ -59,6 +60,7 @@ const playbackTables = [
   'cohort_parts',
   'closed_starts',
   'playback_timelines',
+  'cut_plays',
 ]
 const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   path: 'speed',
@@ -153,6 +155,7 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
         'cancelled',0,'retries',0,'stages',json('{}')) END
     FROM pending WHERE pending.id=open_starts.id`,
     COHORTS_SCHEMA,
+    CUT_SCHEMA,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
@@ -164,6 +167,7 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     open_starts: 7,
     closed_starts: CLOSED_DAYS,
     playback_timelines: 7,
+    cut_plays: 7,
   },
 })
 export { speedExpiryLayer, withSpeeds }

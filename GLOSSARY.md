@@ -446,6 +446,9 @@ Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no ser
 **Linha do tempo da reprodução** [playback timeline, `PlaybackTimeline`]:
 Observações de uma reprodução até a saída, pelo código aleatório do Início. A ordem é a de observação em cada aparelho. Os tempos contam da intenção local e as etapas podem se sobrepor. Só a reprodução conhece os números que representam os arquivos (#6265).
 
+**Reprodução interrompida** [cut off play, `cutOff`]:
+A que o app Android deixou sem fim porque fechou de repente. O app conta isso na abertura seguinte, sem dizer quando foi (#6308). Uma Linha do tempo sem fim e sem esse aviso pode ser de uma reprodução ainda aberta.
+
 **Início da reprodução** [playback start, `playback-start.ts`, `StartEvent`, `startOutcome`; no Chromecast, `castStartOutcome`]:
 Uma única espera por um filme ou episódio, contada num relógio só: da intenção [`StartTrigger`: a escolha da TV, Assistir, Continuar, a confirmação de um arquivo, o fim da contagem do próximo episódio, o toque que a pula ou pedir de novo, no mesmo player, o título que falhou ali] até a imagem andar com o som tocando [onset], mais os 10 segundos seguintes. Trocar de arquivo, tentar de novo ou tocar em Assistir outra vez durante a espera não abre outro. Passa [`passed`] quem começa em até 8 segundos e não para nos 10 seguintes; perde [`missed`], uma vez só, quem demora, falha, é cancelado na espera ou para. As Etapas da reprodução se sobrepõem e nunca se somam para dar o tempo dele (#4324, spec #4323). O player conta cada um ao servidor num relatório [`StartReport`, `tellStart`], que tem sempre o início inteiro até ali; o que o servidor guarda é uma linha sem dono [`KeptStart`], e o operador lê os últimos 100 conclusivos de cada modo com `data:starts` [`lastStarts`] (#4329).
 _Evitar_: tentativa, que é cada arquivo tentado dentro de um início (`playbackAttempt`)

@@ -3,8 +3,11 @@ package cloud.temestudo.finder
 import android.app.Application
 import java.io.File
 import java.io.IOException
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -103,13 +106,123 @@ class StartOutboxTest {
         fun start(id: Int, age: Long) = report(5).put("id", "$id").put("timeline", JSONObject().put("day", today.minusDays(age).toString()))
         outbox.keep(start(1, 7), played)
         outbox.keep(start(2, 6), played)
-        assertEquals(listOf("2"), outbox.take().map { it.getString("id") })
+        assertEquals(listOf("2"), outbox.take().map { it.getJSONObject("start").getString("id") })
         outbox.keep(start(3, 0), played)
         outbox.send(post = post())
         assertEquals(0, sent.size)
         outbox.keep(start(4, 0))
         outbox.send(post = post())
         assertEquals("4", sent.single().getJSONObject("start").getString("id"))
+    }
+
+    private val play = "0123456789abcdef"
+    /** The app after its process ended, in whatever way. */
+    private fun reopened(launch: String = "next") = StartOutbox(File(folder.root, "starts"), launch)
+    private fun going(vararg types: String, id: String = play) = report(5).put("id", id).put("timeline", JSONObject()
+        .put("day", java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString())
+        .put("entries", JSONArray(types.map { JSONObject().put("type", it) })))
+    private fun marks() = File(folder.root, "starts").listFiles()!!.filter { it.extension == "open" }
+    private fun cuts() = sent.mapNotNull { it.optJSONObject("cut")?.getString("id") }
+
+    @Test fun aPlayWithNoEndIsToldAsCutOffAtTheNextOpeningAndOnce() {
+        outbox.keep(going("playing"))
+        repeat(2) { reopened().send(post = post()) }
+        // After its report, and with nothing of when it was.
+        assertEquals(listOf("start", "cut"), sent.map { it.keys().asSequence().single() })
+        assertEquals("""{"cut":{"id":"$play"}}""", "${sent.last()}")
+        assertEquals(0, File(folder.root, "starts").listFiles()!!.size)
+    }
+
+    @Test fun aPlayThatThisLaunchStillRunsIsNotCutOff() {
+        outbox.keep(going("playing"))
+        repeat(2) { outbox.send(post = post()) }
+        assertEquals(emptyList<String>(), cuts())
+        assertEquals(1, marks().size)
+    }
+
+    @Test fun anEndThatOnlyWaitsToBeSentIsNotCutOff() {
+        for (end in listOf("left", "failed", "ended")) {
+            outbox.keep(going("playing", id = end))
+            outbox.keep(going("playing", end, id = end))
+        }
+        reopened().send(post = post(503))
+        reopened().send(post = post())
+        assertEquals(6, sent.size)
+        assertEquals(emptyList<String>(), cuts())
+    }
+
+    @Test fun anEndThatCouldNotBeWrittenIsNotCutOffEither() {
+        outbox.keep(going("playing"))
+        outbox.keep(going("playing", "left").put("padding", "x".repeat(65536)))
+        reopened().send(post = post())
+        assertEquals(emptyList<String>(), cuts())
+    }
+
+    @Test fun theMarkIsWrittenOnceHoweverLongThePlayIs() {
+        outbox.keep(going("playing"))
+        val mark = marks().single()
+        assertTrue(mark.setLastModified(1_790_000_000_000))
+        val before = mark.lastModified()
+        repeat(3) { outbox.keep(going("playing", "pause")) }
+        assertEquals(before, marks().single().lastModified())
+        assertEquals(0, mark.length())
+    }
+
+    @Test fun theCutWaitsForTheReportOfItsPlay() {
+        outbox.keep(going("playing"))
+        reopened().send(post = post(503))
+        reopened().send { throw IOException() }
+        assertEquals(emptyList<String>(), cuts())
+        reopened().send(post = post())
+        assertEquals(listOf(play), cuts())
+    }
+
+    @Test fun aServerThatDoesNotKnowItIsAskedAgainOnlyAtTheNextOpening() {
+        fun answer(cut: Int): (JSONObject) -> Int = { sent += it; if (it.has("cut")) cut else 204 }
+        outbox.keep(going("playing"))
+        StartOutbox.retryNeeded.set(false)
+        assertTrue(reopened().send(post = answer(400)))
+        assertFalse(StartOutbox.retryNeeded.get())
+        // With no answer, or a broken server, it does not wait for that.
+        assertFalse(reopened().send(post = answer(503)))
+        assertTrue(StartOutbox.retryNeeded.getAndSet(false))
+        reopened().send(post = answer(204))
+        reopened().send(post = answer(204))
+        assertEquals(List(3) { play }, cuts())
+    }
+
+    @Test fun aCutExpiresAfterSevenDaysAndOnlySixteenWait() {
+        outbox.keep(going("playing"))
+        reopened().send(now = System.currentTimeMillis() + 7 * 86_400_000L, post = post())
+        assertEquals(0, sent.size)
+        assertEquals(0, File(folder.root, "starts").listFiles()!!.size)
+        repeat(20) { outbox.keep(going("playing", id = "$it")) }
+        assertEquals(16, marks().size)
+    }
+
+    @Test fun aPlayThatAndroidBringsBackInAnotherLaunchIsOfThatOne() {
+        outbox.keep(going("playing"))
+        reopened().keep(going("playing", "gap"))
+        reopened().send(post = post())
+        assertEquals(emptyList<String>(), cuts())
+        reopened("third").send(post = post())
+        assertEquals(listOf(play), cuts())
+    }
+
+    @Test fun aPlayNobodyMeasuresAnyMoreIsNotCutOff() {
+        outbox.keep(going("playing"))
+        outbox.unwatched(play)
+        reopened().send(post = post())
+        assertEquals(emptyList<String>(), cuts())
+    }
+
+    @Test fun aLoginThatEndsTakesTheCutPlaysAndNeverTheOneThatStillRuns() {
+        outbox.keep(going("playing", id = "old"))
+        reopened().keep(going("playing", id = "running"))
+        val left = reopened().take().map { "$it" }
+        assertEquals(listOf("""{"cut":{"id":"old"}}"""), left.filter { "cut" in it })
+        assertEquals(3, left.size)
+        assertEquals(0, File(folder.root, "starts").listFiles()!!.size)
     }
 
     @Test fun anOpeningWithNoNetworkAlsoDropsWhatExpired() {

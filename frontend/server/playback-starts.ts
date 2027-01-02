@@ -10,6 +10,7 @@
 // so a restart or the other container of a deploy goes on from it.
 import {
   closePlaybackStarts,
+  keepCutPlay,
   keepPlaybackStart,
   type ClosedStart,
   type Engine,
@@ -30,6 +31,7 @@ import {
 } from '@filmes/finder/playback-start'
 import {
   FURTHEST,
+  isCutBody,
   isPlaybackCode,
   isStartBody,
 } from '@filmes/finder/playback-start-report'
@@ -217,13 +219,20 @@ function sourcesOf(engine: Engine, now: number) {
   }
   return sources
 }
-/** Whether `source` may tell of the start `id` now, this time counted. */
-function mayTell(engine: Engine, source: string, id: string, now: number) {
+/** Whether `source` may tell of the start `id` now, this time counted. None when
+ * it opens no start. */
+function mayTell(
+  engine: Engine,
+  source: string,
+  id: string | null,
+  now: number,
+) {
   const sources = sourcesOf(engine, now)
   const mine = sources.get(source) ?? { open: new Map(), told: 0, until: 0 }
   sources.set(source, mine)
   if (mine.until <= now) Object.assign(mine, { told: 0, until: now + MINUTE })
   if (++mine.told > MOST_TOLD_A_MINUTE) return false
+  if (id === null) return true
   if (!mine.open.has(id) && mine.open.size >= MOST_OPEN_EACH) return false
   mine.open.set(id, now + QUIET_MS)
   return true
@@ -247,6 +256,18 @@ export async function keepStart(
   )
   if (kept.exitCode === 0 && kept.output === 'expired') return 'invalid'
   return kept.exitCode === 0 && !kept.output ? 'busy' : kept
+}
+
+/** Keeps that a play of `source` was cut off (#6308). Answers as `keepStart`. */
+export async function keepCut(
+  engine: Engine,
+  body: unknown,
+  source: string,
+  now = Date.now(),
+) {
+  if (!isCutBody(body)) return 'invalid'
+  if (!mayTell(engine, source, null, now)) return 'busy'
+  return engine.run(keepCutPlay(body.cut.id))
 }
 
 /** Lets whatever else the process was asked go first. */

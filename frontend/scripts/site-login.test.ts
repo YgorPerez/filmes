@@ -244,6 +244,11 @@ it('returns only anonymous ordered evidence for the chosen sample through an aut
     },
   ])
   expect(JSON.stringify(real)).not.toContain(code)
+  const cut = 'e'.repeat(32)
+  await tell(cut, 'real', '2026-11-20', entries.slice(0, 2))
+  expect((await read(cut)).parts).toMatchObject([{ cutOff: false }])
+  expect((await post('desfecho', { cut: { id: cut } })).status).toBe(204)
+  expect((await read(cut)).parts).toMatchObject([{ cutOff: true }])
   expect(await read(expired)).toEqual({ parts: [] })
   expect(await read(control)).toEqual({ parts: [] })
   expect((await read(control, '--controls')).parts).toMatchObject([

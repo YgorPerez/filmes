@@ -91,11 +91,40 @@ internal fun startNotTold(reason: String) { android.util.Log.w("Finder", "playba
 /**
  * The starts the server does not have yet, a file each, so that one outlives the app (#4327). The server counts an id
  * once however many times it comes. It holds no name, title or person. Any thread.
+ *
+ * Beside them, an empty file for each play with no end yet (#6308), named by its code and the [launch] it is in: written
+ * once, as the play opens, and gone as it ends. One of another launch is of an app that closed with no time to say so,
+ * since a single process runs the whole app, and the server is told that the play was cut off.
  */
-internal class StartOutbox(private val folder: File) {
-    constructor(context: Context) : this(File(context.noBackupFilesDir, "starts"))
+internal class StartOutbox(private val folder: File, private val launch: String = LAUNCH) {
+    constructor(context: Context, launch: String = LAUNCH) : this(File(context.noBackupFilesDir, "starts"), launch)
 
     private fun file(id: String) = File(folder, "$id.json")
+
+    private fun marks() = folder.listFiles { it.extension == "open" }.orEmpty().sortedByDescending { it.lastModified() }
+
+    private fun isCut(mark: File) = mark.name != "${playOf(mark)}.$launch.open"
+    private fun playOf(mark: File) = mark.name.substringBefore('.')
+    private fun cut(mark: File) = JSONObject().put("cut", JSONObject().put("id", playOf(mark)))
+
+    private fun unmark(id: String) = marks().filter { playOf(it) == id }.forEach { if (!it.delete()) say("mark-delete") }
+
+    /** After [report] said how far its play is. */
+    private fun mark(report: JSONObject) {
+        val id = report.getString("id")
+        val entries = report.optJSONObject("timeline")?.optJSONArray("entries") ?: return
+        val last = entries.optJSONObject(entries.length() - 1) ?: return
+        if (last.getString("type") in PlaybackTimeline.ENDINGS) return unmark(id)
+        val mark = File(folder, "$id.$launch.open")
+        if (mark.exists()) return
+        // Android may bring a play back in another launch.
+        unmark(id)
+        mark.createNewFile()
+        marks().filter { it != mark }.drop(MOST - 1).forEach { it.delete() }
+    }
+
+    /** Nobody measures the play [id] any more, so nobody will know how it ends. */
+    fun unwatched(id: String) = synchronized(lock) { unmark(id) }
 
     // Under lock no writer can be using a staging file. A crash can leave
     // a partial body here, so only the last atomic rename is authoritative.
@@ -107,7 +136,8 @@ internal class StartOutbox(private val folder: File) {
 
     /** Kept before it is sent, unless the [login] it was played in is over. */
     fun keep(report: JSONObject, login: Int = StartOutbox.login) = synchronized(lock) {
-        if (login == StartOutbox.login) attempt {
+        if (login != StartOutbox.login) return@synchronized
+        attempt {
             folder.mkdirs()
             cleanStaging()
             val file = file(report.getString("id"))
@@ -121,12 +151,14 @@ internal class StartOutbox(private val folder: File) {
                 if (!next.renameTo(file)) throw IOException("rename")
             }
             val others = folder.listFiles { it.extension == "json" && it != file }.orEmpty()
-            others.sortedByDescending { it.lastModified() }.drop(15).forEach { it.delete() }
+            others.sortedByDescending { it.lastModified() }.drop(MOST - 1).forEach { it.delete() }
         }
+        // By itself: an end that could not be written is still one.
+        attempt { mark(report) }
     }
 
     /** The login is over: nothing of it stays on this device, nor does what its player still says. What had its seven
-     * days left is the caller's, to try once. */
+     * days left is the caller's, to try once: the whole body of each. */
     fun take(now: Long = System.currentTimeMillis()): List<JSONObject> = synchronized(lock) {
         login++
         clear(now)
@@ -135,24 +167,34 @@ internal class StartOutbox(private val folder: File) {
     /** As [take], with no login to end. */
     fun clear(now: Long = System.currentTimeMillis()): List<JSONObject> = synchronized(lock) {
         cleanStaging()
-        folder.listFiles { file -> file.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { file ->
+        val reports = folder.listFiles { file -> file.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { file ->
             val report = attempt { file.readText() }?.let { runCatching { JSONObject(it) }.getOrNull() ?: null.also { say("invalid") } }
             val left = report?.takeUnless { expired(it, file, now) }
             if (!file.delete()) say("delete")
+            left?.let { JSONObject().put("start", it) }
+        }
+        val cuts = marks().mapNotNull { mark ->
+            val left = cut(mark).takeIf { isCut(mark) && !expired(mark, now) }
+            if (!mark.delete()) say("mark-delete")
             left
         }
+        reports + cuts
     }
 
     /** By the day it was played, however often it was tried. */
     private fun expired(report: JSONObject, file: File, now: Long): Boolean {
         val day = report.optJSONObject("timeline")?.optString("day") ?: return now - file.lastModified() > KEPT_MS
-        // API 24 and 25 have no java.time. Compare the seven canonical UTC
-        // dates so malformed or future dates cannot enter the retry loop.
-        val utc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        return (0L..6L).none { utc.format(Date(now - it * 86_400_000L)) == day }
+        return expired(day, now)
     }
+
+    /** A mark is as old as its play. */
+    private fun expired(mark: File, now: Long) = expired(utc().format(Date(mark.lastModified())), now)
+
+    // API 24 and 25 have no java.time. Compare the seven canonical UTC
+    // dates so malformed or future dates cannot enter the retry loop.
+    private fun expired(day: String, now: Long) = utc().let { utc -> (0L..6L).none { utc.format(Date(now - it * 86_400_000L)) == day } }
+
+    private fun utc() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     /** Sends [id], or everything that waits, with [post], which answers the HTTP status. */
     fun send(id: String? = null, now: Long = System.currentTimeMillis(), post: (JSONObject) -> Int): Boolean {
@@ -164,6 +206,8 @@ internal class StartOutbox(private val folder: File) {
         for (file in waiting.filter { id == null || it == file(id) }.sortedBy { it.lastModified() }) {
             if (!sent(file, now, post)) retry = true
         }
+        // The server marks a play it has, so its report goes before.
+        if (id == null) for (mark in synchronized(lock) { marks() }) if (!cutSent(mark, now, post)) retry = true
         if (retry) retryNeeded.set(true)
         return !retry
     }
@@ -189,6 +233,21 @@ internal class StartOutbox(private val folder: File) {
         return true
     }
 
+    /** False only when a try a minute from now may do: a server that does not know it answers 400 until it is updated. */
+    private fun cutSent(mark: File, now: Long, post: (JSONObject) -> Int): Boolean {
+        synchronized(lock) {
+            if (!isCut(mark) || !mark.exists()) return true
+            if (expired(mark, now)) {
+                mark.delete()
+                return true
+            }
+            if (file(playOf(mark)).exists()) return true
+        }
+        val status = attempt { post(cut(mark)) } ?: return false
+        if (status in 200..299) synchronized(lock) { mark.delete() } else say("HTTP $status")
+        return status < 500
+    }
+
     private fun <T> attempt(what: () -> T): T? = try {
         what()
     } catch (error: IOException) {
@@ -209,6 +268,9 @@ internal class StartOutbox(private val folder: File) {
         // Only a failed POST wakes the retry worker. An intent saved during
         // startup or offline viewing still waits for the normal handoff.
         val retryNeeded = java.util.concurrent.atomic.AtomicBoolean()
+        private const val MOST = 16
+        /** This process, and no other. */
+        private val LAUNCH = newId()
         const val KEPT_MS = 47 * 3_600_000L
         fun newId() = java.util.UUID.randomUUID().toString()
     }

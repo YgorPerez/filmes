@@ -852,6 +852,39 @@ class PersonalAccountTest {
         assertEquals(emptyList<String>(), waiting())
     }
 
+    /** A play an earlier launch left with no end, whose report the server has. */
+    private fun SharedPhone.cutOff() = StartOutbox.newId().also { id ->
+        StartOutbox(app, "earlier").run {
+            keep(JSONObject().put("id", id).put("timeline", JSONObject()
+                .put("day", java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString())
+                .put("entries", org.json.JSONArray("[{\"type\":\"playing\"}]"))))
+            send { 204 }
+        }
+    }
+
+    @Test fun aCutOffPlayIsToldOnlyByTheAccessItWasPlayedWith() {
+        for (answer in listOf(204, 503)) {
+            val phone = SharedPhone(lockedPerson = null)
+            val play = phone.cutOff()
+            phone.site.routes["/api/tv/desfecho"] = mutableListOf(answer to "")
+            val finish = phone.requests.disconnect()
+            phone.store.pair("other")
+            finish()
+            assertEquals(listOf("Bearer casa" to play), phone.site.seen.filter { it.first == "/api/tv/desfecho" }
+                .map { it.second to JSONObject(it.third).getJSONObject("cut").getString("id") })
+            StartOutbox(app).send { throw AssertionError("$it") }
+            phone.store.signOut()
+        }
+    }
+
+    @Test fun anAccessTheSiteEndedLeavesNoCutOffPlay() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.cutOff()
+        assertTrue(phone.store.revoke(phone.token))
+        phone.store.pair("other")
+        StartOutbox(app).send { throw AssertionError("$it") }
+    }
+
     @Test fun signingOutOfTheAccountTriesItsStartsByTheCasaThatStays() {
         val phone = SharedPhone(lockedPerson = null)
         val start = phone.plays()

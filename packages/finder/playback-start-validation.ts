@@ -201,3 +201,8 @@ export const isReport = (value: unknown): value is StartReport =>
 
 export const isStartBody = (body: unknown): body is { start: StartReport } =>
   has(body, { start: isReport })
+
+/** The app's next opening says that the play `id` was cut off (#6308). Apart from
+ * the reports, so that a server that does not know it refuses none of them. */
+export const isCutBody = (body: unknown): body is { cut: { id: string } } =>
+  has(body, { cut: (cut) => has(cut, { id: isPlaybackCode }) })
