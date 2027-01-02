@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import type { Media, Stream } from '../addons/stremio'
 import { episodeMapping, mappedRelease, matchedFiles } from '../episode-mapping'
-import { releaseGroup, provedBy } from './proof'
+import { provedBy } from './proof'
 import type { PublishedRelease } from './store'
 
 const HASH = 'a'.repeat(40)
@@ -211,13 +211,90 @@ test('A name with a key in it stays private', () => {
   expect(proved!.privateNames!.has(proved!.release!)).toBe(true)
 })
 
+const named = (title: string, published: string) =>
+  release(title, published, { hash: 'b'.repeat(40) })
+
+// A group posts the season of 2018 again, a file a week, and the one of the
+// 26th is one of them without a word that says so.
 test.each([
-  ['[Judas] Black Clover - S02E13.mkv', 'judas'],
-  ['[Naruto-Kun.Hu] Black Clover S2 - 13 [1080p].mkv', 'narutokunhu'],
-  ['Black.Clover.S02E13.1080p.CR.WEB-DL.H.264-VARYG.mkv', 'varyg'],
-  ['Black Clover S02E13 1080p CR WEB-DL-VARYG (Multi-Subs)', 'varyg'],
-  ['Black Clover S02E13 1080p WEB-DL.mkv', null],
-  ['Black Clover S02E13.mkv', null],
-])('The group of %s is %s', (title, group) => {
-  expect(releaseGroup(title)).toBe(group)
+  '[Group] Black Clover - S02E12 (063) (2018) BD.mkv',
+  '[Group] Black Clover - S02E12 (2018).mkv',
+  '[Group] Black Clover (2018) - S02E12.mkv',
+  '[Group] Black Clover - S02E12 (063).mkv',
+  '[Group] Black Clover - S02E12 (63).mkv',
+  '[Group] Black Clover - S02E12 [63].mkv',
+  '[Group] Black Clover - S02E12 - 063.mkv',
+  '[Group] Black Clover - S02E12 E063.mkv',
+  '[Group] Black Clover - S02E12 (064).mkv',
+  '[Group] Black Clover - S02E12 (62).mkv',
+  '[Group] Black Clover - S02E12 OVA.mkv',
+  '[Group] Black Clover - S02E12 Special.mkv',
+  '[Group] Black Clover - S2 - 12 (063).mkv',
+])('%s is not the one before', (title) => {
+  expect(accepted([now, named(title, '2026-12-19T16:00Z')])).toEqual([])
+  // Nor is its group believed for another file of that week.
+  const clean = release(before.title, '2026-12-20', { hash: 'c'.repeat(40) })
+  expect(accepted([now, named(title, '2026-12-19'), clean])).toEqual([])
+})
+
+test.each([
+  '[Group] Black Clover (2017) - S02E12.mkv',
+  '[Group] Black Clover - S02E12 (182).mkv',
+  '[Group] Black Clover - S02E12 [1080p][HEVC 10bit].mkv',
+  '[Group] Black Clover - S02E12v2.mkv',
+  '[Group] Black Clover S2 - 12 [1080p].mkv',
+])('%s is the one before', (title) => {
+  expect(accepted([now, named(title, '2026-12-19T16:00Z')])).toHaveLength(1)
+})
+
+test.each([
+  ['[Group] Black Clover - S02E13 (2018).mkv', '2026-12-26', false],
+  ['[Group] Black Clover - S02E11 (062).mkv', '2026-12-18', false],
+  ['[Group] Black Clover - S02E20.mkv', '2026-12-24', false],
+  ['[Group] Black Clover - 063.mkv', '2026-12-19', false],
+  ['[Group] Black Clover S02 [1080p].mkv', '2026-12-22', false],
+  ['[Group] Black Clover (2018) [Batch]', '2026-12-22', false],
+  // Long before, by others, or the newer season itself.
+  ['[Group] Black Clover - S02E13 (2018).mkv', '2018-12-25', true],
+  ['[Other] Black Clover - S02E13 (2018).mkv', '2026-12-26', true],
+  ['[Group] Black Clover - S02E11.mkv', '2026-12-18', true],
+  ['[Group] Black Clover - S02E14.mkv', '2027-01-02', true],
+  ['[Group] Black Clover - 182.mkv', '2026-12-19', true],
+])('The group beside %s of %s is believed: %s', (title, date, believed) => {
+  const beside = release(title, date, { hash: 'c'.repeat(40) })
+  expect(accepted([now, before, beside]).length > 0).toBe(believed)
+})
+
+test('Two files that name no group, or only a tag, are of strangers', () => {
+  for (const [first, second] of [
+    ['Black Clover - S02E12.mkv', 'Black Clover - S02E13.mkv'],
+    [
+      'Black Clover S02E12 1080p x264-Tsundere-Raws.mkv',
+      'Black Clover S02E13 1080p x264-Erai-Raws.mkv',
+    ],
+    ['[1080p] Black Clover - S02E12.mkv', '[1080p] Black Clover - S02E13.mkv'],
+    [
+      'Black Clover S02E12 1080p Dual-Audio.mkv',
+      'Black Clover S02E13 1080p Dual-Audio.mkv',
+    ],
+  ] as const) {
+    const old = named(first, '2026-12-19T16:00Z')
+    const file = release(second, '2026-12-26T18:00Z')
+    expect(accepted([file, old], stream(second))).toEqual([])
+  }
+})
+
+test('A count that one source has decides over the sizes', () => {
+  const nyaa = { ...now, source: 'nyaa' as const, files: null, size: 1 }
+  expect(accepted([now, nyaa, before])).toHaveLength(1)
+  const close = { ...nyaa, size: SIZE }
+  expect(accepted([{ ...now, files: 2 }, close, before])).toEqual([])
+})
+
+test('An endless name is refused at once', () => {
+  const long = NAME + ' '.repeat(40_000) + 'x'
+  const started = performance.now()
+  expect(accepted([now, before], stream(long))).toEqual([])
+  expect(accepted([release(long, '2026-12-26'), before])).toEqual([])
+  expect(performance.now() - started).toBeLessThan(200)
 })

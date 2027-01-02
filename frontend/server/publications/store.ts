@@ -88,7 +88,8 @@ export const releasesOf = (show: string) =>
     [],
   )
 
-/** When `search` was last answered. */
+/** When `search` was last answered: 0 if never, and Infinity when the store
+ * cannot say, so that nothing is asked for that it could not keep. */
 export const answeredAt = (search: string) =>
   withStore(
     (db) =>
@@ -96,18 +97,22 @@ export const answeredAt = (search: string) =>
         db
           .prepare('SELECT answered FROM searches WHERE search = ?')
           .get(search) as { answered: number } | undefined
-      )?.answered,
-    undefined,
+      )?.answered ?? 0,
+    Infinity,
   )
 
+/** Whether they were kept. A date already kept stays as it is, and takes the
+ * size and the count of files it lacked. */
 export function keepReleases(
   search: string,
   releases: readonly PublishedRelease[],
 ) {
-  withStore((db) => {
+  return withStore((db) => {
     const keep = db.prepare(
       `INSERT INTO releases VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (source, hash) DO NOTHING`,
+       ON CONFLICT (source, hash) DO UPDATE SET
+         size = coalesce(size, excluded.size),
+         files = coalesce(files, excluded.files)`,
     )
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -122,9 +127,10 @@ export function keepReleases(
         Date.now(),
       )
       db.exec('COMMIT')
+      return true
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
     }
-  }, undefined)
+  }, false)
 }

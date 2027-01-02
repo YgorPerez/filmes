@@ -1,4 +1,7 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { stremioAddon } from '../addons/stremio'
 import { forgetOutsideFailures } from '../outside-failure'
 import { discoverUntil, forgetAddonAnswers } from '../sources'
@@ -19,6 +22,15 @@ const chosen = {
     previousAirDate: '2026-12-19',
   },
 }
+/** How many bytes of an endless answer were taken. */
+let read = 0
+const endless = () =>
+  new ReadableStream<Uint8Array>({
+    pull(to) {
+      read += 65_536
+      to.enqueue(new Uint8Array(65_536))
+    },
+  })
 const addon = stremioAddon('offline', 'https://addon.test/')
 let asked: { source: string; words: string; at: number; agent: unknown }[] = []
 type Answer = (url: string) => Response | Promise<Response>
@@ -29,6 +41,7 @@ beforeEach(() => {
   vi.stubEnv('FILMES_GRAVACOES', undefined)
   vi.stubEnv('FILMES_PUBLICATIONS', undefined)
   asked = []
+  read = 0
   answers = {}
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     if (input.startsWith('https://addon.test/'))
@@ -208,6 +221,68 @@ test.each<[string, Answer, string]>([
   },
 )
 
+test.each<[string, () => Response, string]>([
+  ['too long', () => new Response(endless()), 'malformed'],
+  ['elsewhere', () => Response.redirect('https://else.test/'), 'status 302'],
+])('An answer that is %s is refused', async (_, answer, kind) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  answers = { nyaa: answer, animetosho: answer }
+  await play()
+  await settle()
+  expect(asked).toHaveLength(2)
+  expect(read).toBeLessThan(5 * 1024 * 1024)
+  expect(warn).toHaveBeenCalledWith('outside: nyaa publications: ' + kind)
+})
+
+test('A bad row is left out alone, and a late count is taken', async () => {
+  const row = (more: object) => ({
+    info_hash: 'a'.repeat(40),
+    title: '[G] Black Clover - S02E13.mkv',
+    timestamp: 1_798_300_000.5,
+    total_size: 500.5,
+    num_files: null,
+    ...more,
+  })
+  let rows: unknown[] = [
+    row({ info_hash: 'short' }),
+    row({ info_hash: 'b'.repeat(40), timestamp: 1e300 }),
+    row({ info_hash: 'c'.repeat(40), title: 'x'.repeat(301) }),
+    null,
+    row({}),
+  ]
+  answers.animetosho = () => Response.json(rows)
+  vi.stubEnv('FILMES_PUBLICATIONS_OFF', 'nyaa')
+  await play()
+  await settle()
+  expect(releasesOf('black clover')).toMatchObject([{ files: null, size: 501 }])
+  const [{ published } = { published: 0 }] = releasesOf('black clover')
+  rows = [row({ timestamp: 5, num_files: 2 })]
+  await settle(60 * MINUTE)
+  await play()
+  await settle()
+  expect(releasesOf('black clover')).toMatchObject([{ files: 2, published }])
+})
+
+test('What cannot be saved rests the source as a refusal does', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const folder = tempFolder('publications-')
+  const path = join(folder, 'publications.sqlite')
+  vi.stubEnv('FILMES_PUBLICATIONS', path)
+  releasesOf('black clover')
+  {
+    using db = new DatabaseSync(path)
+    db.exec(`CREATE TRIGGER full BEFORE INSERT ON searches
+      BEGIN SELECT RAISE(ABORT, 'full'); END`)
+  }
+  for (let i = 0; i < 4; i++) {
+    await play()
+    await settle(MINUTE)
+  }
+  expect(asked).toHaveLength(2)
+  expect(warn).toHaveBeenCalled()
+  closePublications()
+})
+
 test('A source that is off is not asked', async () => {
   vi.stubEnv('FILMES_PUBLICATIONS_OFF', 'animetosho')
   await play()
@@ -227,6 +302,8 @@ test('A store that cannot open leaves the files unproved', async () => {
   expect(await play()).toEqual([])
   await settle()
   expect(await play()).toEqual([])
+  // Nothing is asked that could not be kept.
+  expect(asked).toEqual([])
   expect(warn).toHaveBeenCalled()
 })
 

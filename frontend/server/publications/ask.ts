@@ -6,6 +6,8 @@
 // `/download`. AnimeTosho offers its feeds as an API. A request carries the
 // name of the show and the number of the episode, and nothing else.
 import { AnswerError, outsideFailed, successful } from '../outside-failure'
+import { headerBytes } from '../public-fetch'
+import { LONGEST_TITLE } from './group'
 import {
   answeredAt,
   keepReleases,
@@ -16,6 +18,8 @@ import {
 
 const AGENT = 'Mozilla/5.0 (compatible; release-dates/1.0)'
 const TIMEOUT_MS = 20_000
+/** Ten times the largest answer seen, of 75 releases. */
+const MAX_BYTES = 2 * 1024 * 1024
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 /** How long a source is left alone after a failure, twice as long at each one
@@ -34,7 +38,7 @@ const UNITS = ['Bytes', 'KiB', 'MiB', 'GiB', 'TiB']
 function bytesOf(text = '') {
   const [amount, unit = ''] = text.split(' ')
   const power = UNITS.indexOf(unit)
-  return power < 0 ? null : Math.round(Number(amount) * 1024 ** power)
+  return power < 0 ? null : count(Number(amount) * 1024 ** power)
 }
 
 const ENTITIES: Record<string, string> = {
@@ -76,7 +80,23 @@ function nyaaReleases(feed: string): PublishedRelease[] {
 }
 
 const count = (value: unknown) =>
-  typeof value === 'number' && value > 0 ? value : null
+  typeof value === 'number' && value > 0 && value < Number.MAX_SAFE_INTEGER
+    ? Math.round(value)
+    : null
+
+/** What the store takes: one row that is not so is left out alone. */
+const isSound = ({ hash, title, published }: PublishedRelease) =>
+  /^[\da-f]{40}$/.test(hash) &&
+  title.length <= LONGEST_TITLE &&
+  Number.isSafeInteger(published)
+
+/** The text of a whole answer. A redirect is no success: neither source has
+ * one, and it would lead elsewhere. */
+async function textOf(reply: Response) {
+  const bytes = await headerBytes(successful(reply), MAX_BYTES + 1)
+  if (!bytes || bytes.length > MAX_BYTES) throw new AnswerError('malformed')
+  return new TextDecoder().decode(bytes)
+}
 
 function toshoReleases(body: string): PublishedRelease[] {
   const rows: unknown = JSON.parse(body)
@@ -158,7 +178,12 @@ export function forgetPublicationRequests() {
 
 /** The seconds a refusal asks for. A date, or nothing, leaves our own rest. */
 const askedRest = (reply: Response) =>
-  (Number(reply.headers.get('retry-after')) || 0) * 1000
+  Math.min((Number(reply.headers.get('retry-after')) || 0) * 1000, 7 * DAY)
+
+function rest(line: Line, asked = 0) {
+  const ours = Math.min(REST * 2 ** line.failures++, LONGEST_REST)
+  line.restsUntil = Date.now() + Math.max(ours, asked)
+}
 
 async function request(source: PublicationSource, words: string, line: Line) {
   const { address, read } = PLACES[source]
@@ -166,15 +191,17 @@ async function request(source: PublicationSource, words: string, line: Line) {
   try {
     const reply = await fetch(address(encodeURIComponent(words)), {
       headers: { 'User-Agent': AGENT },
+      redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     asked = askedRest(reply)
-    keepReleases(source + ' ' + words, read(await successful(reply).text()))
-    line.failures = 0
+    const releases = read(await textOf(reply)).filter(isSound)
+    // The store says in the log why it kept nothing.
+    if (keepReleases(source + ' ' + words, releases)) line.failures = 0
+    else rest(line)
   } catch (error) {
     outsideFailed(source, 'publications', error)
-    const rest = Math.min(REST * 2 ** line.failures++, LONGEST_REST)
-    line.restsUntil = Date.now() + Math.max(rest, asked)
+    rest(line, asked)
   }
 }
 
@@ -219,7 +246,7 @@ export function askPublications(
     for (const number of [episode, episode - 1])
       for (const code of PLACES[source].codes(season, number)) {
         const words = show + ' ' + code
-        const last = answeredAt(source + ' ' + words) ?? 0
+        const last = answeredAt(source + ' ' + words)
         if (Date.now() - last >= again) enqueue(source, words)
       }
   }

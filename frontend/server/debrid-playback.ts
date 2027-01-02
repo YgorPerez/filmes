@@ -117,6 +117,7 @@ import {
   searchesFor,
   type SideSearch,
 } from './side-search'
+import { mayBeProved } from './publications/proof'
 import { sourceNumbers } from './source-numbers'
 import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
@@ -480,7 +481,9 @@ export async function torrentSources(
       // What is read of a file may move it in the play's next list (#5014).
       list.keep(
         choices,
-        list.waiting > 0 || mayLackDecoder(options.capabilities),
+        list.waiting > 0 ||
+          mayLackDecoder(options.capabilities) ||
+          mayBeProved(media),
       )
       return {
         choices,
@@ -2451,7 +2454,8 @@ async function rankedCandidates(
       time,
       search,
     )
-  list.keep(counted.files, list.waiting > 0)
+  // A date may also come between two requests (#6362).
+  list.keep(counted.files, list.waiting > 0 || mayBeProved(media))
   return counted
 }
 type List = Awaited<ReturnType<typeof numberedList>>
