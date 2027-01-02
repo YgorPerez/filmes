@@ -6,6 +6,7 @@ import {
   type DebridKey,
   type DeviceStatuses,
 } from './administration'
+import type { Approval } from './approval-qr'
 import {
   debridSaved,
   ENTER_WORDS,
@@ -155,16 +156,24 @@ function casa(
   }
 }
 
+const APPROVAL: Approval = {
+  url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${CODE}#tvs`,
+  qr: QR,
+}
+
 function Administrar({
   television,
   section,
   keys = CASA.debridKeys!,
   lent,
+  ask,
 }: {
   television: boolean
   section?: string
   keys?: readonly DebridKey[]
   lent?: Lent
+  /** The page opened without its QR, and asks for it. */
+  ask?: () => Promise<Approval | undefined>
 }) {
   const [server] = useState(() => casa(keys, lent))
   return (
@@ -173,10 +182,8 @@ function Administrar({
         account={ACCOUNT}
         id="3f2a9c0d1e4b7f3a"
         code={CODE}
-        approval={{
-          url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${CODE}#tvs`,
-          qr: QR,
-        }}
+        approval={ask ? undefined : APPROVAL}
+        askApproval={ask}
         path="/casas/casa-moreira#tvs"
         part={section}
         managers={managersLine(HOUSEHOLD.members, 'ana')}
@@ -239,6 +246,26 @@ async function removeDono(play: Play) {
 export const PhonePart = {
   ...phone,
   render: () => <Administrar television={false} section="Coleção" />,
+}
+
+let arrive: (approval: Approval) => void
+const late = () =>
+  new Promise<Approval>((resolve) => {
+    arrive = resolve
+  })
+
+/** The phone opens the page before its QR comes (#4871): the code is behind
+ * its link, and the QR takes its place. */
+export const PhoneLateQr = {
+  ...phone,
+  render: () => <Administrar television={false} ask={late} />,
+  play: async ({ canvas }: Play) => {
+    canvas.getByText('Mostrar o código')
+    canvas.getByText('Já autorizei')
+    arrive(APPROVAL)
+    await canvas.findByText('Autorizar neste celular')
+    await canvas.findByText('Não consigo ler o QR')
+  },
 }
 
 /** The part she tapped on the Casa opens alone (#2988). */

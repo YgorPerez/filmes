@@ -549,6 +549,7 @@ export function Manage({
             <>
               {managers && <Text className={body}>{managers}</Text>}
               <ApprovalQr
+                key={code}
                 {...approvalProps}
                 primary={!personal || television}
               />
@@ -609,10 +610,10 @@ export function Manage({
                 opened && !television ? (
                   <>
                     {signIn}
-                    {manual && <ApprovalQr {...approvalProps} />}
+                    {manual && <ApprovalQr key={code} {...approvalProps} />}
                   </>
                 ) : (
-                  <ApprovalQr {...approvalProps} />
+                  <ApprovalQr key={code} {...approvalProps} />
                 )
               }
               origin={origin}
