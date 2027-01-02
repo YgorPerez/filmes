@@ -3,7 +3,7 @@
 // with the login they were played in. Apart from the outbox: every page of the
 // site loads this, and only a player the rest.
 import { measure, notMeasured } from './playback-start-guard.ts'
-import { PAGE_PROFILE } from './web-profile.ts'
+import { PAGE_ACCESS, PAGE_PROFILE } from './web-profile.ts'
 
 export type PendingStore = Pick<
   Storage,
@@ -41,8 +41,9 @@ export function pendingKeys(storage: PendingStore) {
   return keys
 }
 
-/** A value is when it was kept, then the report. The browser lists its keys in
- * no order of ours. What an older tab kept has no time, and counts as older. */
+/** A value is when it was kept, on the site whose it is (`Player`), then the
+ * report. The browser lists its keys in no order of ours. What an older tab
+ * kept has no time, and counts as older. */
 export const keptAt = (body: string | null) => Number.parseInt(body ?? '') || 0
 export const reportIn = (body: string): unknown =>
   JSON.parse(body.slice(body.indexOf('{')))
@@ -131,49 +132,71 @@ async function tryOnce(
   clearTimeout(timer)
 }
 
-/** Signing out, or a login that ended: nothing of it stays, whatever the
- * network says. `post` gets one try of each, and the page waits for it a
- * second at most. */
-export async function forgetStarts(
+/** A login that ended: nothing of it stays. */
+export function forgetStarts(
   scopes: readonly StartScope[],
   storage: PendingStore | undefined,
-  post?: Post,
 ) {
-  const left = measure(() => {
+  measure(() => {
     if (!storage) return
     for (const scope of scopes) storage.removeItem(LOGIN + scope)
-    const gone = leftIn(scopes, storage)
-    // Also the ones with nothing in them.
     for (const key of pendingKeys(storage))
       if (scopes.some((each) => key.split('.')[2] === each))
         storage.removeItem(key)
-    return gone
   })
-  if (post && left) await tryOnce(left, post)
 }
 
-/** Whose starts wait in this browser, by slug. "Quem vai assistir?" opens
- * nobody, and leaves them to who picks: herself, or another. */
-const PERSON = 'finder.starts-of'
+/** On the site, who played and the login it was in: `<access>|<slug>`. The
+ * access is the mark the server draws in each page (`startsAccess`), which
+ * opens nothing. Each start has its own, so what waits is sent only by the
+ * same two, whatever page came between. */
+type Player = string
+/** Whose the browser is now. */
+const PLAYER = 'finder.starts-of'
 const SITE: readonly StartScope[] = ['site', 'shared']
+export const isSite = (scope: StartScope) => SITE.includes(scope)
 
-/** By what a start is sent from a page of the site: the profile it was played
- * in, which the site refuses while another is open, or the Casa this browser
- * entered, whose access is the same in every profile. */
-function sitePost(by: { person: string | undefined } | 'casa'): Post {
-  const person = by === 'casa' ? undefined : by.person
+/** Of the page's own login. Undefined where it has none, and on the server. */
+export const pageAccess = () =>
+  globalThis.document?.documentElement.dataset.access
+const accessOf = (player: Player) => player.slice(0, player.indexOf('|'))
+const personOf = (player: Player) => player.slice(player.indexOf('|') + 1)
+/** '' for one kept before it said so. */
+export const playerIn = (body: string): Player =>
+  body.slice(0, body.indexOf('{')).replace(/^\d*\|?/, '')
+
+/** Who this page opened, which another tab may have changed since. */
+let here: Player | undefined
+export const playerHere = () => here
+/** Whose the browser is, when it is in this page's login. */
+function playerNow(storage: PendingStore): Player | undefined {
+  const player = storage.getItem(PLAYER)
+  return player?.includes('|') && accessOf(player) === pageAccess()
+    ? player
+    : undefined
+}
+/** Whether another opened the site in this browser after `player`. */
+export function replaced(player: Player, storage: PendingStore | undefined) {
+  const now = measure(() => storage?.getItem(PLAYER))
+  return !!now && now !== player
+}
+
+/** How a start of `player` is sent: by the profile it was played in, which the
+ * site refuses while another is open, or by the Casa this browser entered
+ * (`casa`), whose access is the same in every profile. */
+function sitePost(player: Player, casa = false): Post {
   let room = KEEPALIVE_ROOM
   return async (scope, start) => {
     const body = JSON.stringify({ start })
     room -= body.length
-    const casa = by === 'casa' || scope === 'shared'
     const { ok, status } = await fetch(
-      `/api/${casa ? 'casa' : 'tv'}/desfecho`,
+      `/api/${casa || scope === 'shared' ? 'casa' : 'tv'}/desfecho`,
       {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(person && { [PAGE_PROFILE]: person }),
+          [PAGE_ACCESS]: accessOf(player),
+          ...(!casa && { [PAGE_PROFILE]: personOf(player) }),
         },
         body,
         keepalive: room > 0,
@@ -185,13 +208,23 @@ function sitePost(by: { person: string | undefined } | 'casa'): Post {
   }
 }
 
-/** Signing out of the site, whose browser has either login. */
-export const forgetSiteStarts = (storage: PendingStore | undefined) =>
-  forgetStarts(
-    SITE,
-    storage,
-    sitePost({ person: globalThis.document?.documentElement.dataset.profile }),
-  )
+/** What `player` left waiting. */
+const leftBy = (player: Player | undefined, storage: PendingStore) =>
+  player
+    ? leftIn(SITE, storage).filter(({ body }) => playerIn(body) === player)
+    : []
+
+/** Signing out of the site, whose browser has either login: nothing stays,
+ * whatever the network says. Who signs out gets one try of each, and the page
+ * waits for it a second at most. */
+export async function forgetSiteStarts(storage: PendingStore | undefined) {
+  if (!storage) return
+  const player = measure(() => playerNow(storage))
+  const left = measure(() => leftBy(player, storage)) ?? []
+  forgetStarts(SITE, storage)
+  measure(() => storage.removeItem(PLAYER))
+  if (player) await tryOnce(left, sitePost(player))
+}
 
 /** Before a change to `next`'s profile, while the one they were played in can
  * still send them. What is not told stays: the change may be refused. */
@@ -199,10 +232,10 @@ export async function tellStartsBefore(
   next: string | undefined,
   storage: PendingStore | undefined,
 ) {
-  const person = measure(() => storage?.getItem(PERSON))
-  if (!storage || !person || person === next) return
-  const left = measure(() => leftIn(SITE, storage)) ?? []
-  await tryOnce(left, sitePost({ person }), ({ key, body }) =>
+  const player = storage && measure(() => playerNow(storage))
+  if (!player || personOf(player) === next) return
+  const left = measure(() => leftBy(player, storage)) ?? []
+  await tryOnce(left, sitePost(player), ({ key, body }) =>
     measure(() => {
       // A player still open may have said more since.
       if (storage.getItem(key) === body) storage.removeItem(key)
@@ -210,19 +243,29 @@ export async function tellStartsBefore(
   )
 }
 
-/** `person`'s profile is open: nothing of another's stays. The Casa's own
- * browser opens a profile by its address alone, with nothing before it, and
- * may send them here. */
+/** `person`'s profile is open: nothing stays but what she played in this
+ * login. The Casa's own browser opens a profile by its address alone, with
+ * nothing before it: what the last one played in this same stay is sent here. */
 export function startsOf(
   person: string,
   storage: PendingStore | undefined,
   casa: boolean,
 ) {
+  const access = pageAccess()
+  const player = (here = access && `${access}|${person}`)
   measure(() => {
-    const before = storage?.getItem(PERSON)
-    if (before === person) return
-    if (before)
-      void forgetStarts(SITE, storage, casa ? sitePost('casa') : undefined)
-    storage?.setItem(PERSON, person)
+    if (!storage) return
+    const before = playerNow(storage)
+    const last =
+      casa && before && before !== player ? leftBy(before, storage) : []
+    for (const key of pendingKeys(storage))
+      if (
+        SITE.some((each) => key.split('.')[2] === each) &&
+        (!player || playerIn(storage.getItem(key) ?? '') !== player)
+      )
+        storage.removeItem(key)
+    if (before) void tryOnce(last, sitePost(before, true))
+    if (player) storage.setItem(PLAYER, player)
+    else storage.removeItem(PLAYER)
   })
 }

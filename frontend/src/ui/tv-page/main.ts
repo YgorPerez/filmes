@@ -146,7 +146,8 @@ async function browses(page: Page) {
       continue
     }
     // The Casa took this TV out, so its access sends nothing more.
-    await Promise.all([forgetStarts(['tv'], kept), forgetTvCodes()])
+    forgetStarts(['tv'], kept)
+    await forgetTvCodes()
     if (confirmed) return show.forgetful()
     confirmed =
       (await pairing(

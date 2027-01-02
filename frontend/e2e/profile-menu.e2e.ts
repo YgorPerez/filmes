@@ -317,6 +317,64 @@ test('the menu opens and closes as the mouse goes down, and stays so as it comes
   }
 })
 
+/** Each start this page sends from here on. */
+function startsSent(page: Page) {
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/desfecho')) sent.push(request.url())
+  })
+  return sent
+}
+
+test('a play of a Conta whose login ended never leaves by a Casa entered after it', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setSystemTime(SITE_DAY)
+  const casa = await ownCasa()
+  const { bruno, teo } = casa
+  await loginAs(page, bruno.email)
+  await page.goto('/voce')
+  await isOf(page, bruno.person)
+  await keepStart(page, 'site')
+  // It ends by itself, and nobody passes by /entrar.
+  await context.clearCookies()
+  const sent = startsSent(page)
+  await enterCasa(page, casa)
+  expect(await startsKept(page)).toHaveLength(1)
+  await page.goto('/perfis?pessoa=' + teo.person)
+  await reactHydrated(page.getByRole('link', { name: 'Você', exact: true }))
+  expect(await startsKept(page)).toEqual([])
+  await page.goto('/voce')
+  await isOf(page, teo.person)
+  expect(sent).toEqual([])
+})
+
+test('a play in a Casa is not of the next face after someone passed by /entrar', async ({
+  page,
+}) => {
+  await page.clock.setSystemTime(SITE_DAY)
+  const casa = await ownCasa()
+  const { iara, teo } = casa
+  await enterCasa(page, casa)
+  await page.goto('/perfis?pessoa=' + teo.person)
+  await reactHydrated(page.getByRole('link', { name: 'Você', exact: true }))
+  await keepStart(page, 'shared')
+  const sent = startsSent(page)
+  await page.goto('/entrar')
+  await page.goto('/perfis')
+  const other = page.getByRole('link', { name: face(iara.name) })
+  await reactHydrated(other)
+  expect(await startsKept(page)).toHaveLength(1)
+  await other.click()
+  await onCasaPage(page, iara.person)
+  await expect.poll(() => startsKept(page)).toEqual([])
+  // Her player opens with the page, and finds nothing to send.
+  await page.goto(`/perfis?pessoa=${iara.person}&filme=tt9000104`)
+  await reactHydrated(page.getByRole('link', { name: 'Você', exact: true }))
+  expect(sent).toEqual([])
+})
+
 test('in a Casa’s browser a face sends what the last one played, and the next player is hers', async ({
   page,
 }) => {

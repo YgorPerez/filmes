@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
   Asset,
@@ -22,6 +22,7 @@ import {
   viewerTheme,
 } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { notePageAccess, pageAccess } from '#/content/page-access'
 import { followPlayTaps } from '#/ui/play-now'
 import { ProfileRefusals } from '#/ui/profile-refusals'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -95,6 +96,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // site's address is every page's, for its link preview (#1994): a page's
   // `head` reads it as `match.context.origin`.
   beforeLoad: async ({ context: { queryClient }, location, preload }) => {
+    await notePageAccess(queryClient)
     const [owner, origin] = await Promise.all([
       queryClient.ensureQueryData(ownerQuery),
       siteOrigin(),
@@ -232,6 +234,7 @@ function Document({
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const access = pageAccess(useQueryClient())
   const { person, cast, theme } = owner ?? {}
   const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
   const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
@@ -245,6 +248,7 @@ function Document({
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
       data-profile={person}
+      data-access={access}
       data-cast={cast}
       data-theme={viewerTheme(viewingPath(pathname), theme)}
       suppressHydrationWarning

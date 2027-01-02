@@ -25,7 +25,8 @@ import { notMeasured } from './playback-start-guard.ts'
 import { playbackTimeline } from './playback-timeline.ts'
 import { startOutbox } from './playback-start-outbox.ts'
 import { MOST_TOLD } from './playback-start-validation.ts'
-import { siteFetch } from './web-profile.ts'
+import { pageAccess } from './pending-starts.ts'
+import { PAGE_ACCESS, siteFetch } from './web-profile.ts'
 
 export { startOutbox, MOST_TOLD }
 export {
@@ -203,13 +204,17 @@ export function tellStart(
 /** Sends a report from a page of the site; `shared`, from a browser that
  * entered with the Casa's password. It may be the last thing the page does,
  * and never fails the film. */
-export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) =>
-  startOutbox(
+export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) => {
+  const access = pageAccess()
+  return startOutbox(
     shared ? 'shared' : 'site',
     async (report: StartReport): Promise<boolean> => {
       const said = await siteFetch(`/api/${shared ? 'casa' : 'tv'}/desfecho`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(access && { [PAGE_ACCESS]: access }),
+        },
         body: JSON.stringify({ start: report }),
         keepalive: true,
         redirect: 'error',
@@ -222,3 +227,4 @@ export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) =>
       return isTold(typeof said === 'number' ? said : undefined)
     },
   )
+}

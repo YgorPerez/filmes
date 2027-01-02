@@ -49,6 +49,6 @@ function LoginPage() {
   const { recusa, conta, voltar } = Route.useSearch()
   // Reached from a page whose login ended. Loaded by itself, this page runs
   // `FORGET_SITE_STARTS` in the place of this.
-  useEffect(() => void forgetStarts(['site'], openStorage() ?? undefined), [])
+  useEffect(() => forgetStarts(['site'], openStorage() ?? undefined), [])
   return <Login refusal={recusa} deleted={conta === 'excluida'} back={voltar} />
 }

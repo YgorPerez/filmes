@@ -221,6 +221,11 @@ void test('the site sends it alone, also from a page being closed', async (t) =>
   assert.equal(asked[0]?.init?.body, JSON.stringify({ start: report }))
 })
 
+void test('the server draws the player, with no page to send from', () => {
+  assert.equal(typeof sendWebStart(), 'function')
+  assert.equal(typeof sendWebStart({ shared: true }), 'function')
+})
+
 void test('a report that does not get there is said by its kind, and fails nothing', async (t) => {
   onSite(t)
   const warned = t.mock.method(console, 'warn', () => undefined)
@@ -277,7 +282,7 @@ void test('a crash before ACK preserves only the latest snapshot and drops expir
   const received: StartReport[] = []
   const restart = (day = '2026-11-20') =>
     startOutbox(
-      'site',
+      'tv',
       async (report) => {
         received.push(report)
         return true
@@ -393,7 +398,7 @@ void test('a tab from before this version deletes nothing of this one, and what 
   })
   const open = () =>
     startOutbox(
-      'site',
+      'tv',
       async ({ id }) => {
         sent.push(id)
         return true
@@ -407,7 +412,7 @@ void test('a tab from before this version deletes nothing of this one, and what 
   const prefix = 'finder.pending-start.'
   assert.ok(![...stored.keys()].some((key) => key.startsWith(prefix)))
   const left = JSON.stringify(report(theirs))
-  storage.setItem(`${prefix}site.${theirs}.whole`, left)
+  storage.setItem(`${prefix}tv.${theirs}.whole`, left)
   await open().resumed
   assert.deepEqual(new Set(sent), new Set([mine, theirs]))
   assert.equal(waitingIn(stored).length, 0)
@@ -425,7 +430,7 @@ void test('a full outbox lets go of the oldest play, whatever the order of the b
     key: (index: number) => [...stored.keys()].sort()[index] ?? null,
   }
   const outbox = startOutbox(
-    'site',
+    'tv',
     async () => false,
     sorted,
     () => '2026-11-20',

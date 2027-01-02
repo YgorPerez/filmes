@@ -6,6 +6,7 @@ import {
   forgetSiteStarts,
   forgetStarts,
   FORGET_SITE_STARTS,
+  startsOf,
 } from './pending-starts.ts'
 import type { StartReport } from './playback-start.ts'
 import { startId, startOutbox } from './playback-start-report.ts'
@@ -22,6 +23,10 @@ function browser(t: TestContext) {
     setItem: (key: string, value: string) => void stored.set(key, value),
     removeItem: (key: string) => void stored.delete(key),
   }
+  const dataset = { access: 'conta-1' }
+  Object.assign(globalThis, { document: { documentElement: { dataset } } })
+  t.after(() => void Reflect.deleteProperty(globalThis, 'document'))
+  startsOf('vera', storage, false)
   const waiting = () =>
     [...stored.keys()].filter((key) => key.startsWith('finder.pending-start'))
   const warned = t.mock.method(console, 'warn', () => undefined)
@@ -102,7 +107,7 @@ void test('a tab left open keeps and sends nothing of the login that ended, nor 
     return false
   }
   const old = startOutbox('site', post('old'), storage)
-  await forgetStarts(['site'], storage)
+  forgetStarts(['site'], storage)
   // The server would only refuse it: `true`, so that no retry comes back.
   assert.equal(await old(played()), true)
   old.keep(played())

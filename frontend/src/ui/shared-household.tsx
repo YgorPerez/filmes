@@ -341,7 +341,7 @@ function accessError(error: string | undefined, message: string) {
 
 function SharedLogin({ erro, back }: { erro?: string; back?: string }) {
   // No Casa is open here: what the last one played is not for the next.
-  useEffect(() => void forgetStarts(['shared'], browserStorage()), [])
+  useEffect(() => forgetStarts(['shared'], browserStorage()), [])
   return (
     <div className={panel}>
       <h1 className="text-display font-stretch-condensed">

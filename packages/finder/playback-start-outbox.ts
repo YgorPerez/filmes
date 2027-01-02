@@ -3,11 +3,15 @@ import { measure, notMeasured } from './playback-start-guard.ts'
 import {
   current,
   deviceStorage,
+  isSite,
   keptAt,
   PENDING,
   PENDING_BEFORE,
   pendingKeys,
   type PendingStore,
+  playerHere,
+  playerIn,
+  replaced,
   reportIn,
   startsLogin,
   type StartScope,
@@ -22,7 +26,8 @@ type Pending = { report: StartReport; key: string; body: string }
 const LONGEST = 65536
 
 // One snapshot per play and Cast side. Never persist the transport or its
-// credentials. Resume only through a fresh transport for the same surface.
+// credentials. Resume only through a fresh transport for the same surface, and
+// on the site for the same profile in the same login.
 export function startOutbox(
   scope: StartScope,
   post: Post,
@@ -30,6 +35,8 @@ export function startOutbox(
   today = utcDay,
 ) {
   const login = startsLogin(scope, storage)
+  const player = isSite(scope) ? playerHere() : ''
+  const over = () => login.over() || (!!player && replaced(player, storage))
   const keyOf = (report: StartReport, under = PENDING) =>
     under +
     scope +
@@ -47,16 +54,19 @@ export function startOutbox(
         store.removeItem(key)
         continue
       }
-      reports.push({ key, body, report })
+      if (key.split('.')[2] !== scope) continue
+      if (playerIn(body) === player) reports.push({ key, body, report })
+      else store.removeItem(key)
     }
     return reports
   }
   function keep(report: StartReport) {
-    if (!storage || !login.kept || login.over()) return
+    if (!storage || player === undefined || !login.kept || over()) return
     if (!isReport(report) || !current(report, today())) return
     return measure(() => {
       const key = keyOf(report)
-      const body = Date.now() + JSON.stringify(report)
+      const body =
+        Date.now() + (player && '|' + player) + JSON.stringify(report)
       if (body.length > LONGEST) return
       const pending = pendingKeys(storage).filter((other) => other !== key)
       if (pending.length >= 16) {
@@ -107,7 +117,7 @@ export function startOutbox(
   }
   async function drain() {
     // Whoever signed in since sends nothing of hers.
-    if (!storage || login.over()) return
+    if (!storage || player === undefined || over()) return
     const pending = measure(() => waiting(storage)) ?? []
     for (const entry of pending) {
       if (
@@ -125,7 +135,7 @@ export function startOutbox(
     if (!isReport(report) || (report.timeline && !current(report, today())))
       return false
     // Nobody to tell: no try of this page comes back for it.
-    if (login.over()) return true
+    if (over()) return true
     const entry = keep(report)
     return entry ? deliver(entry) : post(report)
   }
