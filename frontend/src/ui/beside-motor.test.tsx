@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 // Beside the Motor, a file the browser opens by itself plays as it is, and the
 // Motor takes it over when that fails (#6014).
-import { usePlayer } from '@filmes/finder/web-player'
+import {
+  useKeptThumbnails,
+  usePlayer,
+  useSeekThumbnails,
+} from '@filmes/finder/web-player'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { filmingVideo } from './filming-video.fixture'
@@ -135,6 +139,39 @@ it('plays the link as it is, and the Motor converts nothing', async () => {
   expect(player.current.source?.url).toBe(LINK)
   expect(asked.some(({ url }) => url.startsWith('hlsv2/'))).toBe(false)
   expect(resolved()).toHaveLength(1)
+})
+
+it('the seek bar still has the frames of the Motor while the browser plays the MKV by itself', async () => {
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const player = await open()
+  const { source } = player.current
+  expect(source).toMatchObject({ container: 'direct', file: LINK })
+  const plain = fetch
+  const sheets: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.startsWith(MOTOR + 'filmes/thumbnails')) return plain(url, init)
+    sheets.push(new URL(url).searchParams.get('src')!)
+    return Response.json({ key: 'k', interval: 60, ready: [0, 1], done: true })
+  })
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    duration: { value: 6000 },
+    buffered: { value: { length: 1, start: () => 0, end: () => 60 } },
+  })
+  const { result } = renderHook(() =>
+    useSeekThumbnails(
+      video,
+      source!.file ?? source!.url,
+      6000,
+      useKeptThumbnails('film'),
+    ),
+  )
+  await waitFor(() =>
+    expect(result.current.map(({ startTime }) => startTime)).toEqual([0, 60]),
+  )
+  expect(sheets).toEqual([LINK])
+  expect(asked.some(({ url }) => url.startsWith('hlsv2/'))).toBe(false)
 })
 
 it('is converted as before when the server proves nothing', async () => {

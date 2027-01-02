@@ -61,6 +61,10 @@ function preparing(candidates: Candidate[]) {
   return { candidates, prepare, started, aborted, ready, fail }
 }
 
+/** A and C have the 1080p that a play needs; B, D and E do not. */
+const heightOf = ({ name }: Candidate) =>
+  name.startsWith('UHD') ? 2160 : /^(HD|A|C)/.test(name) ? 1080 : 720
+
 function race(
   sources: ReturnType<typeof preparing>,
   clock: ReturnType<typeof fakeClock>,
@@ -72,7 +76,8 @@ function race(
   const done = raceSources<Candidate, string>({
     candidates: sources.candidates,
     prepare: sources.prepare,
-    sameLanguage: (a, b) => a.language === b.language,
+    height: heightOf,
+    hers: (c) => c.language === 'de',
     timers: clock.timers,
     ...more,
   }).then(
@@ -91,12 +96,79 @@ function race(
   }
 }
 
-void test('episode preparation shares the tap deadline and replaces a refusal immediately', async () => {
+void test('a ready 1080p starts at once while a better 4K still prepares, and its late answer changes nothing', async () => {
   const clock = fakeClock()
-  const sources = preparing(['HD', 'UHD', 'UHD2'].map(de))
+  const sources = preparing(['UHD', 'HD'].map(de))
+  const play = race(sources, clock)
+  await settle()
+  await clock.advance(700)
+  await sources.ready('HD')
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:HD',
+    at: 700,
+    error: undefined,
+  })
+  assert.deepEqual(sources.aborted, ['UHD'])
+  await sources.ready('UHD')
+  assert.equal(play.result().winner, 'url:HD')
+})
+
+void test('a ready 720p still gives a better one its five seconds', async () => {
+  const clock = fakeClock()
+  const sources = preparing(['HD', 'SD'].map(de))
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('SD')
+  await clock.advance(4999)
+  assert.equal(play.result().winner, undefined)
+  await clock.advance(1)
+  assert.equal(play.result().winner, 'url:SD')
+})
+
+void test('a ready 1080p in another language still waits for a better one in hers', async () => {
+  for (const episode of [undefined, true]) {
+    const clock = fakeClock()
+    const sources = preparing([de('UHD'), { name: 'HD', language: 'en' }])
+    const play = race(sources, clock, {
+      episode: episode && { elapsed: clock.now },
+    })
+    await settle()
+    await sources.ready('HD')
+    await clock.advance(7000)
+    assert.equal(play.result().winner, undefined)
+    await sources.fail('UHD')
+    await play.done
+    assert.equal(play.result().winner, 'url:HD')
+  }
+})
+
+void test('an episode prepares a 1080p beside the 4K and starts it at once', async () => {
+  const clock = fakeClock()
+  const sources = preparing(['UHD', 'UHD2', 'HD'].map(de))
   await clock.advance(1000)
   const play = race(sources, clock, {
-    episode: { elapsed: clock.now, uhd: (c) => c.name.startsWith('UHD') },
+    episode: { elapsed: clock.now },
+  })
+  // No slot waits behind a 4K that says nothing.
+  assert.deepEqual(sources.started, ['UHD', 'HD'])
+  await clock.advance(400)
+  await sources.ready('HD')
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:HD',
+    at: 1400,
+    error: undefined,
+  })
+  assert.deepEqual(sources.aborted, ['UHD'])
+})
+
+void test('an episode below 1080p still waits for the 4K until eight seconds from the tap', async () => {
+  const clock = fakeClock()
+  const sources = preparing(['SD', 'UHD', 'UHD2'].map(de))
+  await clock.advance(1000)
+  const play = race(sources, clock, {
+    episode: { elapsed: clock.now },
   })
   assert.deepEqual(sources.started, ['UHD'])
   await clock.advance(1999)
@@ -104,11 +176,11 @@ void test('episode preparation shares the tap deadline and replaces a refusal im
   await clock.advance(1)
   assert.deepEqual(sources.started, ['UHD', 'UHD2'])
   await sources.fail('UHD2')
-  await sources.ready('HD')
+  await sources.ready('SD')
   await clock.advance(4999)
   assert.equal(play.result().winner, undefined)
   await clock.advance(1)
-  assert.equal(play.result().winner, 'url:HD')
+  assert.equal(play.result().winner, 'url:SD')
   assert.deepEqual(sources.aborted, ['UHD'])
 })
 
@@ -120,11 +192,11 @@ void test('three alternatives prepare at once, and a failed one is replaced by t
   assert.deepEqual(sources.started, ['A', 'B', 'C'])
   await sources.fail('A')
   assert.deepEqual(sources.started, ['A', 'B', 'C', 'D'])
-  await sources.ready('B')
+  await sources.ready('C')
   await play.done
-  assert.deepEqual(play.result(), { winner: 'url:B', at: 0, error: undefined })
+  assert.deepEqual(play.result(), { winner: 'url:C', at: 0, error: undefined })
   // The ones still preparing are cancelled.
-  assert.deepEqual(sources.aborted, ['C', 'D'])
+  assert.deepEqual(sources.aborted, ['B', 'D'])
 })
 
 void test('the better source ready first starts at once', async () => {
@@ -138,7 +210,7 @@ void test('the better source ready first starts at once', async () => {
   assert.deepEqual(sources.aborted, ['B'])
 })
 
-void test('a worse source ready in the same language waits for the better one at most five seconds', async () => {
+void test('a ready source below 1080p waits for one that has it at most five seconds', async () => {
   const clock = fakeClock()
   const sources = preparing([de('A'), de('B')])
   const told: string[] = []
@@ -181,7 +253,7 @@ void test('the better source answering within the five seconds wins', async () =
 
 void test('the better source failing starts the ready one sooner', async () => {
   const clock = fakeClock()
-  const sources = preparing([de('A'), de('B'), de('C'), de('D')])
+  const sources = preparing([de('A'), de('B'), de('D'), de('E')])
   const play = race(sources, clock)
   await settle()
   await sources.ready('B')
@@ -194,7 +266,7 @@ void test('the better source failing starts the ready one sooner', async () => {
     error: undefined,
   })
   // B was ready: nothing else had to start.
-  assert.deepEqual(sources.started, ['A', 'B', 'C'])
+  assert.deepEqual(sources.started, ['A', 'B', 'D'])
 })
 
 void test('a better source in another language is never cut short by the five seconds', async () => {

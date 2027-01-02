@@ -25,6 +25,7 @@ import {
 } from './playback-lifecycle'
 import { dialogueOf, isAside } from './audio-role'
 import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
+import { neededHeight } from './start-rule'
 import { measure } from './playback-start-guard'
 import {
   deliveryOf,
@@ -4571,7 +4572,9 @@ function useSource(
     if (!candidates.length) return undefined
     const won = await raceSources({
       candidates,
-      sameLanguage: () => true,
+      height: (d) => d.resolution,
+      needed: neededHeight(pinnedHeight(), cap),
+      hers: () => true,
       atOnce: CHECKED_BESIDE,
       signal,
       prepare: async (d, stop) => {
@@ -4784,8 +4787,11 @@ function useSource(
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
     const wanted = avoided.current ? undefined : languageNow()
+    // On a network that she pays for, nothing above it is opened beside it.
+    const most = isMetered() ? heightOf(first) : undefined
     const files = besideFiles(first, first.sourceDetails, wanted)
       .filter((detail) => !episodeFiles.current.has(detail.fileId!))
+      .filter(({ resolution = 0 }) => !most || resolution <= most)
       .map((detail) => ({ first, detail, wanted }))
     if (retained.current) {
       const open = files.find(
@@ -5020,8 +5026,9 @@ function useSource(
         automatic && tap !== undefined && source
           ? {
               elapsed: () => startClock() - tap,
-              foregroundUhd: heightOf(source) === 2160,
-              uhd: ({ detail }) => detail.resolution === 2160,
+              foreground: heightOf(source),
+              height: ({ detail }) => detail.resolution,
+              needed: neededHeight(undefined, capOf(maxResolution)),
             }
           : undefined,
       key: ({ detail }) => detail.fileId!,
@@ -7393,8 +7400,8 @@ function useSource(
       }
     }
     /** After a failed source, the next ones prepare side by side (#2575):
-     * the best ready starts, a worse one waits at most five seconds for a
-     * better one in its language, and losers are cancelled. Undefined when
+     * one as high as the play needs starts once it is ready, a lower one waits
+     * at most five seconds for it, and losers are cancelled. Undefined when
      * fewer than `least` remain or none opened: the server's own step goes on.
      * In a language she chose, only files in it take part, and each failed
      * one is told to `failedOne` (#2567). */
@@ -7430,10 +7437,10 @@ function useSource(
           episode:
             recovery.episodeTap === undefined
               ? undefined
-              : {
-                  elapsed: () => startClock() - recovery.episodeTap!,
-                  uhd: (d) => d.resolution === 2160,
-                },
+              : { elapsed: () => startClock() - recovery.episodeTap! },
+          height: (d) => d.resolution,
+          needed: neededHeight(exact.current?.height, capOf(maxResolution)),
+          hers: (d) => speaks(d.audio, wanted),
           retain: (detail, answer, stop) => {
             retained.current = new GoingLink(
               detail.fileId!,
@@ -7446,8 +7453,6 @@ function useSource(
               work.signal,
             )
           },
-          sameLanguage: (a, b) =>
-            speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
           waiting: () => setRecovering(READY_WAIT),
           underWay: (d) => going.of(d.fileId) !== undefined,
@@ -10400,7 +10405,8 @@ function useLocalEngine(
   async function openFirst(
     torrents: Offered[],
     audio: (next: number) => boolean,
-    uhd: (next: number) => boolean,
+    height: (next: number) => number | undefined,
+    needed: number,
     {
       signal,
       exclude,
@@ -10421,12 +10427,11 @@ function useLocalEngine(
       episode:
         episodeTap === undefined
           ? undefined
-          : {
-              elapsed: () => startClock() - episodeTap,
-              uhd: (d) => uhd(d.next),
-            },
+          : { elapsed: () => startClock() - episodeTap },
+      height: (d) => height(d.next),
+      needed,
       atOnce: torrents.length,
-      sameLanguage: (a, b) => audio(a.next) === audio(b.next),
+      hers: (d) => audio(d.next),
       signal,
       retain,
       prepare: async (offer, stop) => {
@@ -10500,8 +10505,8 @@ function useLocalEngine(
         torrents,
         inWanted,
         (next) =>
-          chosen.sourceDetails?.find((d) => d.next === next)?.resolution ===
-          2160,
+          chosen.sourceDetails?.find((d) => d.next === next)?.resolution,
+        neededHeight(recovery.exact?.height, cap),
         recovery,
         (offer, answer, stop) => {
           if (!offer.fileId || !recovery.retainTorrent || recovery.manual) {

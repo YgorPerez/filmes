@@ -29,6 +29,7 @@ import {
 } from '@filmes/finder/playback-lifecycle'
 import { startClock } from '@filmes/finder/start-intent'
 import { playbackAttempt } from '@filmes/finder/playback-attempt'
+import { neededHeight } from '@filmes/finder/start-rule'
 import {
   fallbackTiers,
   namesNone,
@@ -1490,8 +1491,9 @@ export class Viewing {
             ? undefined
             : {
                 elapsed: () => startClock() - tap,
-                foregroundUhd: first.detail.resolution === 2160,
-                uhd: (file) => file.detail.resolution === 2160,
+                foreground: first.detail.resolution,
+                height: (file) => file.detail.resolution,
+                needed: neededHeight(undefined, this._tastes.maxResolution),
               },
         won: ({ file, probe, began }) => {
           finished()
@@ -1530,6 +1532,7 @@ export class Viewing {
         if (!reason && confirms) {
           // Let _begin start playback, keeping the probe until frames advance.
           awaitingMotion = true
+          attempt.ready(false)
           this._openingFailed = (failure) => {
             void attempt.failed(failure, () => {
               finished()

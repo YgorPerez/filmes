@@ -1,7 +1,10 @@
 import { EPISODE_IDLE_MS, SLOW_START_MS } from './playback-outcome.ts'
 import { CONVERSION_MS } from './playback-recovery.ts'
+import { startsNow } from './start-rule.ts'
 
 export const PROBE_LIMIT = 3
+/** How long a file that opened has to move while another is ready beside it. */
+const MOTION_MS = 1_000
 
 /** One foreground file and at most one paused challenger. The web can
  * offer a growing list. A receiver borrows one resolution at a time and
@@ -9,8 +12,11 @@ export const PROBE_LIMIT = 3
 type Attempt<C, T, F> = {
   episode?: {
     elapsed: () => number
-    foregroundUhd: boolean
-    uhd: (file: C) => boolean
+    /** The height of the file in the foreground. */
+    foreground: number | undefined
+    height: (file: C) => number | undefined
+    /** The height that is enough for the play (`neededHeight`). */
+    needed: number
   }
   next: (
     stop: AbortController,
@@ -18,7 +24,7 @@ type Attempt<C, T, F> = {
   key: (file: C) => string | number
   prepare: (file: C, signal: AbortSignal) => Promise<T | undefined>
   rejected: (file: C, error: unknown) => boolean
-  /** A paused candidate can learn its final duration while waiting for UHD. */
+  /** A paused candidate can learn its final duration while it waits. */
   refusal?: (value: T) => Error | undefined
   discard?: (value: T) => void
   idle?: () => void
@@ -38,6 +44,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   const { episode } = adapter
   let remaining = episode ? Infinity : PROBE_LIMIT
   let held: { file: C; value: T } | undefined
+  let openedAt = -Infinity
 
   function promote(value: T) {
     clearTimeout(timer)
@@ -57,17 +64,34 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     adapter.won(value, failure?.reason)
   }
 
+  /** How long the ready file leaves to the one in the foreground, by the rule
+   * of every player (`start-rule.ts`). One that opened is ready as well, and
+   * goes first for the moment its picture takes to move. */
+  function leaves(file: C) {
+    if (!episode || failure) return 0
+    const now = episode.elapsed()
+    const moves = Math.min(openedAt + MOTION_MS, SLOW_START_MS)
+    const starts = startsNow(
+      [
+        {
+          state: now < moves ? 'ready' : 'waiting',
+          height: episode.foreground ?? 0,
+          hers: true,
+        },
+        { state: 'ready', height: episode.height(file) ?? 0, hers: true },
+      ],
+      episode.needed,
+      SLOW_START_MS - now,
+    )
+    return starts === 1 ? 0 : (now < moves ? moves : SLOW_START_MS) - now
+  }
+
   function prepared(file: C, value: T) {
     if (stop.signal.aborted) return adapter.discard?.(value)
-    if (episode?.foregroundUhd && !failure && !episode.uhd(file)) {
-      const left = SLOW_START_MS - episode.elapsed()
-      if (left > 0) {
-        held = { file, value }
-        timer = setTimeout(() => promote(value), left)
-        return
-      }
-    }
-    promote(value)
+    const left = leaves(file)
+    if (left <= 0) return promote(value)
+    held = { file, value }
+    timer = setTimeout(() => prepared(file, value), left)
   }
 
   function cancel() {
@@ -98,8 +122,14 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       queue.push(file)
       if (queue.length === remaining) break
     }
-    if (episode && episode.elapsed() < SLOW_START_MS)
-      queue.sort((a, b) => Number(episode.uhd(b)) - Number(episode.uhd(a)))
+    // One at a time: a 4K would hold up a 1080p that starts sooner.
+    if (episode && episode.elapsed() < SLOW_START_MS) {
+      const isFirst = (file: C) => {
+        const height = episode.height(file) ?? 0
+        return Number(height >= episode.needed && height < 2160)
+      }
+      queue.sort((a, b) => isFirst(b) - isFirst(a))
+    }
     return queue.shift()
   }
 
@@ -169,7 +199,10 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     available,
     cancel,
     ready(confirmed = true) {
-      if (episode && !confirmed) return
+      if (episode && !confirmed) {
+        if (openedAt < 0) openedAt = episode.elapsed()
+        return
+      }
       if (phase === 'done' || phase === 'playing' || failure) return
       cancel()
       phase = 'playing'

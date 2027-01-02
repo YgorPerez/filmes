@@ -176,6 +176,7 @@
     "./playback-start-report": "./playback-start-report.ts",
     "./playback-start-watch": "./playback-start-watch.ts",
     "./start-intent": "./start-intent.ts",
+    "./start-rule": "./start-rule.ts",
     "./web-start": "./web-start.ts",
     "./play-labels": "./play-labels.ts",
     "./play-watch": "./play-watch.ts",

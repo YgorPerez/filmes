@@ -270,6 +270,7 @@ function receiverRequests(
 async function connectSender(
   cast: ReturnType<typeof fakeCast>,
   pieces: AbortSignal[],
+  episode?: object,
 ) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (isStart(options.body)) return new Response(null, { status: 204 })
@@ -302,7 +303,7 @@ async function connectSender(
   const { result, connectionMs } = await connecting
   expect(result).toEqual({ is: 'connected' })
   link.control(link.state().tvs![0]!.id)
-  link.send({ type: 'title', film: 'tt9000101' })
+  link.send({ type: 'title', film: 'tt9000101', ...episode })
   await advance(0)
   return { connectionMs, link }
 }
@@ -356,6 +357,7 @@ async function baseline(
   silent = false,
   alternative = 'direct',
   deviceMemory = 4,
+  episode?: object,
 ) {
   vi.stubGlobal('navigator', { deviceMemory, hardwareConcurrency: 4 })
   const resolving: AbortSignal[] = []
@@ -409,7 +411,7 @@ async function baseline(
     show: { casting: () => undefined, stage: () => undefined },
     dress: () => undefined,
   })
-  const { connectionMs, link } = await connectSender(cast, pieces)
+  const { connectionMs, link } = await connectSender(cast, pieces, episode)
   return {
     screen,
     line,
@@ -1255,14 +1257,49 @@ test('the TV browser prepares exactly one alternative three seconds from the epi
   await stage.close()
 })
 
-test('ready HD survives UHD canplay without motion until eight seconds', async () => {
-  const { stage, keys, video, screen, probes } = browserStage(60, true, 'uhd')
-  await advance(6400)
-  expect(probes).toHaveLength(1)
-  expect(screen.firstChild).toBe(video)
+test('a ready 1080p plays on the TV without waiting for the silent 4K', async () => {
+  const { stage, keys, video, screen, probes, resolving, frame } = browserStage(
+    60,
+    true,
+    'uhd',
+  )
+  await advance(3260)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(probes[0]!.currentTime).toBe(60)
+  // The 4K that opens late changes nothing, and nothing else is asked.
   video.dispatchEvent(new Event('loadedmetadata'))
   video.dispatchEvent(new Event('canplay'))
-  await advance(1599)
+  frame(60)
+  frame(60.04)
+  await advance(10_000)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(probes[0]!.paused).toBe(false)
+  expect(video.paused).toBe(true)
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('an episode on Cast plays the ready 1080p at its place without waiting for the silent 4K', async () => {
+  const { link, writes } = await baseline(true, 'uhd', 4, {
+    episodeId: 'tt9000601',
+    season: 1,
+    episode: 1,
+  })
+  await advance(600)
+  expect(link.state().frame).toMatchObject({
+    source: 2,
+    playing: true,
+    position: 60_000,
+  })
+  await advance(8000)
+  expect(link.state().frame).toMatchObject({ source: 2, playing: true })
+  expect(writes).toEqual([])
+})
+
+test('a 4K that opened on the TV has one second to move before the ready 1080p', async () => {
+  const { stage, keys, video, screen, probes } = await waitingForUhdMotion()
+  await advance(979)
   expect(screen.firstChild).toBe(video)
   await advance(1)
   expect(screen.firstChild).toBe(probes[0])
@@ -1271,8 +1308,8 @@ test('ready HD survives UHD canplay without motion until eight seconds', async (
 })
 
 async function waitingForUhdMotion() {
-  const browser = browserStage(60, true, 'uhd')
-  await advance(4000)
+  const browser = browserStage(300, true, 'uhd')
+  await advance(3480)
   browser.video.dispatchEvent(new Event('loadedmetadata'))
   browser.video.dispatchEvent(new Event('canplay'))
   await advance(20)
