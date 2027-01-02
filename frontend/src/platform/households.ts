@@ -8339,7 +8339,7 @@ async function sharedPlayback(request: Request, action: string) {
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
   // It says nothing of what this browser plays, not even for whom.
-  if (action === 'desfecho' && isStart(body))
+  if (action === 'desfecho' && (isStart(body) || isCut(body)))
     return outcomeAnswer(appEngine(), body, entry.hash)
   if (action === 'baixar') return sharedDownload(entry, body)
   if (action === 'termos-reproducao')

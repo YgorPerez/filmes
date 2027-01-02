@@ -179,9 +179,11 @@ const COPY = {
     missing: 'Não observado',
     missingLead: 'Ninguém mediu. Isso não prova que não aconteceu.',
     cutOff:
-      'Interrompida. O app fechou sem registrar o fim. Não dá para saber quando.',
+      'Interrompida. O app ou a página fechou sem registrar o fim. Não dá para saber quando.',
+    silent:
+      'Parou de dar notícia. Isso não prova que foi interrompida: o aparelho pode estar suspenso ou sem rede.',
     noEnd:
-      'Sem fim registrado. Pode estar aberta, ou ter parado sem o aparelho avisar.',
+      'Sem fim registrado. Deu notícia há poucos minutos e pode estar aberta.',
     lost: (from: number, to: number) =>
       from === to ? `Observação ${from}` : `Observações ${from} a ${to}`,
     head: ['Nº', 'Tempo', 'O que aconteceu'],
@@ -427,12 +429,17 @@ function Missing({ missing, gaps }: Pick<PlaybackPart, 'missing' | 'gaps'>) {
   )
 }
 
+/** What is known of a play with no end; nothing of one that has it. */
+function endOf({ cutOff, silent, missing }: PlaybackPart) {
+  if (cutOff) return COPY.one.cutOff
+  if (silent) return COPY.one.silent
+  return missing.includes('termination') && COPY.one.noEnd
+}
+
 function Part({ part }: { part: PlaybackPart }) {
   const id = useId()
-  const { entries, gaps, missing, cutOff } = part
-  const end = cutOff
-    ? COPY.one.cutOff
-    : missing.includes('termination') && COPY.one.noEnd
+  const { entries, gaps, missing } = part
+  const end = endOf(part)
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
       <div className="flex flex-col gap-0.5">

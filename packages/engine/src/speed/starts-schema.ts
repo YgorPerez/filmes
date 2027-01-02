@@ -158,3 +158,14 @@ export const CUT_SCHEMA = `
     ordinal INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
 `
+
+// The plays whose player reported lately (#6328), until `quiet_at`. The sweep
+// of each minute takes out the others, so no time stays longer than it does in
+// `open_starts`. A play with no end that is not here stopped reporting.
+export const LIVE_SCHEMA = `
+  CREATE TABLE live_plays (
+    id TEXT PRIMARY KEY,
+    day TEXT NOT NULL,
+    quiet_at INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+`

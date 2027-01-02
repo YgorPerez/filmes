@@ -64,6 +64,7 @@ function inventPlays() {
     for (const table of [
       'playback_timelines',
       'cut_plays',
+      'live_plays',
       'cohort_weeks',
       'cohort_parts',
       'playback_cohorts',
@@ -193,7 +194,7 @@ test(
     await one.getByRole('button', { name: 'Ver a reprodução' }).click()
     await expect(one.getByRole('table')).toHaveCount(2)
     // The sender has no ending to tell, and nobody said the TV was cut off.
-    await expect(one.getByText(/^Sem fim registrado\./)).toHaveCount(1)
+    await expect(one.getByText(/^Parou de dar notícia\./)).toHaveCount(1)
     await snap(page, info, 'diagnostico-chromecast', one)
 
     await one.getByText('Controles', { exact: true }).click()

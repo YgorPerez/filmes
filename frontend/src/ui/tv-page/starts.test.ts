@@ -3,6 +3,11 @@ import { playbackClock } from '../../../test/playback-clock'
 // A start on the page of a TV (#4326), from the title that arrives to ten
 // steady seconds of film, as the server gets it.
 import { latestCode } from '@filmes/finder/playback-code'
+import {
+  noLocks,
+  pageLocks,
+  realLocks,
+} from '../../../../packages/finder/page-locks.fixture'
 import { tvProfile } from './diagnostics'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import type { TvReply } from '@filmes/finder/live'
@@ -29,6 +34,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'webdriver')
+  realLocks()
+  localStorage.clear()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -54,6 +61,7 @@ function tv(
   } as unknown as Casa
   const told = new Map<string, StartReport>()
   const outcomes: Body[] = []
+  const cuts: unknown[] = []
   const site = { down: false, throws: false }
   const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
     posicao: ({ position = 0 }) => ok({ position, revisions: [1] }),
@@ -70,6 +78,7 @@ function tv(
       if ('played' in body) outcomes.push(body)
       if (body.start && site.throws) throw new Error('https://secret.test')
       if (site.down) return { status: 503, body: null }
+      if (body.cut) cuts.push(body)
       const start = body.start as StartReport | undefined
       if (start) told.set(start.id, start)
       return { status: 204, body: null }
@@ -136,6 +145,7 @@ function tv(
     on,
     player,
     told,
+    cuts,
     outcomes,
     site,
     send: async (more: object = {}) => {
@@ -545,6 +555,53 @@ test('answering a repeated preparation prompt restarts only the clock', async ()
   expect(
     types?.filter((t) => ['question', 'started', 'left'].includes(t)),
   ).toEqual(['started', 'question', 'started', 'question', 'started', 'left'])
+})
+
+const marks = () =>
+  Object.keys(localStorage).filter((key) => key.endsWith('.open'))
+
+test('a TV switched off in the middle of a film is told as the page opens again', async () => {
+  const page = pageLocks()
+  const off = page()
+  off.open()
+  const first = tv()
+  await first.send()
+  await first.run(13_000)
+  const [id] = first.told.keys()
+  expect(marks()).toHaveLength(1)
+  off.dies()
+  page().open()
+  const next = tv()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(next.cuts).toEqual([{ cut: { id } }])
+  expect(marks()).toEqual([])
+})
+
+test('a film on in another tab of the TV, and one she stopped, are not told', async () => {
+  const page = pageLocks()
+  page().open()
+  const first = tv()
+  await first.send()
+  await first.run(13_000)
+  page().open()
+  const next = tv()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(marks()).toHaveLength(1)
+  first.on.key('stop')
+  await first.run(1000)
+  expect(marks()).toEqual([])
+  tv()
+  await vi.advanceTimersByTimeAsync(0)
+  expect([...first.cuts, ...next.cuts]).toEqual([])
+})
+
+test('the browser of an old TV, with no Web Locks, plays and reports as before', async () => {
+  noLocks()
+  const { send, run, starts } = tv()
+  await send()
+  await run(13_000)
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+  expect(marks()).toEqual([])
 })
 
 test('the Cast receiver measures playback on its own clock', async () => {

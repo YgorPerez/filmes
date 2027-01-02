@@ -378,6 +378,7 @@ async function upgradeCast(f: Fixture, sample: string, state: string) {
       DROP TRIGGER count_expiring_start;
       DROP TRIGGER count_expiring_cohort;
       DROP TABLE cut_plays;
+      DROP TABLE live_plays;
       DROP TABLE cast_links;
       DROP TABLE playback_cohorts;
       DROP TABLE cohort_weeks;

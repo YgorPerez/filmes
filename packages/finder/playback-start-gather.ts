@@ -57,14 +57,19 @@ export function playbackStarts(
     | {
         teller: StartTeller
         follow: ReturnType<typeof followPlay>
+        closes?: (() => void) | undefined
         asked?: boolean
       }
     | undefined
   function exit() {
     const current = play
     play = undefined
-    current?.follow.detach()
-    current?.teller.flush()
+    try {
+      current?.follow.detach()
+      current?.teller.flush()
+    } finally {
+      current?.closes?.()
+    }
   }
   let start:
     | {
@@ -196,7 +201,7 @@ export function playbackStarts(
       exit()
       stop()
     })
-    play = { teller, follow }
+    play = { teller, follow, closes: send.open?.(report.id) }
     measureStart(teller, sample, at)
   }
   function measureStart(teller: StartTeller, sample: StartSample, at: number) {
@@ -270,7 +275,7 @@ export function playbackStarts(
         if (waits() && start?.sample === sample) return again()
         if (play?.asked) {
           // Retain the file references, clock and code, including the sender's Cast code.
-          play = { teller: play.teller, follow: play.follow }
+          play = { ...play, asked: false }
           play.teller.answered(sample)
           measureStart(play.teller, sample, at)
         } else begins(sample, at)

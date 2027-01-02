@@ -708,11 +708,15 @@ function Cookies() {
       </p>
       <p>
         Se o envio da medida de reprodução falhar, o navegador pode tentar de
-        novo enquanto a página estiver aberta. No Android, o app guarda a medida
-        no aparelho, fora da cópia de segurança, para tentar de novo mesmo se
-        você fechar o app. Se ele fechar de repente, na próxima abertura avisa o
-        servidor de que aquela reprodução foi interrompida. Ao tentar enviar,
-        descarta o que já passou de 47 horas desde a última atualização.
+        novo enquanto a página estiver aberta. Enquanto um filme está aberto, o
+        navegador guarda no aparelho uma marca com o código da reprodução, por
+        no máximo 7 dias. Se a página fechar de repente, a próxima avisa o
+        servidor de que aquela reprodução foi interrompida. No Android, o app
+        guarda a medida no aparelho, fora da cópia de segurança, para tentar de
+        novo mesmo se você fechar o app. Se ele fechar de repente, na próxima
+        abertura avisa o servidor de que aquela reprodução foi interrompida. Ao
+        tentar enviar, descarta o que já passou de 47 horas desde a última
+        atualização.
       </p>
     </>
   )
