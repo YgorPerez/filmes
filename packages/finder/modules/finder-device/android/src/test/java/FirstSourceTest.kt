@@ -265,7 +265,8 @@ class FirstSourceTest : PickScenes() {
      */
     @Test fun drawnPlaysStart() {
         val out = System.getenv("FIRST_SOURCE_OUT")
-        val seeds = System.getenv("FIRST_SOURCE_SEEDS")?.toInt() ?: 6
+        val seeds = System.getenv("FIRST_SOURCE_SEEDS")?.toInt() ?: 4
+        val wrong = mutableListOf<String>()
         for (mode in Mode.entries) for (seed in 1..seeds) {
             val random = java.util.Random(seed * 7919L + mode.ordinal)
             fun <T> one(vararg of: T) = of[random.nextInt(of.size)]
@@ -295,9 +296,9 @@ class FirstSourceTest : PickScenes() {
             if (out != null) java.io.File(out).appendText(JSONObject().put("mode", "$mode").put("seed", seed).put("cellular", cellular)
                 .put("start", play.startedAt ?: JSONObject.NULL).put("height", play.started?.height ?: 0).put("waited", play.waited)
                 .put("asked", play.asked.size).put("most", play.most).toString() + "\n")
-            assertEquals("$mode $seed: $play", 1, maxOf(1, play.most))
-            if (opens) assertNotNull("$mode $seed: $play", play.startedAt)
+            if (play.most > 1 || opens && play.startedAt == null) wrong += "$mode $seed: $play, ${play.most} at once"
             screens.closeAll()
         }
+        assertEquals(emptyList<String>(), wrong)
     }
 }

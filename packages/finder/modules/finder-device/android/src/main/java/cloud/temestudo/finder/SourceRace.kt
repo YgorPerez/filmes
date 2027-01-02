@@ -519,6 +519,7 @@ internal class SourceRace<C, T>(
      * network opens nothing higher beside it, or higher than [needed] when nobody knows its height.
      */
     private fun nextToOpen(): Int? {
+        if (openingTap == null) return states.indices.firstOrNull { states[it] == State.Idle }
         val open = states.indices.filter { stopOf(states[it]) != null }.maxOfOrNull { height(candidates[it]) }
         val most = if (metered && open != null) open.takeIf { it > 0 } ?: needed else Int.MAX_VALUE
         val idle = states.indices.filter { states[it] == State.Idle && height(candidates[it]) <= most }
