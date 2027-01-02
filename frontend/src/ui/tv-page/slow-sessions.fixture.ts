@@ -63,6 +63,8 @@ export type Session = {
   lasts: number
   /** The profile's: with none, a Chromecast offers no other file. */
   ceiling?: number
+  /** Nothing opens while the network brings nothing. */
+  dies?: boolean
   /** It is an Episódio, which ends at this second. */
   ends?: number
 }
@@ -323,8 +325,10 @@ export async function plays(given: Session, device: Device): Promise<Result> {
     reel.rate = 0
     const beside = open.size > 0
     open.set(video, screen)
-    setTimeout(() => {
+    const comes = () => {
       if (video.getAttribute('src') !== url) return
+      const brings = given.network[Math.floor(seconds() / 5)]
+      if (given.dies && !brings) return void setTimeout(comes, 500)
       if (seconds() - Number(asked) > given.good) return fails(screen, 4)
       if (beside && open.size > decoders) {
         if (!given.steals) return fails(screen, 3)
@@ -333,7 +337,8 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       video.dispatchEvent(new Event('loadedmetadata'))
       reel.end += 1
       video.dispatchEvent(new Event('canplay'))
-    }, 300)
+    }
+    setTimeout(comes, 300)
   }
   const create = document.createElement.bind(document)
   const made = vi
@@ -403,6 +408,13 @@ export async function plays(given: Session, device: Device): Promise<Result> {
     }
   }
 
+  /** As the server gives them: her quality, the ones below, and then the ones
+   * above. */
+  const ofQuality = (quality: number) => {
+    const far = ({ resolution }: { resolution: number }) =>
+      resolution > quality ? resolution : quality - resolution
+    return details.toSorted((a, b) => far(a) - far(b))
+  }
   let place = given.ends ? 0 : 40_000
   const answers: Record<string, (body: Record<string, unknown>) => Answer> = {
     posicao: ({ position }) => {
@@ -410,7 +422,7 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       return { status: 200, body: { position: place, revisions: [1] } }
     },
     legendas: () => ({ status: 200, body: { subtitles: [] } }),
-    resolver: ({ expectedFile, from, list }) => {
+    resolver: ({ expectedFile, from, list, exactQuality, failedFiles }) => {
       const all = {
         sourceDetails: details,
         sources: details.map((f) => f.next),
@@ -418,7 +430,11 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       if (list) return { status: 200, body: all }
       const found = expectedFile
         ? details.find(({ fileId }) => fileId === expectedFile)
-        : details[Number(from)]
+        : exactQuality
+          ? ofQuality(Number(exactQuality)).find(
+              ({ fileId }) => !(failedFiles as string[]).includes(fileId),
+            )
+          : details[Number(from)]
       if (!found) return { status: 404, body: { error: 'no_source' } }
       const body = {
         ...found,
@@ -439,20 +455,18 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       openings: new Openings(),
       readMessages,
       ask: async (action, body) => {
-        const { expectedFile, from, list } = body as Record<string, unknown>
-        if (action === 'resolver' && !list) {
-          const at = expectedFile
-            ? details.findIndex(({ fileId }) => fileId === expectedFile)
-            : Number(from)
-          const wait = given.files[at]?.link ?? 0
-          if (wait) await new Promise((done) => setTimeout(done, wait * 1000))
-        }
-        return (
+        const answer = () =>
           answers[action]?.(body as Record<string, unknown>) ?? {
             status: 204,
             body: null,
           }
-        )
+        const { fileId, next } = (answer()?.body ?? {}) as Partial<
+          (typeof details)[number]
+        >
+        const wait = (fileId && given.files[next! - 1]?.link) || 0
+        if (wait) await new Promise((done) => setTimeout(done, wait * 1000))
+        // Its link is good from now on.
+        return answer()
       },
       household: 'casa',
       profile: {

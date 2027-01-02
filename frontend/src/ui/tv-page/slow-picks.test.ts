@@ -10,7 +10,13 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
-import { type Device, picks, plays, type Result } from './slow-sessions.fixture'
+import {
+  type Device,
+  picks,
+  plays,
+  type Result,
+  type Session,
+} from './slow-sessions.fixture'
 
 /** How long each play stood at 79bfe28fc, in seconds, by its seed. */
 const STOOD: Partial<Record<Device, number[]>> = {
@@ -83,4 +89,76 @@ describe.each(ALL)('%s', (device) => {
       Math.max(...all.map(({ openings }) => openings)),
     ).toBeLessThanOrEqual(MOST)
   }, 30_000)
+})
+
+/** Seconds of the network, and how much it brings of a film. */
+const brings = (...parts: [number, number][]) =>
+  parts.flatMap(([seconds, much]) =>
+    Array.from({ length: seconds / 5 }, () => much),
+  )
+const scene = {
+  kind: 'wifi',
+  good: Infinity,
+  shows: 'aligned',
+  dubbed: false,
+  steals: true,
+  held: 20,
+  ceiling: 1080,
+} as const
+
+/** A network that carries nothing for a while, and no link opens in it. */
+function* deadNetworks(): Generator<[string, number, Session]> {
+  for (const lows of [[720], [720, 720], [720, 480]])
+    for (const dead of [60, 120, 150, 200])
+      for (const good of [Infinity, 20])
+        for (const shows of ['aligned', 'nothing'] as const)
+          for (const link of [0.5, 3])
+            yield [
+              [lows, dead, good, shows, link].join(' '),
+              dead,
+              {
+                ...scene,
+                good,
+                shows,
+                dies: true,
+                files: [1080, 1080, ...lows].map((height) => ({
+                  height,
+                  sends: 40,
+                  link,
+                })),
+                network: brings([60, 40], [dead, 0], [300, 40]),
+                lasts: 360 + dead,
+                acts: new Map([[10, { quality: 720 }]]),
+              },
+            ]
+}
+
+describe.each(ALL)('%s, by scenes', (device) => {
+  // Before, with two decoders 72 of these 96 plays ended above it, and with one, 56.
+  test('a network that dies leaves the film in the quality she picked, or under it', async () => {
+    const wrong: string[] = []
+    for (const [name, dead, of] of deadNetworks()) {
+      const { on, over, stood } = await plays(of, device)
+      // The two files of 1080p are `a` and `b`.
+      if (over > 5 || on.at(-1)! < 'c' || stood > dead) wrong.push(name)
+    }
+    expect(wrong).toEqual([])
+  }, 30_000)
+
+  test('a picked file that breaks each time it comes back leaves the film on a good one', async () => {
+    const files = [
+      { height: 1080, sends: 40, link: 0.5 },
+      { height: 1080, sends: 40, link: 0.5, fault: 'breaks' as const },
+      { height: 720, sends: 40, link: 0.5 },
+    ]
+    const network = brings([600, 40])
+    const acts = new Map([[10, { source: 2 }]])
+    const { on, stood } = await plays(
+      { ...scene, files, network, lasts: 600, acts },
+      device,
+    )
+    expect(stood).toBeLessThan(10)
+    // With one decoder nothing proves a better one, and it stays where it is.
+    expect(on.at(-1)).toBe(device.endsWith('two decoders') ? 'a' : 'c')
+  })
 })

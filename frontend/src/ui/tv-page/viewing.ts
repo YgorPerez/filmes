@@ -1228,6 +1228,18 @@ export class Viewing {
     this._show({ at: 'loading', tried })
     if (tried) this._starts?.retry()
   }
+  /** Whether the files that are not above the quality she picked have one more
+   * turn before `opened`, which is: they failed only for now. */
+  private _goesBelow(opened: Found) {
+    const left = (opened.listed ?? []).filter(
+      (detail) =>
+        this._slow!.isStale(detail.fileId) ||
+        (!this._tried.spent(detail) &&
+          (this._search?.mayOpen(detail.fileId) ??
+            this._broken.has(detail.fileId ?? ''))),
+    )
+    return this._slow!.goesBelow(opened, left)
+  }
   /** The files from the next one on, until one opens at `position`. */
   private async _play(position: number, original?: string) {
     const mine = ++this._turn
@@ -1237,6 +1249,7 @@ export class Viewing {
     this._found = undefined
     this._abortPick()
     this._pick = undefined
+    let below = false
     for (let tried = 0; ; tried++) {
       this._loadingFile(tried)
       const next = await this._ready(tried, mine)
@@ -1249,6 +1262,10 @@ export class Viewing {
       const buffered = this._starts?.stage('buffering')
       const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
+      if (opened && !below && this._goesBelow(opened)) {
+        below = true
+        continue
+      }
       if (opened) {
         this._episodeTap = undefined
         this._useFile(opened, mine)
@@ -1569,7 +1586,7 @@ export class Viewing {
       this._cancelOpening = undefined
       if (this._spare) return
     }
-    this._slow!.failed(first)
+    this._slow!.failed(first, why, Date.now() - asked)
     this._failedFile(first, why)
     return undefined
   }

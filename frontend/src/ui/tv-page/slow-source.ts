@@ -263,6 +263,17 @@ export class SlowSource {
   private readonly _taken = new Set<string>()
   /** The language the film was in as it went down a quality. */
   private _voice: string | undefined
+  /** The ones that played here, each with its voice, and the voice of now. */
+  private readonly _played = new Map<string, { film: Found; voice: string }>()
+  private _heard = ''
+  /** When the film last moved, where that was, and when a file last failed for
+   * now. */
+  private _moved = -Infinity
+  private _place = -1
+  private _missed = -Infinity
+  private readonly _stale = new Set<string>()
+  /** With one turn more in the search of now, in order. */
+  private _once: SourceDetail[] = []
   /** Found on the way and left for later, in order. */
   private _later: (Found | NoSource)[] = []
   private _above: Found[] = []
@@ -293,6 +304,14 @@ export class SlowSource {
     const look = lookAt(video, at, duration)
     const goes = counts && playing
     this._slow.sees(look.film)
+    this._heard = voice
+    if (at !== this._place) {
+      this._moved = now
+      this._once = []
+    }
+    this._place = at
+    if (film.detail.fileId)
+      this._played.set(film.detail.fileId, { film, voice })
     // It came back by itself, as when the one after it broke.
     if (this._going?.detail.fileId === film.detail.fileId)
       this.takeLink()?.leave()
@@ -714,8 +733,10 @@ export class SlowSource {
     const ready = current && this._lose(current)
     this.cancel()
     const { fileId } = film.detail
-    // One of the list may come again from it, converted.
-    if (fileId && this._taken.has(fileId)) this._failed.add(fileId)
+    // One of the list may come again from it, converted. What the file itself
+    // did twice it will do again; a connection may drop any number of times.
+    const ends = this._aside.has(fileId ?? '') && !lostMedia(reason)
+    if (fileId && (ends || this._taken.has(fileId))) this._failed.add(fileId)
     else if (fileId) this._setAside(fileId)
     return ready || undefined
   }
@@ -1107,6 +1128,8 @@ export class SlowSource {
     cancel: AbortController,
     slower = true,
   ): Promise<Found | NoSource> {
+    const again = await this._onceMore(cancel)
+    if (again) return again
     const later = this._later.shift()
     if (later) return this._orSlower(later, cancel, slower)
     const going = await this._goingFile(cancel)
@@ -1128,13 +1151,80 @@ export class SlowSource {
     cancel: AbortController,
     slower: boolean,
   ) {
-    if (!slower || !('error' in next)) return next
-    return (await this._slowerAgain(cancel)) ?? next
+    if (!('error' in next)) return next
+    return (
+      (await this._onceMore(cancel, this._playedWell())) ??
+      (slower ? await this._slowerAgain(cancel) : undefined) ??
+      (await this._onceMore(cancel, this._playedWell(true))) ??
+      next
+    )
+  }
+  /** The list goes on from its last file, and the film may have played well in
+   * one before: it was left to go back to what she picked, or by her. One that
+   * comes from here waits for its next turn as one that failed for now does.
+   * `over`: those above the quality she picked, when no other is left. */
+  private _playedWell(over = false) {
+    const files: SourceDetail[] = []
+    for (const [fileId, { film, voice }] of this._played) {
+      const { next } = film.detail
+      if (next === undefined) continue
+      const detail = { ...film.detail, next }
+      if (
+        !this._slower.has(fileId) &&
+        !this._slow.files.has(fileId) &&
+        this._available(detail) &&
+        !this._of.blocked.excludes(detail) &&
+        this._isOverHers(detail) === over &&
+        speaks([voice], this._heard)
+      )
+        files.push(detail)
+    }
+    return files.sort((a, b) => (b.resolution ?? 0) - (a.resolution ?? 0))
+  }
+  private async _onceMore(cancel: AbortController, files = this._once) {
+    this._once = files
+    for (;;) {
+      const detail = this._once.shift()
+      if (!detail) return undefined
+      this._setAside(detail.fileId!)
+      const voice = this._heard || undefined
+      const file = await this._of.files().pick(detail, voice, cancel)
+      if (cancel.signal.aborted) return undefined
+      if (typeof file === 'object') return file
+    }
+  }
+  /** `file` opened above the quality that she picked, so the network is there:
+   * each of `below` has one turn more first, and `file` plays after them. When
+   * others failed since the film moved, the network was why. Else one that
+   * failed once has it at once, and the rest after their wait. */
+  goesBelow(file: Found, below: readonly SourceDetail[]) {
+    if (!this._isOverHers(file.detail)) return false
+    this._once = below
+      .filter(
+        (detail) =>
+          detail.fileId &&
+          !detail.toFetch &&
+          !this._isRefused(detail) &&
+          !this._isOverHers(detail) &&
+          (this._missed > this._moved ||
+            this._available(detail) ||
+            this._aside.get(detail.fileId)?.times === 1),
+      )
+      .sort((a, b) => (b.resolution ?? 0) - (a.resolution ?? 0))
+    if (!this._once.length) return false
+    // By a new link: the one it has may expire meanwhile.
+    this._once.push({ ...file.detail, next: file.detail.next! })
+    this._played.set(file.detail.fileId!, { film: file, voice: this._heard })
+    return true
   }
   /** No other is left: one that plays in bits is better than none, and the last
    * one left goes first, by a new link. */
   private async _slowerAgain(cancel: AbortController) {
-    for (const [fileId, { film, voice }] of [...this._slower].reverse()) {
+    const over = ([, { film }]: [string, { film: Found }]) =>
+      Number(this._isOverHers(film.detail))
+    for (const [fileId, { film, voice }] of [...this._slower]
+      .reverse()
+      .sort((a, b) => over(a) - over(b))) {
       this._slower.delete(fileId)
       const { next } = film.detail
       if (this._failed.has(fileId) || next === undefined) continue
@@ -1180,8 +1270,15 @@ export class SlowSource {
   }
   /** `file` did not open by itself. The list still has one that was picked from
    * it, and does not give it again. */
-  failed({ detail: { fileId } }: Found) {
+  failed({ detail: { fileId } }: Found, reason = '', waited = 0) {
+    this._missed = performance.now()
+    if (fileId && waited >= WAITED_MS && EXPIRED.includes(reason))
+      this._stale.add(fileId)
     if (fileId && this._taken.has(fileId)) this._failed.add(fileId)
+  }
+  /** Whether it was so long in opening that its link may be why it did not. */
+  isStale(fileId = '') {
+    return this._stale.has(fileId)
   }
   /** Whether `file` did not open only because its link waited too long. */
   expired(file: Found, reason?: string) {

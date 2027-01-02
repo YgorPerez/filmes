@@ -81,4 +81,53 @@ class PickReturnTest : PickScenes() {
         assertEquals(least, play.film)
         assertEquals(least.id, play.keptFile()?.file)
     }
+
+    /** Two falls in a row are no end of it: what limits a return is its wait, which grows. */
+    @Test fun afterTwoFallsItStillGoesBackToWhatShePicked() = Pick.entries.forEach { pick ->
+        reset()
+        title = "tt90507${40 + pick.ordinal}"
+        files = listOf(first, hers, low)
+        val play = picked(two = true, pick)
+        rate(hers, .5)
+        play.until(150_000) { play.film == first }
+        rate(first, .5)
+        play.until(150_000) { play.film == low }
+        rate(hers, 4.0)
+        rate(first, 4.0)
+        play.until(600_000) { if (pick == Pick.QUALITY) play.film?.height == hers.height else play.film == hers }
+    }
+
+    /** A pick that ends with nothing leaves her file as it was, though another one stands in for it. */
+    @Test fun aQualityThatGetsNoAnswerLeavesHerFileToGoBackTo() {
+        val play = fallen(Pick.BOTH)
+        links[least] = 300_000
+        play.pick(least.height)
+        play.goesOn(70_000)
+        assertEquals(hers.id, play.keptFile()?.file)
+        assertEquals(hers.height, play.keptQuality())
+        rate(hers, 4.0)
+        play.until(300_000) { play.film == hers }
+    }
+
+    /** With no file in it her quality is still the last she asked for, and the play goes to none above it. */
+    @Test fun aQualityThatHasNoFileTakesThePlaceOfHerFile() {
+        val play = fallen(Pick.BOTH)
+        refused += least
+        play.pick(least.height)
+        play.goesOn(10_000)
+        rate(hers, 4.0)
+        play.goesOn(300_000)
+        assertEquals(low, play.film)
+        assertNull(play.keptFile())
+    }
+
+    /** The choice is one record, sealed on the disk: a long list does not open it once for each of its files. */
+    @Test fun aLongListReadsHerChoiceOnce() {
+        files = listOf(hers, low) + List(61) { File(100 + it, if (it % 2 == 0) 1080 else 720) }
+        val play = picked(two = true, Pick.BOTH)
+        rate(hers, .5)
+        val before = play.viewing.opened
+        play.goesOn(120_000)
+        assertTrue("${play.viewing.opened - before}", play.viewing.opened - before < 200)
+    }
 }

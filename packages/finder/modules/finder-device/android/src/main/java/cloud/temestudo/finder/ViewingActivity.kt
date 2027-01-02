@@ -1841,9 +1841,9 @@ open class ViewingActivity : Activity() {
         }
 
     /** The quality of a title: the one its play asks for, and the one [kept] for the next, which the ceiling may be under. */
-    private class Choice(val exact: ExactQuality?, val kept: Int?)
+    private class Choice(val exact: ExactQuality?, val kept: Int?, /** The film had stopped in it. */ val fell: Boolean = false)
     private fun choice(exact: ExactQuality? = this.exact) =
-        Choice(exact, localProfile?.qualities?.of(session.getString("household"), chooser, titleId))
+        Choice(exact, localProfile?.qualities?.of(session.getString("household"), chooser, titleId), fellBelow)
     /** The height the player said it plays instead of that one. */
     private var toldQuality: Int? = null
     /** The language the player said it did not find in the quality she picked. */
@@ -2151,6 +2151,7 @@ open class ViewingActivity : Activity() {
         val left = choiceAfter(stage, asked, now.before)
         if (left === asked) return
         exact = left.exact
+        fellBelow = fellBelow || left.fell
         localProfile?.qualities?.keep(session.getString("household"), chooser, titleId, left.kept)
         toldQuality = null
         toldLanguage = null
@@ -2195,6 +2196,8 @@ open class ViewingActivity : Activity() {
         undoVoice()
         val exhausted = now.pick.kind == PickKind.QUALITY && (error == null || error == "no_source")
         if (!exhausted) settleQuality(now, PickStage.FAILED)
+        // The quality stays the one she asked for now: the play does not go back to a file she had picked before it.
+        else if (now.last?.byHand == true && now.last?.file != prepared?.data?.optString("fileId")) now.last = null
         val notice = pickTold(now.pick, PickStage.FAILED).notice
         val reason = error?.takeIf { it != "no_source" }?.let { PlaybackRecovery.resolver(it, episode = episode != null).message }
         // The film on its way back still comes.
@@ -2877,8 +2880,6 @@ open class ViewingActivity : Activity() {
         slowWatch.again()
         exact = height?.let { ExactQuality(it, anyAudio = casting == null, marked.takeIf { casting == null }, now = true,
             nearest = casting != null && fromPhone) }
-        // The file she had picked is what the play would go back to, maybe above this quality.
-        if (film != null && chosenFile?.let { it.file != film.data.optString("fileId") } == true) localProfile?.forgetLastFile(chooser, playedTitle(titleId))
         // A language undone after this leaves it as she picked it.
         beforePick?.exact = exact
         toldQuality = null
@@ -2887,11 +2888,15 @@ open class ViewingActivity : Activity() {
         endMove()
         if (stays) {
             cancelPick(picked = true)
-            return keepPlaying(requireNotNull(film))
+            forgetOtherFile(requireNotNull(film))
+            return keepPlaying(film)
         }
         showQuality()
         val wanted = wantedAudio
-        if (source != null && (wanted == null || !source.lacks(wanted))) return keepPlaying(source)
+        if (source != null && (wanted == null || !source.lacks(wanted))) {
+            forgetOtherFile(source)
+            return keepPlaying(source)
+        }
         startPick(PickKind.QUALITY, PickedFile(height), before)
         // With no film to go back to, what she asks for is all there is.
         if (picking == null) mayRise()
@@ -2903,6 +2908,12 @@ open class ViewingActivity : Activity() {
         chose()
         outcomes.search()
         resolve(titleId, 0)
+    }
+
+    /** She picked the quality of [playing]: a file she had picked before is what the play would go back to, maybe above it. One
+     * that opens another file forgets it in [startPick]'s turn, which gives it back if she takes the pick back. */
+    private fun forgetOtherFile(playing: Source) {
+        if (chosenFile?.let { it.file != playing.data.optString("fileId") } == true) localProfile?.forgetLastFile(chooser, playedTitle(titleId))
     }
 
     /** The slow files of the quality she asks for have their turn in her pick, once. False when there is none. */
@@ -5183,8 +5194,9 @@ open class ViewingActivity : Activity() {
             return
         }
         val file = source.data.optString("fileId")
-        val follows = backupSearch == null && controls.prepared != null && !replacing && player.playWhenReady && !spared && !source.local && replay == null && stopMoves < Stops.MOVES && file.isNotBlank() &&
-            toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
+        val follows = backupSearch == null && controls.prepared != null && !replacing && player.playWhenReady && !spared && !source.local && replay == null && file.isNotBlank() &&
+            // Two are enough for a play that chooses by itself. What she picked is gone back to, and the returns wait ever longer.
+            (stopMoves < Stops.MOVES || picked(source)) && toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val counts = follows && (player.isLoading || media?.ahead?.more == true)
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
         // A player that holds all it may rests, and its pace says nothing.

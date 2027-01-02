@@ -13,6 +13,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Opens a test's screens and destroys them with it, as Android does. One left open stays whole in memory for the
@@ -25,7 +26,12 @@ class Screens : ExternalResource() {
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
     fun closeAll() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
-    override fun after() = closeAll()
+    /** What a test changes for its film is for it alone: the next class in this JVM starts as the first one did. */
+    override fun after() = try { closeAll() } finally {
+        silenceUs = SILENCE_US
+        ReflectionHelpers.setField(SecondPicture, "refusals", 0)
+        ReflectionHelpers.setField(SecondPicture, "refusedUntil", 0L)
+    }
 }
 
 /** The server's requests of a viewing that asks it nothing: none leaves the test. */
@@ -39,8 +45,10 @@ var openedPlayback: TitlePlayback? = null
 /** Where its player was told to start. */
 var openedAt: Long? = null
 
-/** How long the silence of a file is: a second decoder reads no further than it. */
-internal var silenceUs = 60_000_000L
+private const val SILENCE_US = 60_000_000L
+
+/** How long the silence of a file is: a second decoder reads no further than it. [Screens] puts it back. */
+internal var silenceUs = SILENCE_US
 
 /** A minute of silence, or [silenceUs], that says it is [url]. */
 internal fun silent(url: String): androidx.media3.exoplayer.source.MediaSource {
