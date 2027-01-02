@@ -47,7 +47,7 @@ Para conferir a pausa, use só a compilação `a` e `"pauses": [3000, 1500]` no 
 node packages/finder/phone-compare-run.ts package plano.json <pasta nova>
 ```
 
-Ele escreve `request.json`, `plan.zip` e os APKs, com hashes, commits, passos e minutos tirados do plano, e imprime o `devq validate` com os arquivos. Rode-o na pasta, com `aapt` e `apksigner` no `PATH`. Depois envie com `devq submit` e os mesmos arquivos (`devq help request`). Para mudar o pedido, mude o plano e gere outra pasta.
+Ele escreve `request.json`, `plan.zip` e os APKs, com hashes, commits, passos e minutos tirados do plano, e imprime o `devq validate` com os arquivos. Rode-o na pasta, com o Build Tools 36.0.0 do Android no `PATH` (o `devq` não lê o certificado pelo 37). Depois envie com `devq submit` e os mesmos arquivos (`devq help request`). Para mudar o pedido, mude o plano e gere outra pasta.
 
 ## Ler o veredito
 
