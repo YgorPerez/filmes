@@ -2261,6 +2261,10 @@ type Scenario = {
   /** What the browser says of the network, and since when: a new estimate of
    * the same one every five seconds, or once another kind. */
   network?: { to: 'estimate' | 'ethernet' | 'cellular'; at: number }
+  /** The network it begins on: Wi-Fi with none. */
+  type?: string
+  /** She does it again each time a copy is opening, `after` so many looks. */
+  interrupts?: { does: 'pause' | 'jump'; times: number; after: number }
   /** How many times each copy refuses to play. */
   refuses: number
   /** She pauses for ten seconds, or goes half a minute ahead. */
@@ -2401,7 +2405,7 @@ async function plan(given: Scenario) {
   Object.assign(props.readAlignment!, { allowed: readAlignment.allowed })
   const connection = Object.assign(
     new EventTarget(),
-    refusal === 'no network type' ? {} : { type: 'wifi' },
+    refusal === 'no network type' ? {} : { type: given.type ?? 'wifi' },
   ) as EventTarget & { type?: string }
   readsComparisons(connection)
   const turnsNetwork = () => {
@@ -2474,6 +2478,10 @@ async function plan(given: Scenario) {
   let dryFor = 0
   /** When a copy beside the film was lost. */
   const lost: Record<string, number> = {}
+  let opening: Reel | undefined
+  let looks = 0
+  let interrupted = 0
+  let resumes = (given.pauses ?? NaN) + 10
   for (let look = 0; look < 360; look++) {
     now = look / 2
     film.rate = now >= given.stops ? 0 : arrives(given, now) * speed
@@ -2497,17 +2505,25 @@ async function plan(given: Scenario) {
       unwatch = watchesOver((watched = before))
     }
     const { video } = before
-    if (now === given.pauses)
+    const copy = session.candidate()
+    looks = copy && copy === opening ? looks + 1 : 0
+    opening = copy
+    const { does, times = 0, after } = given.interrupts ?? {}
+    const interrupts =
+      copy && copy !== before && looks === after && interrupted < times
+    if (interrupts) interrupted++
+    if (interrupts && does === 'pause') resumes = now + 2
+    if (now === given.pauses || (interrupts && does === 'pause'))
       await act(async () => {
         before.paused = true
         player().save(video)
       })
-    if (now === given.jumps)
+    if (now === given.jumps || (interrupts && does === 'jump'))
       await act(async () => {
         video.currentTime = Math.max(0, before.at + (given.leaps ?? 30))
         player().seeking(video)
       })
-    if (now === (given.pauses ?? NaN) + 10)
+    if (now === resumes)
       await act(async () => {
         before.paused = false
         video.dispatchEvent(new Event('play'))
@@ -2553,7 +2569,18 @@ async function plan(given: Scenario) {
   unwatch()
   session.unmount()
   vi.stubGlobal('fetch', server)
-  return { stood, changes, unproved, heard, taken, lost, steps, told, cost }
+  return {
+    stood,
+    changes,
+    unproved,
+    heard,
+    taken,
+    lost,
+    steps,
+    told,
+    cost,
+    interrupted,
+  }
 }
 
 /** What the site did in each scenario before it compared anything, measured
@@ -2635,7 +2662,7 @@ const STANDS_LONGER = [
   '125: 0 s, now 18.8 s, no valid copy left',
   '200: 0 s, now 17.0 s, no valid copy left',
   '213: 0 s, now 15.5 s, no valid copy left',
-  '224: 0 s, now 28.0 s, no valid copy left',
+  '224: 0 s, now 18.0 s, with a valid copy',
   '263: 0 s, now 22.0 s, no valid copy left',
   '265: 0 s, now 15.0 s, no valid copy left',
   '326: 0 s, now 23.5 s, no valid copy left',
@@ -2699,11 +2726,47 @@ it.each(COST_BEFORE)(
     })
     expect(longer).toEqual(listed)
     expect(cost.opened).toBeLessThanOrEqual(before.opened * 1.15)
-    expect(cost.links).toBeLessThanOrEqual(before.links * 1.06)
+    // One more where the link of a ready copy expires.
+    expect(cost.links).toBeLessThanOrEqual(before.links * 1.07)
     expect(cost.beside).toBeLessThanOrEqual(before.beside * 1.6)
   },
   60_000,
 )
+
+it('in any session where she pauses or jumps again and again as a copy opens, a network she pays for stands no longer than Wi-Fi (#6251)', async () => {
+  const wrong: string[] = []
+  let interrupted = 0
+  for (let seed = 601; seed <= 660; seed++) {
+    const one = randomly(seed * 32_452_843 + 7)
+    const given = scenario(seed)
+    const copies = given.copies.slice(0, one([1, 1, 2, 4]))
+    const session = {
+      ...given,
+      copies,
+      // Nothing is compared on either, so only what each allows differs.
+      refusal: 'unread' as const,
+      network: undefined,
+      pauses: undefined,
+      jumps: undefined,
+      interrupts: {
+        does: one(['pause', 'jump'] as const),
+        times: one([2, 3, 5]),
+        after: one([0, 0, 1, 3]),
+      },
+    }
+    const free = await plan({ ...session, type: 'wifi' })
+    const paid = await plan({ ...session, type: 'cellular' })
+    interrupted += paid.interrupted
+    if (
+      !paid.told ||
+      paid.stood > free.stood + CONFIRMS ||
+      paid.cost.opened > free.cost.opened
+    )
+      wrong.push(`${seed}: ${JSON.stringify({ session, free, paid })}`)
+  }
+  expect(wrong).toEqual([])
+  expect(interrupted).toBeGreaterThan(60)
+}, 60_000)
 
 it('keeps the copy of a descent as Wi-Fi goes and returns', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
@@ -5217,18 +5280,140 @@ it.each([0.9, 0.95])(
   },
 )
 
+/** She pauses, or jumps half a minute ahead, each time a copy is opening beside
+ * the film, `times` in all: how many copies were opened, and for how long the
+ * film stood in five minutes. */
+async function interrupts(
+  does: 'pause' | 'jump',
+  times: number,
+  type: string,
+  link = 0,
+) {
+  localStorage.clear()
+  sessionStorage.clear()
+  comparesWith('none')
+  readsComparisons({ type })
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  let opened = 0
+  const session = await playing(0.5, 60, false, undefined, (reel, letter) => {
+    addressed(reel, letter)
+    if (letter !== 'a') opened++
+  })
+  linksTake({ c: link })
+  const { player } = session
+  let stood = 0
+  let interrupted = 0
+  let resumes = Infinity
+  for (let now = 0; now < 300; now += 0.5) {
+    const film = session.reel()
+    if (now >= resumes) {
+      film.paused = false
+      resumes = Infinity
+    }
+    if (session.candidate() && session.file() === 'a' && interrupted < times) {
+      interrupted++
+      await act(async () => {
+        if (does === 'pause') {
+          film.paused = true
+          resumes = now + 2
+          player().save(film.video)
+          player().holdRescue()
+        } else {
+          film.video.currentTime = film.at + 30
+          film.end = film.at + 20
+          player().holdRescue()
+          player().seeking(film.video)
+        }
+      })
+    }
+    const { at, paused } = film
+    await session.runs(0.5)
+    if (!paused && session.reel() === film) stood += 0.5 - (film.at - at)
+  }
+  const on = session.file()
+  session.unmount()
+  return { interrupted, opened, on, stood }
+}
+
+it.each(
+  (['pause', 'jump'] as const).flatMap((does) =>
+    [2, 3, 5].flatMap((times) =>
+      [0, 3].map((link) => [does, times, link] as const),
+    ),
+  ),
+)(
+  'on a network she pays for, a %s as the only copy opens, %i times, does not use it up, with a link of %i s (#6251)',
+  async (does, times, link) => {
+    const server = fetch
+    const paid = await interrupts(does, times, 'cellular', link)
+    vi.stubGlobal('fetch', server)
+    const free = await interrupts(does, times, 'wifi', link)
+    expect(paid).toMatchObject({ interrupted: times, on: 'c' })
+    expect(paid).toEqual(free)
+  },
+)
+
 it('on a network she pays for a play opens the same file twice at most (#6251)', () => {
   const connection = { type: 'cellular' }
   readsComparisons(connection)
   const files = new SlowFiles()
-  files.opens('b')
-  expect(files.mayOpen('b')).toBe(true)
-  files.opens('b')
-  expect(files.mayOpen('b')).toBe(false)
-  expect(files.mayOpen('c')).toBe(true)
+  const b = file(2, 'b', 720)
+  const c = file(3, 'c', 720)
+  files.sees({ at: 0, held: 60_000, speed: 1 })
+  files.opens(b.fileId)
+  expect(files.openable([b])).toEqual([b])
+  files.opens(b.fileId)
+  expect(files.openable([b])).toEqual([])
+  expect(files.openable([b, c])).toEqual([c])
   connection.type = 'wifi'
-  expect(files.mayOpen('b')).toBe(true)
+  expect(files.openable([b])).toEqual([b])
 })
+
+it('a pause or a jump of hers does not count as an opening, and the only copy opens for a film about to stop (#6251)', () => {
+  readsComparisons({ type: 'cellular' })
+  const b = file(2, 'b', 720)
+  const c = file(3, 'c', 720)
+  const slow = new SlowFiles()
+  const film = { at: 0, held: 60_000, speed: 1 }
+  slow.sees(film)
+  for (let i = 0; i < 3; i++) {
+    slow.opens(b.fileId)
+    slow.interrupts(b.fileId)
+  }
+  slow.opens(b.fileId)
+  expect(slow.openable([b])).toEqual([b])
+  slow.opens(b.fileId)
+  expect(slow.openable([b])).toEqual([])
+  slow.sees({ ...film, held: 0 })
+  expect(slow.openable([b])).toEqual([b])
+  expect(slow.openable([b, c])).toEqual([c])
+})
+
+it.each(
+  [
+    { others: [], asks: ['c', 'c'], left: undefined },
+    { others: [file(3, 'd', 720)], asks: ['c', 'd'], left: 'd' },
+  ].flatMap((each) => [2, 4].map((code) => ({ ...each, code }))),
+)(
+  'the link of a resting copy expires with error $code: $asks are asked for, and no more (#6251)',
+  async ({ others, asks, left, code }) => {
+    comparesWith('none')
+    files = [file(1, 'a', 1080), file(2, 'c', 720), ...others]
+    const session = await playing(0.95, 8, false, undefined, addressed)
+    // The link of `c` is of no more use each time it is ready.
+    await untilChanged(session, 60, () => {
+      const copy = session.candidate()
+      if (session.beside() !== 'c' || copy?.video.preload !== 'metadata') return
+      copy.rate = 0
+      Object.defineProperty(copy.video, 'error', {
+        configurable: true,
+        value: { code },
+      })
+    })
+    expect(expected()).toEqual(asks)
+    expect(session.beside()).toBe(left)
+  },
+)
 
 it('each search that ends with nothing waits longer, but not for a film about to run out (#6251)', () => {
   const files = new SlowFiles()
