@@ -1307,6 +1307,31 @@ test('a 4K that opened on the TV has one second to move before the ready 1080p',
   await stage.close()
 })
 
+test('with the 4K and the 1080p both slow to move, the TV changes once, keeps the place and plays one sound', async () => {
+  const { stage, keys, video, screen, probes, resolving, frame } =
+    await waitingForUhdMotion()
+  const shown = new Set([screen.firstChild])
+  let changes = 0
+  let last = screen.firstChild
+  for (let i = 0; i < 140; i++) {
+    await advance(100)
+    if (screen.firstChild !== last) changes++
+    shown.add((last = screen.firstChild))
+    expect([video, ...probes].filter((each) => !each.paused)).toHaveLength(1)
+    expect((last as HTMLVideoElement).currentTime).toBe(60)
+    // The 4K moves at last, with the 1080p already in its place.
+    if (i === 30) {
+      frame(60)
+      frame(60.04)
+    }
+  }
+  expect(changes).toBe(1)
+  expect(shown).toEqual(new Set([video, probes[0]]))
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
 async function waitingForUhdMotion() {
   const browser = browserStage(300, true, 'uhd')
   await advance(3480)
