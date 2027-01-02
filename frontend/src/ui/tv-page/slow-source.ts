@@ -184,6 +184,8 @@ type Of = {
   alone?: boolean
   /** The network's speed is known in a moment, and is waited for. */
   measures: (now: number, film: FilmLook) => boolean
+  /** `file` starts to open beside the film. */
+  opens?: (file: Found) => void
   /** `ready` takes the place of the film; `told`: what she is told of it. */
   takes: (ready: SlowReady, told: string) => void
 }
@@ -961,6 +963,7 @@ export class SlowSource {
     video.muted = true
     const close = () => probe.close()
     signal.addEventListener('abort', close)
+    this._of.opens?.(file)
     const opening = probe.open(file.url, this._of.now().position, file.film)
     // After the player's own, which takes it to the film's place.
     video.addEventListener('loadedmetadata', () => placed(video), {
