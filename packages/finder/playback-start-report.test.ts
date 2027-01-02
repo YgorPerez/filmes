@@ -408,3 +408,38 @@ void test('a tab from before this version deletes nothing of this one, and what 
   assert.deepEqual(new Set(sent), new Set([mine, theirs]))
   assert.equal(stored.size, 0)
 })
+
+void test('a full outbox lets go of the oldest play, whatever the order of the browser keys', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T10:00Z') })
+  const { stored, storage } = memoryStorage()
+  // This browser lists its keys by the alphabet, so the newest play comes first.
+  const sorted = {
+    ...storage,
+    get length() {
+      return stored.size
+    },
+    key: (index: number) => [...stored.keys()].sort()[index] ?? null,
+  }
+  const outbox = startOutbox(
+    'site',
+    async () => false,
+    sorted,
+    () => '2026-11-20',
+  )
+  const ids = Array.from({ length: 18 }, (_, i) =>
+    (99 - i).toString(16).padStart(32, '0'),
+  )
+  for (const id of ids) {
+    t.mock.timers.tick(1)
+    outbox.keep({
+      ...phone(),
+      id,
+      timeline: {
+        day: '2026-11-20',
+        entries: [{ type: 'ended', at: 3, order: 1 }],
+      },
+    })
+  }
+  const left = ids.filter((id) => [...stored.keys()].join().includes(id))
+  assert.deepEqual(left, ids.slice(2))
+})

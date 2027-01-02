@@ -1,4 +1,8 @@
-import { latestCode, type PlaybackCode } from '@filmes/finder/playback-code'
+import {
+  CODE_CHANGED,
+  latestCode,
+  type PlaybackCode,
+} from '@filmes/finder/playback-code'
 import { useEffect, useState } from 'react'
 import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
@@ -360,11 +364,13 @@ export function PlaybackDiagnostic({ person }: { person: string }) {
     }
     void read()
     window.addEventListener('storage', read)
+    window.addEventListener(CODE_CHANGED, read)
     window.addEventListener('pageshow', read)
     return () => {
       pending.turn++
       clearTimeout(pending.timer)
       window.removeEventListener('storage', read)
+      window.removeEventListener(CODE_CHANGED, read)
       window.removeEventListener('pageshow', read)
     }
   }, [person])

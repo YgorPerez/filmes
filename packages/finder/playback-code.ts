@@ -3,6 +3,10 @@ import { measure, notMeasured } from './playback-start-guard.ts'
 const lifetime = 7 * 86400000
 const webKey = 'finder:playback-code'
 const tvKey = webKey + ':tv'
+/** Said in the tab that wrote, which gets no `storage` event. */
+export const CODE_CHANGED = webKey + ':changed'
+/** The longest a logout waits for a database that may never answer. */
+const FORGET_MS = 1000
 export type PlaybackCode = { code: string; expires: number }
 type Start = {
   profile: string
@@ -12,7 +16,9 @@ type Start = {
   tab: string
 }
 type Entry = Start & { code: string | null }
-type History = { entries: Entry[]; picker?: Start & { marker: string } }
+type Picker = Start & { marker: string }
+/** `pickers`: the Cast windows open, one for each tab. */
+type History = { entries: Entry[]; pickers?: Picker[] }
 type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const nonce = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4))).join('.')
@@ -38,6 +44,9 @@ function start(profile: string, slot: string): Start {
     tab: (tab ??= nonce()),
   }
 }
+
+const same = (a: readonly Start[] = [], b: readonly Start[] = []) =>
+  a.length === b.length && a.every((item, index) => item === b[index])
 
 function compare(a: Start, b: Start) {
   return a.expires - b.expires || a.at - b.at
@@ -89,18 +98,15 @@ function update(
                   (entry.code === null || isPlaybackCode(entry.code)),
               ),
             }
-            if (saved.picker && valid(saved.picker))
-              history.picker = saved.picker
+            const pickers = saved.pickers?.filter(valid)
+            if (pickers?.length) history.pickers = pickers
             change(history, active, now)
             if (
-              saved.picker === history.picker &&
-              saved.entries?.length === history.entries.length &&
-              history.entries.every(
-                (entry, index) => entry === saved.entries[index],
-              )
+              same(saved.pickers, history.pickers) &&
+              same(saved.entries, history.entries)
             )
               return
-            if (history.entries.length || history.picker)
+            if (history.entries.length || history.pickers?.length)
               store.put(history, base)
             else store.delete(base)
           } catch (error) {
@@ -119,12 +125,25 @@ function update(
 
 export async function forgetCodes(storage: CodeStorage, base = webKey) {
   if (typeof indexedDB === 'undefined') return
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     storage.removeItem(base + ':generation')
     storage.removeItem(base + ':changed')
-    await update(base, () => {}, storage)
+    // The code is nobody's without that key. What stays on the disk goes with
+    // the next read.
+    await Promise.race([
+      update(base, () => {}, storage),
+      new Promise<void>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new DOMException('', 'TimeoutError')),
+          FORGET_MS,
+        )
+      }),
+    ])
   } catch (error) {
     notMeasured(error)
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -175,39 +194,65 @@ export function playbackCodes(tv = false) {
     measure(() => {
       const intent = start(profile, slot)
       let changed = false
-      void update(base, (history, active, now) => {
-        if (active !== slot || intent.expires <= now) return
-        const { entries, picker } = history
-        const index = entries.findIndex((entry) => entry.profile === profile)
-        const current = entries[index]
-        if (
-          condition &&
-          ('marker' in condition
-            ? picker?.marker !== condition.marker
-            : current?.code !== condition.previous)
-        )
-          return
-        if (current?.code === code || (current && compare(current, intent) > 0))
-          return
-        if (picker?.profile === profile && compare(picker, intent) <= 0)
-          delete history.picker
-        // Clocks can be coarsened. Keep the boundary but neither code if
-        // two tabs cannot establish which play came first.
-        const ambiguous =
-          current &&
-          compare(current, intent) === 0 &&
-          (current.tab !== intent.tab || current.code === null)
-        if (index >= 0) entries.splice(index, 1)
-        entries.push({ ...intent, code: ambiguous ? null : code })
-        changed = true
-      }).then(() => {
-        if (changed)
-          measure(() => {
-            const key = base + ':changed'
-            localStorage.removeItem(key)
-            localStorage.setItem(key, nonce())
-          })
-      }, notMeasured)
+      const write = (kept: boolean) =>
+        update(base, (history, active, now) => {
+          if (active !== slot || intent.expires <= now) return
+          const { entries, pickers = [] } = history
+          const index = entries.findIndex((entry) => entry.profile === profile)
+          const current = entries[index]
+          const picker =
+            condition &&
+            'marker' in condition &&
+            pickers.find(({ marker }) => marker === condition.marker)
+          if (
+            condition &&
+            ('marker' in condition
+              ? !picker
+              : current?.code !== condition.previous)
+          )
+            return
+          if (
+            current?.code === code ||
+            (current && compare(current, intent) > 0)
+          )
+            return
+          // A play takes the place of the windows opened before it. The next
+          // episode of a Cast is no choice of hers, and takes no place.
+          if (!condition || picker)
+            history.pickers = pickers.filter(
+              (item) =>
+                item.profile !== profile || compare(item, picker || intent) > 0,
+            )
+          // Clocks can be coarsened. Keep the boundary but neither code if
+          // two tabs cannot establish which play came first.
+          const ambiguous =
+            current &&
+            compare(current, intent) === 0 &&
+            (current.tab !== intent.tab || current.code === null)
+          if (index >= 0) entries.splice(index, 1)
+          if (kept) entries.push({ ...intent, code: ambiguous ? null : code })
+          changed = true
+        })
+      void write(true)
+        .catch((error: unknown) => {
+          notMeasured(error)
+          // No space for the new code: the older one is not the latest play.
+          return write(false)
+        })
+        .catch((error: unknown) => {
+          notMeasured(error)
+          // Nothing can be written. Without this key every code is nobody's.
+          if (generation(base) === slot)
+            localStorage.removeItem(base + ':generation')
+        })
+        .then(() => {
+          if (!changed) return
+          const key = base + ':changed'
+          localStorage.removeItem(key)
+          globalThis.dispatchEvent(new Event(CODE_CHANGED))
+          localStorage.setItem(key, nonce())
+        })
+        .catch(notMeasured)
     })
     return code
   }
@@ -220,14 +265,16 @@ export function playbackCodes(tv = false) {
       const intent = { ...start(profile, slot), marker: nonce() }
       void update(base, (history, active, now) => {
         if (active !== slot || intent.expires <= now) return
-        if (history.picker && compare(history.picker, intent) > 0) return
         if (
           history.entries.some(
             (entry) => entry.profile === profile && compare(entry, intent) > 0,
           )
         )
           return
-        history.picker = intent
+        history.pickers = [
+          ...(history.pickers ?? []).filter((item) => item.tab !== intent.tab),
+          intent,
+        ]
       }).catch(notMeasured)
       return intent
     })
@@ -239,7 +286,9 @@ export function playbackCodes(tv = false) {
         if (code) rememberCode(code, profile, { marker: choice.marker })
         else
           void update(base, (history) => {
-            if (history.picker?.marker === choice.marker) delete history.picker
+            history.pickers = history.pickers?.filter(
+              ({ marker }) => marker !== choice.marker,
+            )
           }).catch(notMeasured)
       })
   }

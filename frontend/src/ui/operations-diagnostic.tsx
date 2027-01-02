@@ -293,7 +293,7 @@ function Question({
   const id = useId()
   const submit = (event: SyntheticEvent) => {
     event.preventDefault()
-    onAsk()
+    if (!asking) onAsk()
   }
   return (
     <section
@@ -322,7 +322,8 @@ function Question({
             onChange={(value) => onControls(value === 'controls')}
           />
         </div>
-        <Submit disabled={asking}>{send}</Submit>
+        {/* Not `disabled`, which would take the focus away. */}
+        <Submit aria-disabled={asking || undefined}>{send}</Submit>
       </form>
       {refusal && <Alert>{refusal}</Alert>}
       <p role="status" className="text-body-m text-fg-2 empty:hidden">
@@ -749,7 +750,12 @@ export function DiagnosticSection({ ask }: { ask: Ask }) {
     <Section id="diagnostico" title={COPY.title} lead={COPY.lead}>
       {closed && (
         <div ref={notice} tabIndex={-1} className="scroll-mt-24 outline-none">
-          <Alert>{closed}</Alert>
+          {/* The banner of the site announces another profile by itself. */}
+          {closed === COPY.otherProfile ? (
+            <p className="text-body-m">{closed}</p>
+          ) : (
+            <Alert>{closed}</Alert>
+          )}
         </div>
       )}
       <OnePlay key={`one-${visit}`} ask={guarded} />

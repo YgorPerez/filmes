@@ -5,10 +5,11 @@ export const castDigest = (id: string) =>
 
 // The tables of the playback starts in `speed.sqlite` (`starts.ts`; ADR 0010, "Playback starts").
 
-/** How many days the id of a start is known, the day it was closed included:
- * two whole ones at the least, and an app tells one for 47 hours
- * (`StartOutbox.KEPT_MS`). */
-export const CLOSED_DAYS = 3
+/** How many days the id of a start is known, counted from the day it happened or
+ * was first told, that one included. An app from before timelines tells one for
+ * 47 hours (`StartOutbox.KEPT_MS`) from its last report, which may be of the day
+ * after the first. */
+export const CLOSED_DAYS = 4
 
 /** `open_starts` has what was told of a start that may not be over: its id and
  * when it will have been quiet for long enough, for minutes. `closed_starts`

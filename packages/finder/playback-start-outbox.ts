@@ -14,6 +14,11 @@ type Pending = { report: StartReport; key: string; body: string }
 // its own prefix. What it left there is still sent.
 const prefix = 'finder.pending-starts.'
 const before = 'finder.pending-start.'
+// A value is when it was kept, then the report. The browser lists its keys in
+// no order of ours. What an older tab kept has no time, and counts as older.
+const keptAt = (body: string | null) => Number.parseInt(body ?? '') || 0
+
+const LONGEST = 65536
 
 // One snapshot per play and Cast side. Never persist the transport or its
 // credentials. Resume only through a fresh transport for the same surface.
@@ -48,7 +53,9 @@ export function startOutbox(
     for (const key of keysOf(store)) {
       const body = store.getItem(key)
       const report: unknown =
-        body && body.length <= 65536 && measure(() => JSON.parse(body))
+        body &&
+        body.length <= LONGEST &&
+        measure(() => JSON.parse(body.slice(body.indexOf('{'))))
       if (!body || !isReport(report) || !current(report)) {
         store.removeItem(key)
         continue
@@ -61,10 +68,16 @@ export function startOutbox(
     if (!storage || !isReport(report) || !current(report)) return
     return measure(() => {
       const key = keyOf(report)
-      const body = JSON.stringify(report)
-      if (body.length > 65536) return
+      const body = Date.now() + JSON.stringify(report)
+      if (body.length > LONGEST) return
       const pending = keysOf(storage).filter((other) => other !== key)
-      while (pending.length >= 16) storage.removeItem(pending.shift()!)
+      if (pending.length >= 16) {
+        const age = new Map(
+          pending.map((other) => [other, keptAt(storage.getItem(other))]),
+        )
+        pending.sort((a, b) => age.get(a)! - age.get(b)!)
+        for (const old of pending.slice(0, -15)) storage.removeItem(old)
+      }
       storage.setItem(key, body)
       return { key, body, report }
     })

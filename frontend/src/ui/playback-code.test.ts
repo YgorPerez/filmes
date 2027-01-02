@@ -1,8 +1,22 @@
 // @vitest-environment happy-dom
 import { IDBFactory, IDBObjectStore as FakeStore } from 'fake-indexeddb'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
+import { cleanup, render, screen } from '@testing-library/react'
+import { createElement } from 'react'
 import { forgetFiles } from '@filmes/finder/forget-links'
-import { latestCode, playbackCodes } from '@filmes/finder/playback-code'
+import {
+  CODE_CHANGED,
+  latestCode,
+  playbackCodes,
+} from '@filmes/finder/playback-code'
+import { PlaybackDiagnostic } from './finder-settings'
 
 const first = 'a'.repeat(32)
 const next = 'b'.repeat(32)
@@ -291,4 +305,112 @@ test('a profile saved before transactional Cast reservations survives the upgrad
   expect((await latestCode('one'))?.code).toBe(first)
   player.pendingChoice('one')(next)
   expect((await latestCode('one'))?.code).toBe(next)
+})
+
+test.each([
+  { which: 'same', theirs: 'one', mine: fresh },
+  { which: 'other', theirs: 'two', mine: next },
+])(
+  'a picker opened in another tab, of the $which profile, leaves the one that connects its code',
+  async ({ theirs, mine }) => {
+    vi.resetModules()
+    const other = await import('@filmes/finder/playback-code')
+    const a = playbackCodes()
+    const b = other.playbackCodes()
+    a.rememberCode(first, 'one')
+    vi.setSystemTime(Date.now() + 1)
+    const confirmA = a.pendingChoice('one')
+    vi.setSystemTime(Date.now() + 1)
+    const confirmB = b.pendingChoice(theirs)
+    await other.latestCode('one')
+    vi.setSystemTime(Date.now() + 1)
+    confirmA(next)
+    expect((await latestCode('one'))?.code).toBe(next)
+    vi.setSystemTime(Date.now() + 1)
+    confirmB(fresh)
+    expect((await other.latestCode(theirs))?.code).toBe(fresh)
+    expect((await latestCode('one'))?.code).toBe(mine)
+  },
+)
+
+test('the next episode of a Cast leaves a picker open in another tab its code', async () => {
+  vi.resetModules()
+  const other = await import('@filmes/finder/playback-code')
+  const casting = playbackCodes()
+  casting.rememberCode(first, 'one')
+  vi.setSystemTime(Date.now() + 1)
+  const confirm = other.playbackCodes().pendingChoice('one')
+  await other.latestCode('one')
+  vi.setSystemTime(Date.now() + 1)
+  casting.advanceCode('one', first, next)
+  expect((await latestCode('one'))?.code).toBe(next)
+  vi.setSystemTime(Date.now() + 1)
+  confirm(fresh)
+  expect((await latestCode('one'))?.code).toBe(fresh)
+})
+
+test.each([
+  { failures: 1, others: first },
+  // Nothing can be written: nobody's code is known to be the latest.
+  { failures: Infinity, others: undefined },
+])(
+  'with no space for a new code ($failures writes fail), the older one is not the latest',
+  async ({ failures, others }) => {
+    const player = playbackCodes()
+    player.rememberCode(first, 'one')
+    player.rememberCode(first, 'two')
+    expect((await latestCode('one'))?.code).toBe(first)
+    vi.setSystemTime(Date.now() + 1)
+    let left = failures
+    const spy = vi.spyOn(FakeStore.prototype, 'put').mockImplementation(() => {
+      if (--left < 1) spy.mockRestore()
+      throw new DOMException('', 'QuotaExceededError')
+    })
+    player.rememberCode(next, 'one')
+    await vi.waitFor(async () =>
+      expect(await latestCode('one')).toBeUndefined(),
+    )
+    expect((await latestCode('two'))?.code).toBe(others)
+  },
+)
+
+test('this tab hears that its own code changed, as the others do', async () => {
+  const heard = vi.fn<() => void>()
+  addEventListener(CODE_CHANGED, heard)
+  onTestFinished(() => removeEventListener(CODE_CHANGED, heard))
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  await latestCode('one')
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce())
+  player.advanceCode('one', first, next)
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2))
+  expect((await latestCode('one'))?.code).toBe(next)
+})
+
+test('a browser that never opens its database does not hold the logout', async () => {
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  expect((await latestCode('one'))?.code).toBe(first)
+  const open = vi
+    .spyOn(indexedDB, 'open')
+    .mockReturnValue({} as IDBOpenDBRequest)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const left = vi.fn<() => void>()
+  void forgetFiles(localStorage).then(left)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(left).toHaveBeenCalledOnce()
+  open.mockRestore()
+  // The key went first, so what stayed on the disk is nobody's code.
+  expect(await latestCode('one')).toBeUndefined()
+})
+
+test('the settings left open show the code of the next episode this tab sent', async () => {
+  onTestFinished(cleanup)
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  render(createElement(PlaybackDiagnostic, { person: 'one' }))
+  expect(await screen.findByText(first)).toBeTruthy()
+  player.advanceCode('one', first, next)
+  expect(await screen.findByText(next)).toBeTruthy()
+  expect(screen.queryByText(first)).toBeNull()
 })

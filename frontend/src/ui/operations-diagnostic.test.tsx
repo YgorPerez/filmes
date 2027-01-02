@@ -211,14 +211,17 @@ test.each([
     if (why.endsWith('_profile')) ask.mockRejectedValueOnce(new Error(why))
     else ask.mockResolvedValueOnce({ status: 403, error: 'forbidden' })
     questions[asked]()
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toMatch(
+    const notice = await screen.findByText(
       why.endsWith('_profile')
         ? /seu perfil não está mais aberto/
-        : /só para administradores/i,
+        : /Entre de novo com uma Conta/,
+    )
+    // The banner of the site already announces another profile.
+    expect(screen.queryAllByRole('alert')).toHaveLength(
+      why.endsWith('_profile') ? 0 : 1,
     )
     nothingLeft()
-    expect(alert.parentElement).toBe(document.activeElement)
+    expect(notice.closest('[tabindex="-1"]')).toBe(document.activeElement)
     expect(send).not.toHaveBeenCalled()
 
     // Who signed in again asks as before.
@@ -227,7 +230,7 @@ test.each([
     await screen.findByRole(asked === 'one' ? 'table' : 'region', {
       name: asked === 'one' ? 'Linha do tempo' : 'Totais',
     })
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(notice.textContent)).toBeNull()
   },
 )
 
@@ -356,3 +359,28 @@ test('controls are asked apart from real plays, and the answer says which it is'
   expect(ask).toHaveBeenCalledExactlyOnceWith({ cohort: {}, controls: true })
   expect(answer.textContent).toContain('Contado: Controles')
 })
+
+test.each(['one', 'groups'] as const)(
+  'the button of %s keeps the focus while it waits and after the network fails, and asks once',
+  async (asked) => {
+    onTestFinished(
+      receiveFailures({ send: () => {}, leaves: async () => true }),
+    )
+    const late = Promise.withResolvers<PlaybackAnswer>()
+    ask.mockReturnValueOnce(late.promise)
+    typed()
+    const button = (asked === 'one' ? one() : groups()).getByRole('button', {
+      name: asked === 'one' ? 'Ver a reprodução' : 'Ver os totais',
+    })
+    button.focus()
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    // A disabled button loses the focus in a browser, which happy-dom keeps.
+    expect(button).toHaveProperty('disabled', false)
+    await act(async () => late.reject(new TypeError('offline')))
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-disabled')).not.toBe('true')
+    expect(ask).toHaveBeenCalledOnce()
+  },
+)
