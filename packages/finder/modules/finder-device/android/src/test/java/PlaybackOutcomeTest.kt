@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.net.NetworkCapabilities
 import android.net.NetworkCapabilities.TRANSPORT_CELLULAR
 import android.net.NetworkCapabilities.TRANSPORT_ETHERNET
 import android.net.NetworkCapabilities.TRANSPORT_VPN
@@ -11,7 +12,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
@@ -23,6 +26,22 @@ class PlaybackOutcomeTest {
         assertEquals("""{"device":"tv","network":"wired"}""", of(true, 540, TRANSPORT_ETHERNET))
         assertEquals("""{"device":"tv","network":"unknown"}""", of(true, 540))
         assertEquals("""{"device":"phone","network":"unknown"}""", of(false, 411, TRANSPORT_VPN))
+    }
+
+    @Test fun theOpeningKeepsOnlyTheLinkEstimateAndNetworkFlags() {
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).apply {
+            addTransportType(TRANSPORT_WIFI)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            setLinkDownstreamBandwidthKbps(12000)
+        }
+        val network = openingNetworkOf(caps)
+        assertEquals("wifi", network.getString("network"))
+        assertEquals(true, network.getBoolean("validated"))
+        assertEquals(false, network.getBoolean("metered"))
+        assertEquals(12000, network.getInt("downKbps"))
+        assertEquals(false, openingNetworkOf(ShadowNetworkCapabilities.newInstance()).has("downKbps"))
     }
 
     private val file = "a".repeat(64)

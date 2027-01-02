@@ -198,6 +198,9 @@ describe('preflight checks before device mutation', () => {
 
     expect(outcome.ok).toBe(false)
     expect(mutatingCalls).toEqual([])
+    expect(JSON.stringify(outcome.issues)).not.toContain(
+      'person pressed remote',
+    )
     expect(outcome.issues.map((i) => i.check)).toEqual(
       expect.arrayContaining(['connection', 'link_speed']),
     )

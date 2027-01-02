@@ -237,33 +237,18 @@ export async function runCommand(
       stderr: stderr.replaceAll('\r\n', '\n'),
     }
   } catch (error) {
-    const err = error as {
+    const err = (error ?? {}) as {
       code?: number | string
       stdout?: string
       stderr?: string
-      message?: string
     }
     const exitCode = typeof err.code === 'number' ? err.code : 1
     return {
       exitCode,
       stdout: (err.stdout ?? '').replaceAll('\r\n', '\n'),
-      stderr: (err.stderr ?? err.message ?? '').replaceAll('\r\n', '\n'),
+      stderr: (err.stderr ?? '').replaceAll('\r\n', '\n'),
     }
   }
-}
-
-function parseReason(output: string, fallback: string): string {
-  const trimmed = output.trim()
-  if (!trimmed) return fallback
-  try {
-    const parsed = JSON.parse(trimmed) as { reason?: unknown }
-    if (typeof parsed.reason === 'string' && parsed.reason.trim()) {
-      return parsed.reason.trim()
-    }
-  } catch {
-    // Plain text output from `devq`.
-  }
-  return trimmed.split('\n')[0] ?? fallback
 }
 
 function parseSamplerOutput(output: string): SamplerReport | null {
@@ -331,7 +316,7 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
     if (requestId === undefined) return { ok: true }
     const res = await run(bin, ['session', action, String(requestId)])
     if (res.exitCode === DEVQ_EXIT.OK) return { ok: true }
-    const reason = parseReason(res.stdout || res.stderr, `${action}_failed`)
+    const reason = `exit_${res.exitCode}`
     if (res.exitCode === DEVQ_EXIT.HUMAN_IN_USE) {
       return { ok: false, cause: 'human', reason }
     }
@@ -347,7 +332,7 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
     async checkInUse(): Promise<HumanUseCheck> {
       const res = await run(bin, ['in-use', device])
       if (res.exitCode === DEVQ_EXIT.OK) return { state: 'free' }
-      const reason = parseReason(res.stdout || res.stderr, 'device_unavailable')
+      const reason = `exit_${res.exitCode}`
       if (res.exitCode === DEVQ_EXIT.HUMAN_IN_USE) {
         return { state: 'human', reason }
       }
@@ -418,16 +403,8 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
         return reverseRes
       }
 
-      const relayReason = parseReason(
-        relayRes.stderr || relayRes.stdout,
-        `exit ${relayRes.exitCode}`,
-      )
-      const reverseReason = parseReason(
-        reverseRes.stderr || reverseRes.stdout,
-        `exit ${reverseRes.exitCode}`,
-      )
       throw new Error(
-        `Failed to relay port ${devicePort} to host ${hostPort} on ${device}: devq session relay failed (${relayReason}); adb reverse fallback failed (${reverseReason})`,
+        `Failed to relay port ${devicePort} to host ${hostPort} on ${device}: devq session relay failed (exit ${relayRes.exitCode}); adb reverse fallback failed (exit ${reverseRes.exitCode})`,
       )
     },
     async recordDid(
@@ -446,7 +423,10 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
     },
     async stopSample(): Promise<SamplerReport | null> {
       const res = await run(bin, ['session', 'sample', device, '--stop'])
-      if (res.exitCode !== 0) return null
+      if (res.exitCode !== 0)
+        throw Object.assign(new Error('sample stop failed'), {
+          code: res.exitCode,
+        })
       return parseSamplerOutput(res.stdout)
     },
     async clearAppData(pkg: string): Promise<ShellResult> {

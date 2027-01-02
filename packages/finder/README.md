@@ -32,6 +32,22 @@ adb -s <aparelho> reverse tcp:5182 tcp:5182 && adb -s <aparelho> reverse tcp:518
 
 O `apk:lab` termina com a conferência que todo APK de laboratório passa antes da fila: `node scripts/lab-apk-check.ts <apk>`, na raiz, com `ANDROID_HOME`, Build Tools 36.0.0 e Java. Ela recusa outro pacote, outra assinatura, outro código de versão, um APK que se depura ou que recebe atualizações e a falta de `INTERNET` ou `ACCESS_NETWORK_STATE`. A saída 0 aprova, a 1 traz os motivos em `reasons` e a 2 quer dizer que não deu para ler o APK.
 
+### Agendar a suíte diária (#5898)
+
+Escolha **um** host Linux com systemd de usuário ativo à meia-noite de Brasília, o ambiente do `apk:lab`, Node 24, pnpm, Git, gh na conta YgorPerez, curl, tar, sha256sum e devq com suporte a `idle`. Em `~/.config/filmes/device-suite.env`, defina `FILMES_ROOT` com o caminho absoluto do checkout, `PATH` completo e as variáveis do SDK e do Java. O serviço lê o commit de `ANDROID-RELEASE.md` no pacote de fontes do canal estável, confere o SHA-256 publicado e compila esse commit e o topo de `origin/master` em pastas temporárias. Os dois precisam ter `apk:lab`.
+
+Cada guardião precisa do checkout do commit candidato com as dependências e o frontend já compilado, e das portas locais 5181 e 5182 livres. O executor sobe a Casa inventada de novo para cada medição, inclusive quando reaproveita a instalação. O agendamento usa só essa Casa. A medição com fontes reais exige uma conta e fica fora dele.
+
+Para conferir as unidades sem enviar pedidos, rode na raiz do repositório
+
+```sh
+systemd-analyze verify scripts/device-suite/filmes-daily.{service,timer}
+```
+
+Para ativar, copie os dois arquivos para `~/.config/systemd/user/`, rode `systemctl --user daemon-reload` e `systemctl --user enable --now filmes-daily.timer`. Confira a próxima data com `systemctl --user list-timers filmes-daily.timer`. O timer persistente pode disparar imediatamente ao recuperar uma execução perdida. Para suspender os próximos dias, use `systemctl --user disable --now filmes-daily.timer`.
+
+Confira `~/.local/state/filmes/device-suite/AAAA-MM-DD.json` pela data UTC. O arquivo reserva o dia mesmo depois de uma falha. Enquanto o serviço roda, o registro provisório diz `no_final_report`. Se continuar assim quando o serviço parar, confira `journalctl --user -u filmes-daily.service`. O relatório final indica os dois aparelhos, pedidos anteriores cancelados e a ação na issue. Sem calibração por aparelho, as medidas só informam. Uma regressão confirmada segura apenas o lançamento do APK. O Dono pode liberá-lo removendo o label `device-regression` ou fechando a issue como não planejada.
+
 ## Entrar e assistir
 
 No celular ou na TV, digite o identificador e a senha da Casa. Escolha um perfil ou selecione “Assistir em grupo” e pelo menos dois perfis. Em “De quem é a escolha?”, indique de quem usar a Posição de reprodução e o Perfil de reprodução. A TV mantém essa escolha ao receber um filme. Depois da exibição, use “Registrar que assisti” ou “Registrar que assistimos” na página do filme para dar Notas, se quiser. Para revogar o acesso, compare os quatro últimos caracteres da tela de perfis com os do aparelho na página da Casa.

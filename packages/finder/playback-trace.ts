@@ -1,8 +1,10 @@
+import { openingNetwork } from './playback-outcome'
 import type { StartEvent, StartOutcome } from './playback-start'
 import { discoveryOf } from '@filmes/engine/failure-fields'
 import { startClock } from './start-intent'
 import { measure, measuring } from './playback-start-guard'
 import { startId } from './playback-start-report'
+import type { Preparing } from './preparation-words.ts'
 import type { FailureStep } from './failure-report'
 import {
   isResolverCode,
@@ -11,7 +13,21 @@ import {
 } from './playback-recovery'
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
-type Entry = {
+type AdvanceEvidence = Pick<FailureStep, 'remaining' | 'waitConfirmed'>
+type Advance = Preparing & { remaining: number }
+
+/** Keep only the resolver's count and confirmation, never the file or links. */
+function advanceEvidence(reason?: string, advance?: Advance): AdvanceEvidence {
+  if (!advance) return {}
+  if (!Number.isSafeInteger(advance.remaining) || advance.remaining < 0)
+    return {}
+  const { remaining, unsure, unknown } = advance
+  return reason === 'preparing'
+    ? { remaining, waitConfirmed: remaining === 0 && !unsure && !unknown }
+    : { remaining }
+}
+
+type Entry = AdvanceEvidence & {
   discovery?: ReturnType<typeof discoveryOf>
   operation: Operation | 'media'
   duration: number
@@ -177,6 +193,20 @@ export function playbackTrace() {
   let previous: ReturnType<typeof delivery.report>[] = []
   let entries: { at: number; entry: Entry; generation: number }[] = []
   let notes: { at: number; said: Omit<FailureStep, 'ago'> }[] = []
+  const first: typeof notes = []
+  let before: ReturnType<typeof openingNetwork>
+  function opening() {
+    if (muted) return
+    const now = performance.now()
+    return {
+      before,
+      after: measure(openingNetwork),
+      steps: first.map(({ at, said }) => ({
+        ...said,
+        ago: Math.round(now - at),
+      })),
+    }
+  }
   let muted = false
   // Independent of the anonymous start id, even when both observe one tap.
   let id = measure(startId)
@@ -222,6 +252,8 @@ export function playbackTrace() {
   }
   function observe(event: StartEvent, result: StartOutcome, proxy?: string) {
     if (event.type === 'started') {
+      before = measure(openingNetwork)
+      first.length = 0
       previous = []
       delivery = deliveryAttempt(1, event.at)
     } else if (event.type === 'retry') {
@@ -283,6 +315,7 @@ export function playbackTrace() {
     )
       notes.pop()
     notes = notes.filter(({ at }) => now - at < 300000).slice(-23)
+    if (first.length < 8) first.push({ at: now, said })
     notes.push({ at: now, said })
   }
   function recent() {
@@ -291,7 +324,12 @@ export function playbackTrace() {
     return entries
   }
   function record(entry: Entry) {
-    recent().push({ at: performance.now(), entry, generation })
+    const at = performance.now()
+    if (!muted && first.length < 8) {
+      const { operation, ...said } = entry
+      first.push({ at, said: { ...said, step: operation } })
+    }
+    recent().push({ at, entry, generation })
     if (entries.length > 16) entries.shift()
   }
   function media(reason: 'silent' | 'stalled' | 'error') {
@@ -315,6 +353,7 @@ export function playbackTrace() {
         parsed = false,
         /** How the Casa's debrid failed, which left only torrents. */
         debrid?: string,
+        advance?: Advance,
       ) => {
         if (generation !== mine) return
         const header = response?.headers.get('Finder-Resolver')
@@ -332,6 +371,7 @@ export function playbackTrace() {
         record({
           operation,
           ...(discovery && { discovery }),
+          ...advanceEvidence(reason, advance),
           duration: Math.round(performance.now() - start),
           status: response?.status ?? 0,
           reason: category(reason),
@@ -383,6 +423,7 @@ export function playbackTrace() {
     watchDelivery,
     afterStop,
     observe: measuring(observe),
+    opening,
     playbackStart,
     media,
     begin,

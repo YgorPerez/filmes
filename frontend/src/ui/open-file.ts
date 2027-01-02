@@ -31,6 +31,8 @@ export type Left = {
   reason: SwitchFailure
   /** What the converter did, when it was that. */
   said?: ConverterAnswer
+  /** Temporary diagnostic for failure 162, only after a silent handoff. */
+  timing?: { converterMs: number; proxyMs: number }
 }
 
 /** How long a play waits for the first byte of the converter while the
@@ -431,8 +433,8 @@ class LinkFile implements EmbeddedFile {
     return false
   }
 
-  private async hurryOnce(track: number) {
-    this.changing = this.hurry(track)
+  private async hurryOnce(track: number, converterMs: number) {
+    this.changing = this.hurry(track, converterMs)
       .then(() => !this.disposed)
       .finally(() => (this.changing = undefined))
     return this.changing
@@ -440,7 +442,8 @@ class LinkFile implements EmbeddedFile {
 
   /** The Finder's own path in place of a converter that said nothing yet. The
    * converter stays next in line, for its whole time. */
-  private async hurry(track: number) {
+  private async hurry(track: number, converterMs: number) {
+    const started = performance.now()
     const converted = this.file
     const read = this.next.shift()!
     const signal = AbortSignal.any([
@@ -463,7 +466,12 @@ class LinkFile implements EmbeddedFile {
     this.file = file
     this.wrongColours ||= file.wrongColours
     this.muted?.()
-    this.moved?.({ reader: 'converter', reason: 'converter', said: MUTE })
+    this.moved?.({
+      reader: 'converter',
+      reason: 'converter',
+      said: MUTE,
+      timing: { converterMs, proxyMs: Math.round(performance.now() - started) },
+    })
   }
 
   private async choose(track: number, read: NonNullable<LinkFile['prefer']>) {
@@ -502,10 +510,14 @@ class LinkFile implements EmbeddedFile {
   private watchMute(
     way: Place['way'],
     playback: EmbeddedPlayback,
-    leave: () => void,
+    leave: (converterMs: number) => void,
   ) {
     if (way !== 'start' || !playback.mute || !this.next[0]?.finder) return 0
-    return window.setTimeout(() => playback.mute?.() && leave(), MUTE_MS)
+    const started = performance.now()
+    return window.setTimeout(() => {
+      const elapsed = Math.round(performance.now() - started)
+      if (playback.mute?.()) leave(elapsed)
+    }, MUTE_MS)
   }
 
   private async run(
@@ -523,16 +535,17 @@ class LinkFile implements EmbeddedFile {
     const goOn = async (
       reason: SwitchFailure,
       said?: ConverterAnswer,
-      mute = false,
+      converterMs?: number,
     ) => {
       window.clearTimeout(timer)
       const place = placeOf(element, { way, at: time })
       // Its reads end, and so does what it does on a seek.
       playback?.stop()
       playback = undefined
-      const change = mute
-        ? this.hurryOnce(track)
-        : this.leave(file, track, { reason, said })
+      const change =
+        converterMs === undefined
+          ? this.leave(file, track, { reason, said })
+          : this.hurryOnce(track, converterMs)
       const changed = await change.catch((error: unknown) => {
         // A restricted original ends this file even after the converter failed.
         said = failureOf(error, 'connection').converter ?? said
@@ -560,7 +573,7 @@ class LinkFile implements EmbeddedFile {
       timer = this.watchMute(
         way,
         playback,
-        () => void goOn('converter', MUTE, true),
+        (ms) => void goOn('converter', MUTE, ms),
       )
     } catch (error) {
       const { reason, converter: said } = failureOf(error, 'format')

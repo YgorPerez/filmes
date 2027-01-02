@@ -36,6 +36,21 @@ internal fun Context.playbackContext(): JSONObject {
     return playbackContext(isTelevision(), resources.configuration.smallestScreenWidthDp, transports)
 }
 
+/** Private slow-start evidence only. The link estimate is not measured throughput. */
+internal fun Context.openingNetwork(): JSONObject? = StartGuard.measure {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return@measure null
+    val active = manager.activeNetwork ?: return@measure JSONObject().put("connected", false)
+    val caps = manager.getNetworkCapabilities(active) ?: return@measure null
+    openingNetworkOf(caps)
+}
+
+internal fun openingNetworkOf(caps: NetworkCapabilities) =
+    JSONObject().put("connected", true)
+        .put("network", NETWORKS.firstOrNull { caps.hasTransport(it.first) }?.second ?: "unknown")
+        .put("validated", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+        .put("metered", !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+        .put("downKbps", caps.linkDownstreamBandwidthKbps.takeIf { it > 0 })
+
 /** Whether the device says it is on Wi-Fi or a cable. */
 internal fun Context.onWifi() = playbackContext().getString("network") in setOf("wifi", "wired")
 

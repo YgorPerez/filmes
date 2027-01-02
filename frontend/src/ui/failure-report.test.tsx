@@ -1046,10 +1046,15 @@ it('nothing her own file does becomes a step or a report', async () => {
 
 it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
   using _ = reporting()
+  const connection = { type: 'wifi', downlink: 12, rtt: 40, ssid: 'private' }
+  vi.stubGlobal('navigator', { onLine: true, connection })
   let now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   const { player } = open()
   await act(() => player().play(0))
+  for (let n = 0; n < 50; n++)
+    player().fileStart().note({ step: 'link_test', reason: 'readable' })
+  connection.downlink = 2
   now += 9_500
   await act(async () => player().recovered())
   // A second recovered() or leaving later does not emit again.
@@ -1058,9 +1063,22 @@ it('emits playback/slow_start once when first frame takes over 8 s, with took, f
   cleanup()
   await settled()
   expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report.opening).toMatchObject({
+    steps: { length: 8 },
+  })
+  expect(JSON.stringify((posted[0] as Sent).report.opening)).not.toContain(
+    'ssid',
+  )
   expect((posted[0] as Sent).report).toMatchObject({
     operation: 'playback',
     code: 'slow_start',
+    opening: {
+      before: { network: 'wifi', downKbps: 12000, rttMs: 40 },
+      after: { network: 'wifi', downKbps: 2000, rttMs: 40 },
+      steps: expect.arrayContaining([
+        expect.objectContaining({ step: 'start' }),
+      ]),
+    },
     took: 9500,
     file: { id: 'a'.repeat(64), name: 'Mare.Baixa.a.1080p.mkv' },
   })
@@ -1409,4 +1427,58 @@ it("a silent film names its file's audio codec, as read or as listed (#5287)", a
     file: { audioCodec: 'e-ac-3' },
   })
   resolver = listed
+})
+
+it('keeps preparation evidence on the request that received it', async () => {
+  using _ = reporting()
+  let next = 0
+  resolver = () => {
+    next++
+    const advance = {
+      fileId: String(next).repeat(64),
+      next,
+      remaining: 3 - next,
+      reason: next === 2 ? 'preparing' : 'file_restricted',
+    }
+    return Response.json({ advance }, { status: 202 })
+  }
+  const { player } = open()
+  await act(() => player().play(0))
+  await settled()
+  const steps = inReport().steps.filter((s) => s.step === 'start')
+  expect(steps).toMatchObject([
+    { remaining: 2 },
+    { remaining: 1, waitConfirmed: false },
+    { remaining: 0 },
+  ])
+  expect(steps[2]).not.toHaveProperty('waitConfirmed')
+})
+
+it('distinguishes a confirmed download from an inconclusive check', async () => {
+  using _ = reporting()
+  let calls = 0
+  resolver = () => {
+    if (++calls > 2) return none()
+    const advance = {
+      fileId: 'a'.repeat(64),
+      next: 1,
+      remaining: 0,
+      reason: 'preparing',
+      unsure: calls === 2 || undefined,
+    }
+    return Response.json({ advance }, { status: 202 })
+  }
+  vi.useFakeTimers()
+  try {
+    const { player } = open()
+    await act(async () => void player().play(0))
+    await act(() => vi.advanceTimersByTimeAsync(21_000))
+    expect(inReport().steps.filter((s) => s.step === 'start')).toMatchObject([
+      { remaining: 0, waitConfirmed: true },
+      { remaining: 0, waitConfirmed: false },
+      { status: 404 },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
 })

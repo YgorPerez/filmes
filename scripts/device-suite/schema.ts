@@ -27,7 +27,11 @@ export const METRIC_UNITS = {
   touch_response: 'ms',
   late_frames: 'count',
   late_frame_rate: 'percent',
+  // Historical SUITE_MARK to link opened or codec estimate (#6209).
   play_to_picture: 'ms',
+  watch_to_frame: 'ms',
+  watch_to_ready: 'ms',
+  watch_to_motion: 'ms',
   stalls: 'count',
   stall_time: 'ms',
   dropped_frames: 'count',
@@ -498,8 +502,11 @@ function checkMissingList(value: unknown, issues: string[]): number {
 
 /** Devices whose thermal sensors cannot be read over adb. On `tcl` the sysfs
  * zones deny access, `dumpsys battery` says 0 and `dumpsys thermalservice`
- * repeats 78.0 for every sensor (#5895). */
-const DEVICES_WITHOUT_TEMPERATURE: ReadonlySet<DeviceId> = new Set(['tcl'])
+ * repeats 78.0 for every sensor. `firestick2` said 2.5 on every read (#5895). */
+const DEVICES_WITHOUT_TEMPERATURE: ReadonlySet<DeviceId> = new Set([
+  'tcl',
+  'firestick2',
+])
 
 /** Whether a complete run on this device must carry a temperature. */
 export function deviceReportsTemperature(id: DeviceId | undefined): boolean {

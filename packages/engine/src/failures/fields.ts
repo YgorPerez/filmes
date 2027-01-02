@@ -211,6 +211,15 @@ export const discoveryOf = shape({
 const anyStep = shape({
   step: code,
   discovery: discoveryOf,
+  // Temporary playback diagnostics for failures 162, 163 and 164.
+  converterMs: upTo(DAY_MS),
+  proxyMs: upTo(DAY_MS),
+  remaining: upTo(100_000),
+  waitConfirmed: flag,
+  resolution: upTo(10_000),
+  videoMs: upTo(DAY_MS),
+  catalogMs: upTo(DAY_MS),
+  previousMs: upTo(DAY_MS),
   /** Milliseconds before the failure. */
   ago: upTo(DAY_MS),
   /** How long it took, in milliseconds. */
@@ -257,6 +266,17 @@ const frame = shape({
   column: upTo(10_000_000),
   /** The function it is in. */
   name: matching(/^[\w$]{1,60}$/),
+})
+
+const network = oneOf(['wifi', 'cellular', 'wired', 'unknown'])
+const openingNetwork = shape({
+  network,
+  connected: flag,
+  validated: flag,
+  metered: flag,
+  // Link estimate from the OS or browser, not a transfer measurement.
+  downKbps: upTo(100_000_000),
+  rttMs: upTo(60_000),
 })
 
 const report = shape({
@@ -418,7 +438,7 @@ const report = shape({
     kind: oneOf(['phone', 'tablet', 'tv', 'desktop']),
     /** The app's only (#2930): a browser does not know it. */
     model,
-    network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
+    network,
     browser: code,
     browserVersion: numbers,
     engine: oneOf(['blink', 'webkit', 'gecko']),
@@ -458,6 +478,11 @@ const report = shape({
     stall: oneOf(['stalled', 'recovered', 'unavailable']),
     cancelled: flag,
     retries: count,
+  }),
+  opening: shape({
+    before: openingNetwork,
+    after: openingNetwork,
+    steps: listOf(step, 8),
   }),
   steps: listOf(step, 40),
 })

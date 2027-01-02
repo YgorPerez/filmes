@@ -19,12 +19,15 @@
 //     --base-id finder-1.4.0 --candidate-id finder-1.4.1 \
 //     --clip-url http://192.168.1.10:5181/clip.mp4 [--ticket filmes#5896]
 
+import { failureKind } from './failure-kind.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { labServer } from './lab-server.ts'
 import { inspectLabApk } from '../lab-apk-check.ts'
 import {
   getDeviceProfile,
+  isDeviceId,
   type DeviceId,
   type DeviceNoiseCalibration,
 } from './devices.ts'
@@ -44,6 +47,7 @@ import {
 } from './schema.ts'
 
 export type CliArgs = {
+  readonly freshFixture: boolean
   readonly printRequest: boolean
   readonly device: DeviceId
   readonly requestId?: number
@@ -111,6 +115,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     }
     const key = arg.slice(2)
     if (
+      key === 'fresh-fixture' ||
       key === 'controls' ||
       key === 'manage-session' ||
       key === 'print-request'
@@ -209,6 +214,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
 
   return {
+    freshFixture: flags.has('fresh-fixture'),
     printRequest: flags.has('print-request'),
     device: profile.id,
     ...(requestId !== undefined ? { requestId } : {}),
@@ -272,8 +278,21 @@ export function loadNoiseCalibration(filePath: string): DeviceNoiseCalibration {
     }
     floors[metric as DeviceMetric] = value
   }
+  const deviceId = record['deviceId']
+  const model = record['model']
+  const identity =
+    typeof deviceId === 'string' &&
+    isDeviceId(deviceId) &&
+    typeof model === 'string' &&
+    model.trim() &&
+    model.trim().toLowerCase() !== 'unknown'
+      ? { deviceId, model: model.trim() }
+      : undefined
+  if (status === 'calibrated' && !identity)
+    throw new Error('Missing calibration identity')
   return {
     status,
+    ...identity,
     floors,
     ...(typeof record['calibratedAt'] === 'string'
       ? { calibratedAt: record['calibratedAt'] }
@@ -300,6 +319,7 @@ export function resolveCliExitCode(
 }
 
 export type HttpMediaProbeOptions = {
+  readonly fetch?: typeof fetch
   readonly maxProbeBytes?: number
   readonly timeoutMs?: number
 }
@@ -316,7 +336,7 @@ export function createHttpMediaProbe(
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     const startedAt = performance.now()
     try {
-      const response = await fetch(clipUrl, {
+      const response = await (options.fetch ?? fetch)(clipUrl, {
         headers: { range: `bytes=0-${maxProbeBytes - 1}` },
         signal: controller.signal,
       })
@@ -353,7 +373,7 @@ export function createHttpMediaProbe(
       return {
         reachable: false,
         speedMBps: null,
-        error: error instanceof Error ? error.message : 'probe failed',
+        error: failureKind(error),
       }
     } finally {
       clearTimeout(timer)
@@ -404,39 +424,51 @@ if (import.meta.main) {
       const noiseCalibration = args.noiseProfilePath
         ? loadNoiseCalibration(args.noiseProfilePath)
         : undefined
-      const report = await runDeviceSuite({
-        session,
-        ...(noiseCalibration ? { noiseCalibration } : {}),
-        apkInspector: async (filePath) => inspectLabApk(filePath),
-        mediaProbe: createDeviceMediaProbe(session, {
-          fallback: createHttpMediaProbe(),
-        }),
-        baseApkPath: resolve(args.baseApkPath),
-        candidateApkPath: resolve(args.candidateApkPath),
-        builds: { base: args.base, candidate: args.candidate },
-        clipUrl: args.clipUrl,
-        flows: args.flows,
-        includeControls: args.includeControls,
-        minLinkMBps: args.minLinkMBps,
-        minStorageMiB: args.minStorageMiB,
-        manageSession: args.manageSession,
-        relayPorts: args.relayPorts,
-        ...(args.maxMinutes !== undefined
-          ? { maxMinutes: args.maxMinutes }
-          : {}),
-        signal: abort.signal,
-        onMissed: (flow, lines) => {
-          console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
-        },
-      })
+      const fixture = args.freshFixture ? labServer() : undefined
+      try {
+        await fixture?.start()
+        // The preflight clip probe has not played anything in the Casa.
+        let first = true
+        const report = await runDeviceSuite({
+          resetFixture: async () => {
+            if (!first) await fixture?.start()
+            first = false
+          },
+          session,
+          ...(noiseCalibration ? { noiseCalibration } : {}),
+          apkInspector: async (filePath) => inspectLabApk(filePath),
+          mediaProbe: createDeviceMediaProbe(session, {
+            fallback: createHttpMediaProbe(),
+          }),
+          baseApkPath: resolve(args.baseApkPath),
+          candidateApkPath: resolve(args.candidateApkPath),
+          builds: { base: args.base, candidate: args.candidate },
+          clipUrl: args.clipUrl,
+          flows: args.flows,
+          includeControls: args.includeControls,
+          minLinkMBps: args.minLinkMBps,
+          minStorageMiB: args.minStorageMiB,
+          manageSession: args.manageSession,
+          relayPorts: args.relayPorts,
+          ...(args.maxMinutes !== undefined
+            ? { maxMinutes: args.maxMinutes }
+            : {}),
+          signal: abort.signal,
+          onMissed: (flow) => {
+            console.error(`device-suite: ${flow} missed`)
+          },
+        })
 
-      const json = JSON.stringify(report, null, 2)
-      if (args.outPath) writeFileSync(resolve(args.outPath), `${json}\n`)
-      console.log(json)
-      process.exitCode = resolveCliExitCode(report)
+        const json = JSON.stringify(report, null, 2)
+        if (args.outPath) writeFileSync(resolve(args.outPath), `${json}\n`)
+        console.log(json)
+        process.exitCode = resolveCliExitCode(report)
+      } finally {
+        await fixture?.stop()
+      }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite: ${message}`)
     process.exitCode = 2
   }

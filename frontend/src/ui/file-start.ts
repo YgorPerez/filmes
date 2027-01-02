@@ -307,8 +307,8 @@ class Start {
 
   /** The Finder reads a link its converter gave nothing of (#3620): the steps
    * say why. */
-  private moved({ reader, reason, said }: Left) {
-    this.note('failed', reason, said, reader)
+  private moved({ reader, reason, said, timing }: Left) {
+    this.note('failed', reason, said, reader, timing)
     if (this.file) this.tellReader(this.file)
   }
 
@@ -366,6 +366,7 @@ class Start {
     failure?: SwitchFailure,
     said?: ConverterAnswer,
     reader = this.file?.reader,
+    timing?: Left['timing'],
   ) {
     const format = reader && READERS[reader]
     this.from().note?.({
@@ -373,6 +374,7 @@ class Start {
       reason: said ? reason + '/' + said.stage : reason,
       ...(format && { format }),
       ...failureDetails(failure, said),
+      ...timing,
     })
   }
 

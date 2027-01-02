@@ -161,7 +161,7 @@ open class ViewingActivity : Activity() {
     }
     /** The playback starts, for the 95 in 100 of each mode (#4327). */
     private val starts by lazy {
-        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace() }) { said ->
+        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace(openingNetwork()) }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }
@@ -250,6 +250,7 @@ open class ViewingActivity : Activity() {
     private fun tellSlowStart(took: Long) {
         val device = token?.takeUnless { revoked } ?: return
         val failure = described("slow_start").put("took", took)
+            .put("opening", trace.opening(openingNetwork()))
         failures.tell(viewers(device), failure, failedFile(playingSource?.data ?: lastFailed))
     }
 
@@ -4697,7 +4698,9 @@ open class ViewingActivity : Activity() {
      */
     private fun passOver(source: Source, tracks: Tracks, length: Long, unverified: Boolean): Boolean {
         val slow = afterSlow?.takeIf { it.first == source.data.optString("fileId") }
-        val another = notAsLongAs(filmDuration(source), length) || slow != null && isOther(source, length, slow.second)
+        val duration = filmDuration(source)
+        val catalogMismatch = notAsLongAs(duration, length)
+        val another = catalogMismatch || slow != null && isOther(source, length, slow.second)
         val held = originalVoice ?: heldVoice
         val wanted = held ?: requestedAudio
         val hers = source.manual || source.local || replay != null || slow == null && (chosenSource || isPicked(source))
@@ -4716,7 +4719,14 @@ open class ViewingActivity : Activity() {
         lastMedia = "media_$reason" to null
         // The reason is of this file, not of one that broke before it.
         if (lastFailed != null) lastFailed = source.data
-        trace.note("recovery", reason)
+        // Temporary evidence for failure 164, before the replacement changes the playing file.
+        if (another) {
+            trace.note("recovery", reason,
+                "resolution" to playingResolution(source.data, source.next),
+                "videoMs" to length,
+                "catalogMs" to labelMinutes(duration)?.times(60_000L),
+                "previousMs" to slow?.second?.takeUnless { catalogMismatch })
+        } else trace.note("recovery", reason)
         fileStart.leave(LeftFile.WRONG_FILE, reason, audio = if (another) null
             else source.leftFor(if (refused && held == null) language.order else listOfNotNull(wanted), tracks))
         titleView?.player?.playWhenReady = false
@@ -4926,7 +4936,7 @@ open class ViewingActivity : Activity() {
             }
         }
         closePanels()
-        trace = PlaybackTrace()
+        trace = PlaybackTrace(openingNetwork())
         operation = "start"
         if (id != titleId && anime != null) pickedAudio = null
         titleId = id

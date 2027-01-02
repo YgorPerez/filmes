@@ -131,9 +131,26 @@ export function playbackContext(
   return { device, network }
 }
 
-type Connection = EventTarget & { type?: string; saveData?: boolean }
+type Connection = EventTarget & {
+  type?: string
+  saveData?: boolean
+  downlink?: number
+  rtt?: number
+}
 const connected = () =>
   (navigator as { connection?: Partial<Connection> }).connection
+
+// Only for private slow-start reports. Never send the connection object.
+export function openingNetwork() {
+  if (typeof navigator === 'undefined') return
+  const link = connected()
+  return {
+    network: NETWORKS[link?.type ?? ''] ?? 'unknown',
+    connected: navigator.onLine,
+    downKbps: link?.downlink && Math.round(link.downlink * 1000),
+    rttMs: link?.rtt,
+  }
+}
 
 /** Whether this browser says it is on Wi-Fi or a cable: most desktop ones
  * say nothing. */
