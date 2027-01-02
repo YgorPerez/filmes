@@ -350,7 +350,7 @@ export class SlowSource {
     const { same, below } = this._untried(film, voice)
     const better = this._better()
     const file = this._slow.files.size
-      ? (below ?? better ?? same)
+      ? (below ?? same ?? better)
       : (same ?? below)
     const next = last ? better : file
     if (next) this._keepsLink(next, voice)
@@ -372,10 +372,8 @@ export class SlowSource {
   /** Whether that file is what should play once `film` stands. `last`: no other
    * may be tried. */
   hasBetter(film: Found, voice: string, last: boolean) {
-    return (
-      (last || !this._untried(film, voice).below) &&
-      this._better() !== undefined
-    )
+    const { same, below } = this._untried(film, voice)
+    return (last || !(same ?? below)) && this._better() !== undefined
   }
 
   /** What was too slow beside the film shared the network with it, and may keep

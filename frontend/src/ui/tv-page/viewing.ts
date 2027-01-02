@@ -1564,7 +1564,9 @@ export class Viewing {
       this._found === first &&
       this._view.at === 'playing' &&
       !this._pending &&
-      (this._rescues < CHANGES || this._opensAlone(first)) &&
+      // Past the limit only once, and back to one that was better.
+      (this._rescues < CHANGES ||
+        (this._rescues === CHANGES && this._opensAlone(first))) &&
       !this._cancelOpening &&
       Boolean(this._slow?.canRescue)
     )
