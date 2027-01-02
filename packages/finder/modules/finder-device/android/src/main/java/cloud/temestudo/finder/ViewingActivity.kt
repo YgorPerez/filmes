@@ -161,7 +161,7 @@ open class ViewingActivity : Activity() {
     }
     /** The playback starts, for the 95 in 100 of each mode (#4327). */
     private val starts by lazy {
-        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace() }) { said ->
+        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace(openingNetwork()) }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }
@@ -250,6 +250,7 @@ open class ViewingActivity : Activity() {
     private fun tellSlowStart(took: Long) {
         val device = token?.takeUnless { revoked } ?: return
         val failure = described("slow_start").put("took", took)
+            .put("opening", trace.opening(openingNetwork()))
         failures.tell(viewers(device), failure, failedFile(playingSource?.data ?: lastFailed))
     }
 
@@ -4935,7 +4936,7 @@ open class ViewingActivity : Activity() {
             }
         }
         closePanels()
-        trace = PlaybackTrace()
+        trace = PlaybackTrace(openingNetwork())
         operation = "start"
         if (id != titleId && anime != null) pickedAudio = null
         titleId = id

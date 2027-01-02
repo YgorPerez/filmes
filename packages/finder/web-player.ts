@@ -2867,6 +2867,7 @@ function useSource(
         audioCodecs.current,
       ),
       playbackStart: trace.playbackStart(subtitles, source?.proxy),
+      ...(code === 'slow_start' && { opening: trace.opening() }),
       steps: trace.steps(),
       ...said,
     }

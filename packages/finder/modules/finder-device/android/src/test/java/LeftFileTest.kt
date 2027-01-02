@@ -29,6 +29,22 @@ class LeftFileTest {
         assertTrue(server.contains("LEFT_FILE = '${LeftFile.STEP}'") && server.contains("'${LeftFile.LABEL}'"))
     }
 
+    @Test fun aSlowOpeningKeepsTheFirstStepsAndBothNetworkSamples() {
+        val journey = PlaybackTrace(JSONObject().put("downKbps", 30000))
+        journey.Attempt("start").finish()
+        journey.left(LeftFile.REFUSED, "debrid", 32)
+        repeat(55) { journey.note("link_test", "readable") }
+        val opening = journey.opening(JSONObject().put("validated", false))
+        val first = opening.getJSONArray("steps")
+        assertEquals(8, first.length())
+        assertEquals("start", first.getJSONObject(0).getString("step"))
+        assertEquals("left_file", first.getJSONObject(1).getString("step"))
+        assertTrue(first.getJSONObject(0).getLong("ago") >= 0)
+        assertEquals(30000, opening.getJSONObject("before").getInt("downKbps"))
+        assertFalse(opening.getJSONObject("after").getBoolean("validated"))
+        assertEquals(25, journey.steps().length())
+    }
+
     @Test fun aWaitThatRunsOutSaysWhatHadCome() {
         fun waited(look: () -> Unit): String {
             val before = steps().size

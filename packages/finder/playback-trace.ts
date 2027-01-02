@@ -1,3 +1,4 @@
+import { openingNetwork } from './playback-outcome'
 import type { StartEvent, StartOutcome } from './playback-start'
 import { discoveryOf } from '@filmes/engine/failure-fields'
 import { startClock } from './start-intent'
@@ -192,6 +193,20 @@ export function playbackTrace() {
   let previous: ReturnType<typeof delivery.report>[] = []
   let entries: { at: number; entry: Entry; generation: number }[] = []
   let notes: { at: number; said: Omit<FailureStep, 'ago'> }[] = []
+  const first: typeof notes = []
+  let before: ReturnType<typeof openingNetwork>
+  function opening() {
+    if (muted) return
+    const now = performance.now()
+    return {
+      before,
+      after: measure(openingNetwork),
+      steps: first.map(({ at, said }) => ({
+        ...said,
+        ago: Math.round(now - at),
+      })),
+    }
+  }
   let muted = false
   // Independent of the anonymous start id, even when both observe one tap.
   let id = measure(startId)
@@ -237,6 +252,8 @@ export function playbackTrace() {
   }
   function observe(event: StartEvent, result: StartOutcome, proxy?: string) {
     if (event.type === 'started') {
+      before = measure(openingNetwork)
+      first.length = 0
       previous = []
       delivery = deliveryAttempt(1, event.at)
     } else if (event.type === 'retry') {
@@ -298,6 +315,7 @@ export function playbackTrace() {
     )
       notes.pop()
     notes = notes.filter(({ at }) => now - at < 300000).slice(-23)
+    if (first.length < 8) first.push({ at: now, said })
     notes.push({ at: now, said })
   }
   function recent() {
@@ -306,7 +324,12 @@ export function playbackTrace() {
     return entries
   }
   function record(entry: Entry) {
-    recent().push({ at: performance.now(), entry, generation })
+    const at = performance.now()
+    if (!muted && first.length < 8) {
+      const { operation, ...said } = entry
+      first.push({ at, said: { ...said, step: operation } })
+    }
+    recent().push({ at, entry, generation })
     if (entries.length > 16) entries.shift()
   }
   function media(reason: 'silent' | 'stalled' | 'error') {
@@ -400,6 +423,7 @@ export function playbackTrace() {
     watchDelivery,
     afterStop,
     observe: measuring(observe),
+    opening,
     playbackStart,
     media,
     begin,

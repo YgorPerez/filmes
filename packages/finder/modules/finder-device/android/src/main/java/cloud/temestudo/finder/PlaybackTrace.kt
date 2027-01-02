@@ -16,7 +16,20 @@ internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firs
 }
 
 /** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
-internal class PlaybackTrace {
+internal class PlaybackTrace(private val before: JSONObject? = null) {
+    // Keep the opening independent of the rolling queues, including during a retry burst.
+    private val firstSteps = mutableListOf<Pair<Long, JSONObject>>()
+
+    private inline fun remember(at: Long, step: () -> JSONObject) {
+        if (firstSteps.size < 8) firstSteps.add(at to step())
+    }
+
+    @Synchronized fun opening(after: JSONObject?): JSONObject {
+        val now = SystemClock.elapsedRealtime()
+        return JSONObject().put("before", before).put("after", after)
+            .put("steps", JSONArray(firstSteps.map { (at, value) -> JSONObject(value.toString()).put("ago", now - at) }))
+    }
+
     data class Entry(val operation: String, val reason: String, val duration: Long = 0,
                      val status: Int = 0, val format: String = "none", val origin: String? = null, val discovery: JSONObject? = null)
     // Never reuse the anonymous timing id in a private report.
@@ -40,7 +53,9 @@ internal class PlaybackTrace {
 
     @Synchronized private fun record(entry: Entry) {
         if (entries.size == 16) entries.removeFirst()
-        entries.addLast(SystemClock.elapsedRealtime() to entry)
+        val at = SystemClock.elapsedRealtime()
+        entries.addLast(at to entry)
+        remember(at) { entry.step() }
     }
 
     /** [cause] is Media3's own name for what failed ([mediaCode]), or whether a stall came after a jump. */
@@ -69,6 +84,7 @@ internal class PlaybackTrace {
         // Codes and numbers alone, as in the report: the device's log tells the same story (#5442).
         android.util.Log.i("FinderOpening", "step $step, $reason" + said.filter { it.second != null }.joinToString("") { ", ${it.first} ${it.second}" })
         notes.addLast(SystemClock.elapsedRealtime() to note)
+        remember(notes.last().first) { note }
     }
 
     /**
@@ -83,19 +99,20 @@ internal class PlaybackTrace {
             .put("route", route).put("duration", ms).put("origin", origin).put("status", status).apply {
                 audio?.let { put("wanted", JSONArray(it.wanted)).put("advertised", JSONArray(it.advertised)).put("actual", JSONArray(it.actual)) }
             }))
+        remember(leaves.last().first) { leaves.last().second.second }
         android.util.Log.i("FinderOpening", "left $route, ${why.code}, ${origin ?: "-"}, ${status ?: "-"}, in $ms ms${audio?.let { ", $it" }.orEmpty()}")
     }
 
     /** The file in play, [ms] after its picture, is left for [why], a code of ours or of Media3. */
     fun changed(why: String, route: String, ms: Long) = note("file_change", why, "route" to route, "duration" to ms)
 
+    private fun Entry.step() = JSONObject().put("step", operation).put("reason", reason).put("duration", duration)
+        .put("status", status).put("format", format).put("origin", origin).put("discovery", discovery)
+
     /** As a Relatório de falha tells them, counted back from now. The server keeps the last [MOST_STEPS]. */
     @Synchronized fun steps(): JSONArray {
         val now = SystemClock.elapsedRealtime()
-        val asked = entries.recent().map { (at, entry) ->
-            at to JSONObject().put("step", entry.operation).put("reason", entry.reason).put("duration", entry.duration)
-                .put("status", entry.status).put("format", entry.format).put("origin", entry.origin).put("discovery", entry.discovery)
-        }
+        val asked = entries.recent().map { (at, entry) -> at to entry.step() }
         val left = leaves.recent().map { (at, file) -> at to file.second }
         val others = (asked + notes.recent()).sortedBy { it.first }.takeLast(MOST_STEPS - left.size)
         return JSONArray((others + left).sortedBy { it.first }
