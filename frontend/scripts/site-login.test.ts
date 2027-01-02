@@ -3,11 +3,12 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { PlaybackCohort } from '@filmes/engine'
+import { makeEngine, type PlaybackCohort } from '@filmes/engine'
 import { expect, it, onTestFinished } from 'vite-plus/test'
 import { makeAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { personalPlayback } from '../test/finder'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { playbackAnswer } from '../src/platform/playback-report'
 import { App, ORIGIN } from '../test/mcp-app'
 import { deviceLogin, load } from './mcp-token.ts'
 import { siteLogin } from './site-login.ts'
@@ -310,4 +311,85 @@ it('compares nothing for who is no investigator, nor what is not in the vocabula
     expect((await ask(body, mine)).status).toBe(400)
   expect((await run('cohorts', file, '--version', 'x')).err).toContain('400')
   expect((await run('cohorts', file, '--day', '1')).err).toContain('Usage')
+})
+
+it('answers Operações with what it answers the command, whoever asks and whatever is asked', async () => {
+  const fixture = useFixture()
+  const { app, file, run } = terminal(new App(fixture))
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(() => engine.dispose())
+  await run('login', file)
+  const authorization = 'Bearer ' + load(file)!.access_token
+  const both = async (question: object, admin = true) => {
+    const command = await app.fetch(report, {
+      method: 'POST',
+      headers: { authorization },
+      body: JSON.stringify(question),
+    })
+    const panel = await playbackAnswer({ admin }, question, engine)
+    expect(panel).toEqual({
+      status: command.status,
+      ...((await command.json()) as object),
+    })
+    expect(JSON.stringify(panel)).not.toContain(code)
+    return panel
+  }
+
+  expect(await both({ code }, false)).toEqual({
+    status: 403,
+    error: 'forbidden',
+  })
+  expect((await both({ cohort: {} }, false)).status).toBe(403)
+  expect(await playbackAnswer(null, { code }, engine)).toEqual({
+    status: 403,
+    error: 'forbidden',
+  })
+
+  makeAdmin(fixture, 'bruno')
+  const { post } = personalPlayback(fixture)
+  const told = await post('desfecho', {
+    start: {
+      id: code,
+      mode: 'phone',
+      sample: 'real',
+      events: [],
+      timeline: {
+        day: '2026-11-14',
+        entries: [
+          { type: 'started', trigger: 'play', order: 1, at: 0 },
+          { type: 'gap', order: 4, at: 120 },
+        ],
+      },
+    },
+  })
+  expect(told.status).toBe(204)
+  expect((await both({ code })).parts).toHaveLength(1)
+  expect(await both({ code, controls: true })).toEqual({
+    status: 200,
+    parts: [],
+  })
+  expect((await both({ code: 'e'.repeat(32) })).parts).toEqual([])
+  expect((await both({ code: 'private' })).status).toBe(400)
+
+  expect((await both({ cohort: {} })).cohort?.totals).toBeNull()
+  madeUp(fixture, [
+    [40],
+    [40, { mode: 'computer' }],
+    [3, { mode: 'computer', version: '1151' }],
+    [25, { control: 1 }],
+  ])
+  for (const cohort of [
+    {},
+    { mode: 'phone', version: 1150, route: 'debrid', opening: 'start' },
+    { mode: 'computer', version: 1151 },
+    { mode: 'cast' },
+  ])
+    for (const controls of [false, true])
+      expect((await both({ cohort, controls })).cohort?.mayOmit).toBe(true)
+  for (const question of [
+    { cohort: { version: Number.NaN } },
+    { cohort: { day: '2026-11-03' } },
+    { cohort: {}, code },
+  ])
+    expect((await both(question)).status).toBe(400)
 })

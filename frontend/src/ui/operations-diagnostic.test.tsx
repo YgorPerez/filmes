@@ -1,0 +1,266 @@
+// @vitest-environment happy-dom
+// The playback diagnostic of Operações (#6271): what each answer of the server says on the screen. The answers are the
+// test's; that they are the command's is in `scripts/site-login.test.ts`.
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
+import type {
+  PlaybackAnswer,
+  PlaybackPart,
+  PlaybackQuestion,
+} from '#/content/operations-page'
+import { DiagnosticSection } from './operations-diagnostic'
+
+const code = 'a'.repeat(32)
+const ask = vi.fn<(question: PlaybackQuestion) => Promise<PlaybackAnswer>>()
+
+beforeEach(() => {
+  ask.mockReset()
+  render(<DiagnosticSection ask={ask} />)
+})
+afterEach(cleanup)
+
+const one = () => within(screen.getByRole('region', { name: 'Uma reprodução' }))
+const groups = () =>
+  within(screen.getByRole('region', { name: 'Grupos de reproduções' }))
+
+const typed = (text = code) =>
+  fireEvent.change(one().getByLabelText(/^Código da reprodução/), {
+    target: { value: text },
+  })
+const look = () =>
+  fireEvent.click(one().getByRole('button', { name: 'Ver a reprodução' }))
+const compare = () =>
+  fireEvent.click(groups().getByRole('button', { name: 'Ver os totais' }))
+
+const part: PlaybackPart = {
+  part: 'whole',
+  mode: 'phone',
+  sample: 'real',
+  entries: [
+    { type: 'started', trigger: 'play', order: 1, at: 0 },
+    { type: 'gap', order: 4, at: 1200 },
+    { type: 'effective', file: 2, route: 'debrid', order: 5, at: 1800 },
+    {
+      type: 'conditions',
+      order: 6,
+      at: 2000,
+      bytesPerSecond: null,
+      reserveMs: 0,
+      audioAdvancing: null,
+      videoAdvancing: false,
+      subtitles: true,
+    },
+  ],
+  gaps: [{ from: 2, to: 4 }],
+  missing: ['firstByte', 'motion', 'sound', 'termination'],
+}
+const cohort = {
+  asked: {},
+  applied: {},
+  dropped: [],
+  weeks: [{ from: '2026-11-02', to: '2026-11-08' }],
+  withheld: [{ from: '2026-10-26', to: '2026-11-01' }],
+  totals: { plays: 40, passed: 35, missed: 5, inconclusive: 0 },
+  mayOmit: true,
+  minimum: 20,
+  step: 5,
+} as const
+
+test('asks nothing by itself', () => {
+  expect(ask).not.toHaveBeenCalled()
+})
+
+test('a play shows what happened in order, what was lost and what nobody measured', async () => {
+  ask.mockResolvedValue({ status: 200, parts: [part] })
+  typed(`  ${code}\n`)
+  look()
+  const rows = await one().findAllByRole('row')
+  expect(ask).toHaveBeenCalledExactlyOnceWith({ code, controls: false })
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'NºTempoO que aconteceu',
+    '10 sIntenção de assistirAssistir',
+    '41,2 sObservações perdidasDa 2 à 4',
+    '51,8 sArquivo em usoArquivo 2, debrid',
+    '62 sCondiçõesVelocidade: não medida · Reserva: 0 s · Som: não medido · Imagem: parada · Legenda: ligada',
+  ])
+  const missing = one().getByRole('region', { name: 'Não observado' })
+  expect(missing.textContent).toContain('não prova que não aconteceu')
+  expect(
+    within(missing)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([
+    'Primeiro byte',
+    'Imagem em movimento',
+    'Som',
+    'Fim da reprodução',
+    'Observações 2 a 4',
+  ])
+  expect(one().getByRole('status').textContent).toBe(
+    'Reprodução encontrada, com 4 observações.',
+  )
+})
+
+test('the two halves of a Cast stay apart, each with its own clock', async () => {
+  ask.mockResolvedValue({
+    status: 200,
+    parts: [
+      { ...part, part: 'sender', mode: 'cast', missing: [], gaps: [] },
+      { ...part, part: 'receiver', mode: 'cast', missing: [], gaps: [] },
+    ],
+  })
+  typed()
+  look()
+  expect(
+    await one().findByRole('heading', { name: 'Aparelho que enviou' }),
+  ).toBeTruthy()
+  expect(one().getByRole('heading', { name: 'Chromecast' })).toBeTruthy()
+  expect(one().getByText(/não compare os tempos/i)).toBeTruthy()
+  expect(one().getAllByRole('table')).toHaveLength(2)
+  // Nothing missing was told, which is not the same as everything went well.
+  expect(one().queryByRole('region', { name: 'Não observado' })).toBeNull()
+})
+
+test('a code with nothing says the same for unknown, expired and of the other sample', async () => {
+  ask.mockResolvedValue({ status: 200, parts: [] })
+  typed()
+  look()
+  const said = await one().findByText(/Nada guardado/)
+  expect(said.textContent).toMatch(/não existe.*7 dias.*controle/)
+  expect(one().queryByRole('table')).toBeNull()
+})
+
+test.each([
+  [403, /só para administradores/i],
+  [400, /código inteiro/i],
+  [503, /agora/i],
+])('a refused code (%i) says why and shows no play', async (status, words) => {
+  ask.mockResolvedValue({ status, error: 'any' })
+  typed()
+  look()
+  expect((await one().findByRole('alert')).textContent).toMatch(words)
+  expect(one().queryByRole('table')).toBeNull()
+})
+
+test('an answer that never came says so, and is reported by its kind alone', async () => {
+  const send = vi.fn<(failure: object) => void>()
+  onTestFinished(receiveFailures({ send, leaves: async () => true }))
+  ask.mockRejectedValue(new TypeError('offline'))
+  typed()
+  look()
+  expect((await one().findByRole('alert')).textContent).toContain('conexão')
+  expect(send.mock.calls.map(([failure]) => failure)).toEqual([
+    {
+      operation: 'page',
+      error: expect.objectContaining({ name: 'TypeError' }),
+    },
+  ])
+})
+
+test('another code takes the last answer away, even one still on its way', async () => {
+  const late = Promise.withResolvers<PlaybackAnswer>()
+  ask.mockReturnValueOnce(late.promise)
+  typed()
+  look()
+  typed('b'.repeat(32))
+  late.resolve({ status: 200, parts: [part] })
+  await late.promise
+  await Promise.resolve()
+  expect(one().queryByRole('table')).toBeNull()
+  ask.mockResolvedValue({ status: 200, parts: [part] })
+  look()
+  expect(await one().findByRole('table')).toBeTruthy()
+  typed()
+  expect(one().queryByRole('table')).toBeNull()
+})
+
+test('the code is kept by no form, history nor address', () => {
+  const field = one().getByLabelText(/^Código da reprodução/)
+  expect(field.getAttribute('name')).toBeNull()
+  expect(field.getAttribute('autocomplete')).toBe('off')
+  typed()
+  ask.mockResolvedValue({ status: 200, parts: [] })
+  look()
+  expect(location.href + document.title).not.toContain(code)
+})
+
+test('the totals say the group counted, the filters dropped, the weeks and the fixed warning', async () => {
+  ask.mockResolvedValue({
+    status: 200,
+    cohort: {
+      ...cohort,
+      asked: { mode: 'computer', version: 1151 },
+      applied: { mode: 'computer' },
+      dropped: ['version'],
+    },
+  })
+  fireEvent.change(groups().getByLabelText('Modo'), {
+    target: { value: 'computer' },
+  })
+  fireEvent.change(groups().getByLabelText(/^Versão/), {
+    target: { value: '1151' },
+  })
+  compare()
+  const answer = await groups().findByRole('region', { name: 'Totais' })
+  expect(ask).toHaveBeenCalledExactlyOnceWith({
+    cohort: { mode: 'computer', version: 1151 },
+    controls: false,
+  })
+  const said = answer.textContent
+  expect(said).toContain('Pedido: Reais · Computador · Versão 1151')
+  expect(said).toContain('Contado: Reais · Computador')
+  expect(said).toContain('Filtro ignorado: Versão 1151.')
+  expect(said).toContain('≥ 40')
+  // A count rounded down is no zero.
+  expect(said).toContain('≥ 0')
+  expect(said).toContain('2 nov 2026 a 8 nov 2026')
+  expect(said).toContain('26 out 2026 a 1 nov 2026')
+  expect(said).toMatch(/Pode haver reproduções.*menos de 20.*toda resposta/)
+})
+
+test('no week to tell of is no zero, and the warning stays', async () => {
+  ask.mockResolvedValue({
+    status: 200,
+    cohort: { ...cohort, weeks: [], withheld: cohort.weeks, totals: null },
+  })
+  compare()
+  const answer = await groups().findByRole('region', { name: 'Totais' })
+  expect(groups().getByRole('status').textContent).toContain(
+    'não quer dizer zero',
+  )
+  expect(answer.textContent).not.toMatch(/≥|Contado/)
+  expect(answer.textContent).toContain('Pode haver reproduções')
+})
+
+test.each([
+  [403, /só para administradores/i],
+  [400, /versão/i],
+  [503, /agora/i],
+])('refused totals (%i) say why', async (status, words) => {
+  ask.mockResolvedValue({ status, error: 'any' })
+  compare()
+  expect((await groups().findByRole('alert')).textContent).toMatch(words)
+})
+
+test('controls are asked apart from real plays, and the answer says which it is', async () => {
+  ask.mockResolvedValue({ status: 200, cohort })
+  fireEvent.click(await groups().findByRole('radio', { name: 'Controles' }))
+  compare()
+  const answer = await groups().findByRole('region', { name: 'Totais' })
+  expect(ask).toHaveBeenCalledExactlyOnceWith({ cohort: {}, controls: true })
+  expect(answer.textContent).toContain('Contado: Controles')
+})

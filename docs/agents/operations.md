@@ -183,6 +183,8 @@ Um início entra na conta uns 5 minutos depois do último relatório dele. O som
 
 ## Comparar grupos de reproduções (#6270)
 
+Operações, em “Diagnóstico da reprodução”, faz as mesmas duas perguntas no navegador: a linha do tempo por código e os totais. As duas telas chamam `playbackReport` e recebem a mesma resposta (#6271).
+
 `node frontend/scripts/site-login.ts cohorts lasting [--mode <modo>] [--version <código>] [--route <rota>] [--opening start|resume|reopen] [--controls]` compara versões, rotas e Aberturas de qualquer máquina com login de administrador. Os valores aceitos estão em `packages/finder/playback-start.ts`, e a versão é o `code` de `app-version.json`. Ao ler a resposta:
 
 - Os `totals` são de `applied`, e não de `asked`. Os filtros em `dropped` foram soltos porque nenhum grupo com eles tinha reproduções bastantes. Um grupo vazio recebe a mesma resposta.
