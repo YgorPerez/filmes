@@ -4697,6 +4697,12 @@ function useSource(
     if (!slowChange.current?.change.holds) interruptSlow()
     stopRescue()
   }
+  /** The film stopped, or went on, by itself: what is on its way goes, and is
+   * not taken for something she did. */
+  function dropRescue() {
+    if (!slowChange.current?.change.holds) dropSlow()
+    stopRescue()
+  }
   function stopRescue() {
     if (!rescue.current) return
     rescue.current.cancel()
@@ -5294,7 +5300,7 @@ function useSource(
       // file that is ready stays, but for another voice.
       if (current.voice !== spokenNow()) return dropSlow()
       const { change } = current
-      if (!goes && !change.holds) return interruptSlow()
+      if (!goes && !change.holds) return paused ? interruptSlow() : dropSlow()
       change.look(now, film, stands && !paused, paused)
       // With the film well again, only a better file takes the place of the
       // ready one.
@@ -9166,6 +9172,7 @@ function useSource(
     rescueVideo,
     cancelRescue,
     holdRescue,
+    dropRescue,
     followSlow,
     measureNetwork,
     receiving: async () => (source ? engine.receiving(source) : 0),
@@ -11699,7 +11706,7 @@ export function usePlayer(
   })
   const speed = useEffectEvent(receiving)
   const probe = useEffectEvent(controls.rescueVideo)
-  const cancel = useEffectEvent(controls.holdRescue)
+  const cancel = useEffectEvent(controls.dropRescue)
   useEffect(() => {
     if (!video) return
     const watch = () =>
