@@ -158,6 +158,15 @@ const TAB_ROUTES: Readonly<Record<string, string>> = {
 }
 export const TAB_ROUTE_NAMES = Object.values(TAB_ROUTES)
 
+/** A title's routes in the stack of her shell's pages. */
+const TITLE_ROUTES: readonly string[] = ['filme/[id]', 'serie/[id]']
+
+/** Whether the page at `at` of the stack has a title right over it (#4871).
+ * A page over that title changes nothing for it: it would be laid out again
+ * when she came back to the title, which still covers it. */
+export const isUnderTitle = (names: readonly string[], at: number) =>
+  TITLE_ROUTES.includes(names[at + 1] ?? '')
+
 /** Where a page still on its way goes, as far as its skeleton knows: the
  * title page, or the tab it lights. */
 export function openingPath({

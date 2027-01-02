@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import {
   inShellPath,
+  isUnderTitle,
   linkPlace,
   routeMove,
   TAB_ROUTE_NAMES,
@@ -782,4 +783,49 @@ void test('each tab has its page in the group of her tabs (#3416)', () => {
     .filter((file) => file.endsWith('.tsx') && file !== '_layout.tsx')
     .map((file) => file.replace('.tsx', ''))
   assert.deepEqual(files.sort(), [...TAB_ROUTE_NAMES].sort())
+})
+
+void test('only the page right under a title is under one (#4871)', () => {
+  const under = (...names: string[]) =>
+    names.map((_, at) => isUnderTitle(names, at))
+  assert.deepEqual(under('(raiz)'), [false])
+  assert.deepEqual(under('(raiz)', 'filme/[id]'), [true, false])
+  assert.deepEqual(under('(raiz)', 'serie/[id]'), [true, false])
+  // Ajustes, and Reprodução over it.
+  assert.deepEqual(under('(raiz)', 'voce/[secao]', 'voce/[secao]'), [
+    false,
+    false,
+    false,
+  ])
+  assert.deepEqual(under('(raiz)', 'nome/[id]', 'filme/[id]'), [
+    false,
+    true,
+    false,
+  ])
+  // What is under a title stays so while another page is over the title.
+  assert.deepEqual(under('(raiz)', 'filme/[id]', 'nome/[id]'), [
+    true,
+    false,
+    false,
+  ])
+})
+
+void test('the titles of the stack are the routes of app/ (#4871)', () => {
+  const routes = readdirSync(new URL('./app/(abas)/', import.meta.url), {
+    recursive: true,
+    encoding: 'utf8',
+  }).map((file) => file.replaceAll('\\', '/').replace(/\.tsx$/, ''))
+  const titles = routes.filter((name) => isUnderTitle(['(raiz)', name], 0))
+  assert.deepEqual(titles.sort(), ['filme/[id]', 'serie/[id]'])
+  for (const kind of ['movie', 'show'])
+    assert.match(
+      screenPath({ kind: 'shelf', film: { id: 'tt1', kind } }, false)!,
+      /^\/(filme|serie)\/tt1$/,
+    )
+  for (const page of [
+    { kind: 'menu', settings: true as const },
+    { kind: 'accounts' },
+  ])
+    assert.match(screenPath(page, false)!, /^\/voce\/[^/]+$/)
+  assert.ok(routes.includes('voce/[secao]'))
 })

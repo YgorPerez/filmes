@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useArrived, useFollowPage } from './follow-page'
 import { PhonePage, Routes } from './phone-page'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
 import { framed, phone } from './story-rooms'
 import { ScreenFrame } from './story-screen'
+import { StackedPages } from './stacked-pages'
 import { storySessions } from './story-sessions'
 import { pageOwner } from './tab-pages'
 
@@ -315,3 +316,165 @@ export const OneDrawing = {
     if (mixed.length) throw Error(`Drawn together: ${mixed.join(', ')}`)
   },
 }
+
+const TITLE = 'filme/[id]'
+const YOU = 'voce/[secao]'
+
+/** A list and the pages a play opens over it, as the stack holds them. */
+function Stacked({ over }: { over: readonly string[] }) {
+  const [open, setOpen] = useState(0)
+  const [sizes, saw] = useState<number[]>([])
+  const list = (
+    <View
+      testID="page-0"
+      className="flex-1 bg-canvas"
+      onLayout={({ nativeEvent }) =>
+        saw((before) => [...before, nativeEvent.layout.height])
+      }
+    >
+      <TextInput aria-label="Buscar" />
+      <Text testID="sizes">{sizes.join(' ')}</Text>
+      <ScrollView testID="scroll" style={{ flex: 1 }}>
+        {Array.from({ length: 40 }, (_, i) => (
+          <Text key={i} className="p-4 text-body text-fg">
+            Filme {i + 1}
+          </Text>
+        ))}
+      </ScrollView>
+    </View>
+  )
+  return (
+    <View className="h-dvh">
+      <View style={{ flexDirection: 'row', gap: 16 }}>
+        <Step name="Abrir" go={() => setOpen((n) => n + 1)} />
+        <Step name="Voltar" go={() => setOpen((n) => n - 1)} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <StackedPages
+          pages={[
+            { key: 'list', name: '(raiz)', page: list },
+            ...over.slice(0, open).map((name, i) => ({
+              key: `${i}`,
+              name,
+              page: (
+                <View testID={`page-${i + 1}`} className="flex-1">
+                  <Text className="text-body text-fg">{name}</Text>
+                </View>
+              ),
+            })),
+          ]}
+        />
+      </View>
+    </View>
+  )
+}
+
+/** What a page of `Stacked` is: on top, clear with its size, or gone. */
+function placeOf(page: number) {
+  const box = document.querySelector(`[data-testid=page-${page}]`)!
+  if (!box.getBoundingClientRect().height) return 'none'
+  return box.checkVisibility({ opacityProperty: true }) ? 'top' : 'clear'
+}
+
+const frames = async (count = 5) => {
+  for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame)
+}
+
+/** Opens each page over the list, then goes back through them all: `places`
+ * are those of every page at each step on the way up. */
+const stacked = (over: readonly string[], places: readonly string[]) => ({
+  ...phone,
+  render: () => <Stacked over={over} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const press = async (name: string) => {
+      await userEvent.click(await canvas.findByLabelText(name))
+      await frames()
+    }
+    const expectPlaces = (count: number) => {
+      const seen = Array.from({ length: count + 1 }, (_, i) => placeOf(i))
+      if (seen.join(' ') !== places[count])
+        throw Error(`${count} over: ${seen.join(' ')}, not ${places[count]}`)
+    }
+    const scroll = () =>
+      document.querySelector<HTMLElement>('[data-testid=scroll]')!
+    await canvas.findByLabelText('Abrir')
+    await frames()
+    scroll().scrollTop = 340
+    expectPlaces(0)
+    for (let count = 1; count <= over.length; count++) {
+      await press('Abrir')
+      expectPlaces(count)
+    }
+    for (let count = over.length - 1; count >= 0; count--) {
+      await press('Voltar')
+      expectPlaces(count)
+    }
+    if (scroll().scrollTop !== 340) throw Error('Back moved the list')
+  },
+})
+
+/** A page under a title keeps its size, so that Back has nothing to lay out
+ * (#4871). It is out of sight, of touch and of the screen reader, and lets go
+ * of the keyboard. */
+export const PageUnderTitleKeepsItsSize = {
+  ...phone,
+  render: () => <Stacked over={[TITLE]} />,
+  play: async ({ canvas }: Play) => {
+    const list = () => document.querySelector('[data-testid=page-0]')!
+    const scroll = () =>
+      document.querySelector<HTMLElement>('[data-testid=scroll]')!
+    const sizes = () =>
+      document.querySelector('[data-testid=sizes]')!.textContent
+    const open = await canvas.findByLabelText('Abrir')
+    for (let i = 0; i < 50 && !sizes(); i++) await frames(1)
+    const before = sizes()
+    if (!before) throw Error('The list never had a size')
+    scroll().scrollTop = 340
+    const box = scroll().getBoundingClientRect()
+    const field = await canvas.findByLabelText('Buscar')
+    field.focus()
+    open.click()
+    await frames()
+    if (document.activeElement === field) throw Error('The keyboard stayed')
+    if (placeOf(0) !== 'clear') throw Error(`The list is ${placeOf(0)}`)
+    if (!list().closest('[aria-hidden=true]'))
+      throw Error('A screen reader reaches the page under')
+    // The title is empty there: the touch does not go through.
+    if (
+      list().contains(
+        document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        ),
+      )
+    )
+      throw Error('A touch reaches the page under')
+    ;(await canvas.findByLabelText('Voltar')).click()
+    await frames()
+    if (placeOf(0) !== 'top') throw Error('Back did not show the page')
+    if (list().closest('[aria-hidden=true]'))
+      throw Error('The page stayed hidden from a screen reader')
+    if (sizes() !== before) throw Error(`Laid out again: ${sizes()}`)
+    const after = scroll().getBoundingClientRect()
+    if (scroll().scrollTop !== 340 || after.top !== box.top)
+      throw Error('Back moved the list')
+  },
+}
+
+/** Under Ajustes, and Reprodução over it, nothing keeps a size. */
+export const PagesUnderSettings = stacked(
+  [YOU, YOU],
+  ['top', 'none top', 'none none top'],
+)
+
+/** Of three pages, only the one right under the title keeps its size. */
+export const TitleOverTwoPages = stacked(
+  ['nome/[id]', TITLE],
+  ['top', 'none top', 'none clear top'],
+)
+
+/** A page over a title does not lay out again what the title covers. */
+export const PageOverTitle = stacked(
+  [TITLE, 'nome/[id]'],
+  ['top', 'clear top', 'clear none top'],
+)
