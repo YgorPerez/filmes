@@ -339,8 +339,7 @@ export async function plays(given: Session, device: Device): Promise<Result> {
   const made = vi
     .spyOn(document, 'createElement')
     .mockImplementation((name: string) => {
-      if (name !== 'video' || new Error().stack!.includes('new Reel'))
-        return create(name)
+      if (name !== 'video') return create(name)
       const reel: Reel = new Reel(0, {
         webkitAudioDecodedByteCount: {
           get: () => (screen.copy?.fault === 'silent' ? 0 : reel.heard),

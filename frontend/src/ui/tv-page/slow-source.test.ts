@@ -206,10 +206,7 @@ beforeEach(() => {
   late = undefined
   const create = document.createElement.bind(document)
   vi.spyOn(document, 'createElement').mockImplementation((name: string) =>
-    // `Reel` makes one of its own.
-    name === 'video' && !new Error().stack!.includes('new Reel')
-      ? videoOf()
-      : create(name),
+    name === 'video' ? videoOf() : create(name),
   )
 })
 afterEach(async () => {
