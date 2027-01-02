@@ -174,6 +174,14 @@ export type Screen =
       code: string
       /** The site's page with the code filled in, and its QR (#3039). */
       approval?: { url: string; qr: string }
+      /** What that page and its QR are asked with, where they come only once
+       * they are to show. */
+      approvalFor?: {
+        household: string
+        device: string
+        code: string
+        person?: string
+      }
       personal?: string
       section?: ProfileSection
       path?: string

@@ -194,19 +194,23 @@ async function startAdministration(id: string, personal?: string) {
     action: 'start',
     ...(personal && { personal }),
   })
-  const approval = await approvalQr({
+  const asked = {
     household,
     device: id,
     code,
     ...(personal && { person: personal }),
-  })
+  }
   return {
     kind: 'administration' as const,
     id,
     personal,
     code,
     path,
-    approval,
+    // A phone seldom shows the QR of her own page, which does not wait for it
+    // (#4871).
+    ...(personal && !device.television
+      ? { approvalFor: asked }
+      : { approval: await approvalQr(asked) }),
   }
 }
 

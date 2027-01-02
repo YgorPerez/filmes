@@ -1,7 +1,14 @@
 // The settings of the Casa and of a profile.
 import { memo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { device, client, account, network, openWeb } from './app-device'
+import {
+  approvalQr,
+  device,
+  client,
+  account,
+  network,
+  openWeb,
+} from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
 import { enterSource } from './household-enter-source'
@@ -70,7 +77,7 @@ export const AdministrationPage = memo(function AdministrationPage({
   const [visit] = useState(() => profileVisit(profileChanged))
   const house = screen.household?.from
   const chooser = house?.menu.back?.chooser
-  const { id, code, approval, personal, share } = screen
+  const { id, code, approval, approvalFor, personal, share } = screen
   if (share && personal)
     return (
       <HouseholdSharePage
@@ -90,6 +97,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       id={id}
       code={code}
       approval={approval}
+      askApproval={approvalFor && (() => approvalQr(approvalFor))}
       personal={personal}
       inUse={profileInUse(screen)}
       menu={screen.menu}
