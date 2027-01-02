@@ -41,6 +41,10 @@ internal const val KEPT_LINK_MS = 600_000L
 internal const val RETURN_STEADY_MS = 600_000L
 /** The wait doubles up to here, or a long film would have no other return. */
 internal const val RETURN_MOST_MS = 1_200_000L
+/** The first wait after a return to what she picked that fell, as `HERS_MS` on the site. */
+internal const val HERS_MS = 60_000L
+/** What a player holds when nothing keeps it from reading, as on the site. */
+internal const val PLENTY_MS = OTHER_READY_MS + SLOW_WINDOW_MS
 /** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
  * behind for so long. */
 internal const val SLOW_BEHIND_MS = 2_000L
@@ -124,6 +128,24 @@ internal class FilmArrival {
     }
 }
 
+/** Whether a film holds all that its player reads ahead: `FullFilm` in packages/finder/slow-file.ts. The player then reads in
+ * bursts, or rests: the most it held in a window is compared with the most it held in the one before. */
+internal class FullFilm {
+    private val looks = ArrayDeque<Pair<Long, Long>>()
+
+    fun look(now: Long, held: Long, left: Long?, speed: Float): Boolean {
+        val last = looks.lastOrNull()?.first
+        if (held < PLENTY_MS * speed || left != null && left <= held + SLOW_WINDOW_MS || last != null && now - last !in 0..SLOW_WINDOW_MS / 2)
+            looks.clear()
+        if (held < PLENTY_MS * speed) return false
+        looks += now to held
+        while (looks.size > 1 && looks[1].first <= now - 2 * SLOW_WINDOW_MS) looks.removeFirst()
+        if (now - looks.first().first < 2 * SLOW_WINDOW_MS) return false
+        val (before, lately) = looks.partition { it.first < now - SLOW_WINDOW_MS }
+        return lately.maxOf { it.second } >= before.maxOf { it.second } - 1_000 * speed
+    }
+}
+
 /** A second link must earn its place while the first is in flight. */
 internal class ComparisonBudget {
     private val pace = FilmPace(SLOW_WINDOW_MS)
@@ -136,8 +158,13 @@ internal class ComparisonBudget {
         last = null
     }
 
-    fun look(now: Long, at: Long, held: Long, speed: Float): Int {
+    /** [mayRest]: a player with plenty ahead falls a little while it rests, and one link still fits beside it. */
+    fun look(now: Long, at: Long, held: Long, speed: Float, mayRest: Boolean = false): Int {
         val falling = held < (previous ?: held)
+        if (falling && mayRest && held >= PLENTY_MS * speed) {
+            reset()
+            return 1
+        }
         if (falling || held < OTHER_READY_MS * speed || last?.let { now - it > SLOW_WINDOW_MS / 2 } == true) {
             reset()
             return 0
@@ -173,6 +200,9 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         warned = false
         pace.clear()
     }
+
+    private val full = FullFilm()
+    fun full(now: Long, held: Long, left: Long?, speed: Float) = full.look(now, held, left, speed)
 
     private var windows = 1
 
@@ -242,21 +272,28 @@ internal class PlayTime {
 internal class SlowReturns {
     private var risenAt: Long? = null
     private var height = 0
+    private var hers: String? = null
     private var delay = 0L
     private var until = 0L
 
-    fun rose(now: Long, height: Int) {
+    /** [hers]: the file, when it is what she picked. The play goes back to that sooner, and the wait grows up to the same (#6253). */
+    fun rose(now: Long, height: Int, hers: String? = null) {
         risenAt = now
         this.height = height
+        this.hers = hers
     }
 
-    /** What plays now has [height]. Whether the last return has just been found to last. */
-    fun look(now: Long, height: Int?): Boolean {
+    /** What plays now is [file], of [height]. Whether the last return has just been found to last. */
+    fun look(now: Long, height: Int?, file: String? = null): Boolean {
         val at = risenAt ?: return false
         val lasted = now - at >= RETURN_STEADY_MS
-        if (!lasted && (height == null || height >= this.height)) return false
+        if (!lasted && (hers ?: file) == file && (height == null || height >= this.height)) return false
         risenAt = null
-        delay = if (lasted) 0 else (delay * 2).coerceIn(RETURN_STEADY_MS, RETURN_MOST_MS)
+        delay = when {
+            lasted -> 0
+            hers != null -> (delay * 2).coerceIn(HERS_MS, RETURN_STEADY_MS)
+            else -> (delay * 2).coerceIn(RETURN_STEADY_MS, RETURN_MOST_MS)
+        }
         until = now + delay
         return lasted
     }

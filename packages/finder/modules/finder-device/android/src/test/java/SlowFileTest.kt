@@ -410,6 +410,40 @@ class SlowFileTest {
         assertFalse("From the start again", returns.waits(6_010_000 + RETURN_STEADY_MS))
     }
 
+    /** Her own file is gone back to sooner than a better one the player chose (#6253). */
+    @Test fun aReturnToHerFileThatFellWaitsLess() {
+        val returns = SlowReturns()
+        returns.rose(0, 1080, "hers")
+        assertFalse("It is another file", returns.look(30_000, 1080, "other"))
+        assertTrue(returns.waits(30_000 + HERS_MS - 1))
+        assertFalse(returns.waits(30_000 + HERS_MS))
+        returns.rose(200_000, 1080, "hers")
+        returns.look(210_000, 720, "low")
+        assertTrue(returns.waits(210_000 + 2 * HERS_MS - 1))
+        assertFalse(returns.waits(210_000 + 2 * HERS_MS))
+    }
+
+    @Test fun aPlayerThatHoldsAllItMayShowsAFileThatKeepsUp() {
+        fun look(left: Long? = null, held: (Long) -> Long): Boolean {
+            val full = FullFilm()
+            return (0..20_000L step LOOK_MS).map { full.look(it, held(it), left, 1f) }.last()
+        }
+        assertTrue("It rests and fills up again", look { 50_000 - it % 4_000 })
+        assertFalse("It goes down", look { 50_000 - it / 2 })
+        assertFalse("That is little to hold", look { 20_000 })
+        assertFalse("The film ends there", look(50_000) { 50_000 - it % 4_000 })
+    }
+
+    @Test fun aPlayerWithPlentyAheadMayRestBesideAComparison() {
+        val plays = ComparisonBudget()
+        plays.look(0, 0, 50_000, 1f)
+        assertEquals(1, plays.look(500, 500, 49_500, 1f, mayRest = true))
+        val little = ComparisonBudget()
+        little.look(0, 0, 25_000, 1f)
+        assertEquals(0, little.look(500, 500, 24_500, 1f, mayRest = true))
+        assertEquals(0, ComparisonBudget().run { look(0, 0, 50_000, 1f); look(500, 500, 49_500, 1f) })
+    }
+
     @Test fun onlyTheTimeTheFilmPlaysCounts() {
         val time = PlayTime()
         time.look(0, true)

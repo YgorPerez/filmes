@@ -1,6 +1,10 @@
 /** A file as it arrives, `rate` seconds of film a second, at an element. */
 export class Reel {
-  readonly video = document.createElement('video')
+  /** Past any mock of `document.createElement`, since those make a `Reel`. */
+  readonly video = Document.prototype.createElement.call(
+    document,
+    'video',
+  ) as HTMLVideoElement
   paused = false
   at = 0
   from = 0

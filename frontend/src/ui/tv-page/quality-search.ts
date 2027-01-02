@@ -37,6 +37,11 @@ export class QualitySearch {
     this.aside.delete(file)
   }
   known = () => [...this.tried]
+  /** Whether `file` may open later; none when it had no turn here. */
+  mayOpen = (file = '') =>
+    this.tried.has(file)
+      ? this.aside.has(file) || this.before.has(file)
+      : undefined
 
   /** She tries again. */
   again() {
