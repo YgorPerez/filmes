@@ -76,3 +76,24 @@ void test('the minute after a risk is told each ten seconds', (t) => {
   const after = [216, 226, 236, 246, 256, 316]
   assert.deepEqual(at, [...before, ...around, ...after])
 })
+
+void test('a film that stands for long is told as a quiet one until it moves', (t) => {
+  const { film, video, run } = playing(t)
+  const at: number[] = []
+  const origin = startClock()
+  observeConditions(video, (event: PlayEvent) => {
+    at.push(Math.round((event.at - origin) / 1000))
+  })
+  const seconds = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  run(20)
+  film.frozen = true
+  run(600)
+  film.frozen = false
+  run(20)
+  const stands = [65, 75, 85, 95, 105, 165, 225, 285, 345, 405, 465, 525, 585]
+  assert.deepEqual(
+    at.filter((second) => second > 20),
+    [...seconds(21, 55), ...stands, ...seconds(617, 626), 636],
+  )
+})

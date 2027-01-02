@@ -558,6 +558,18 @@ class PlaybackStartsTest {
         assertFalse(told().any { it.getString("type") == "gap" })
     }
 
+    @Test fun aFilmThatStandsForLongIsToldAsAQuietOneUntilItMoves() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        for (second in 1..640) {
+            val stands = second in 21..620
+            sampler.observe(timeline, second * 1000L, false, stands, if (stands) 0 else 30_000, null, second, second, true)
+        }
+        val told = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it).getInt("at") / 1000 } }
+        assertEquals((21..55) + listOf(65, 75, 85, 95, 105, 165, 225, 285, 345, 405, 465, 525, 585) + (617..626) + 636,
+            told.filter { it > 20 })
+    }
+
     @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
         for (event in listOf("candidate", "resumed", "mediaError")) {
             val timeline = PlaybackTimeline(0, 0)

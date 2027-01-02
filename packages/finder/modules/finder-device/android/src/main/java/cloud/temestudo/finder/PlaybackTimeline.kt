@@ -102,6 +102,7 @@ internal class PlaybackConditions(since: Long) {
     private val recent = ArrayDeque<Sample>()
 
     private var summary: Sample? = null
+    private var riskSince: Long? = null
 
     fun finish(timeline: PlaybackTimeline) {
         summary?.record(timeline)
@@ -130,7 +131,14 @@ internal class PlaybackConditions(since: Long) {
         val videoAdvancing = advanced(video, frames)
         audio = sound
         video = frames
-        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(timeline, now)
+        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) {
+            val since = riskSince ?: now.also { riskSince = it }
+            // Same limit as playback-conditions.ts.
+            if (now - since < 30_000) detail(timeline, now)
+        } else riskSince?.let {
+            if (now - it >= 30_000) detail(timeline, now)
+            riskSince = null
+        }
         val sample = Sample(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
         if (now <= detailedUntil) {
             sample.record(timeline)
