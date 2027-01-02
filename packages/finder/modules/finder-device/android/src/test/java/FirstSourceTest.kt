@@ -42,6 +42,7 @@ class FirstSourceTest : PickScenes() {
         val loaded = mutableListOf<File>()
         var startedAt: Long? = null
         var started: File? = null
+        /** The most files with a player at once before the picture. */
         var most = 0
         private val moved = PacedPlayer.moving
         /** How long there was no moving picture since the tap. */
@@ -92,7 +93,7 @@ class FirstSourceTest : PickScenes() {
             shadowOf(Looper.getMainLooper()).idle()
             val open = viewing.takeUnless { it.isFinishing }?.player()
             files.find { it.url == open?.url }?.let { if (loaded.lastOrNull() != it) loaded += it }
-            most = maxOf(most, PacedPlayer.players.count { !it.gone && it.opened != null })
+            if (startedAt == null) most = maxOf(most, PacedPlayer.players.count { !it.gone && it.opened != null })
             if (startedAt == null && PacedPlayer.moving > moved) {
                 startedAt = now
                 started = files.find { it.url == open?.url }
