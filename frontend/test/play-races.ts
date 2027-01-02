@@ -71,6 +71,10 @@ export type Race = {
   lastHeight?: 720 | 1080 | 2160
   /** The file that she picked. */
   picked?: string
+  /** The only file that may play: she picked it in the list of this title. */
+  expected?: string
+  /** The only height that may play: she picked it for this play. */
+  exact?: RaceFile['height']
   /** Her language is only what she prefers: another one may play last (#2703). */
   prefers?: true
   /** She accepts other languages too, and the play is at this one of them: what the
@@ -86,7 +90,14 @@ export type Race = {
     shared?: true
   }[]
   /** When each addon answers; never without `at`. */
-  addons: readonly { at?: number; fails?: true; files: readonly RaceFile[] }[]
+  addons: readonly {
+    at?: number
+    /** What it takes under the other numbering of the episode, from when that one is
+     * asked for; as the first one when not said. */
+    other?: number | 'never'
+    fails?: true
+    files: readonly RaceFile[]
+  }[]
   /** What the page took before it asked, when that is not `STARTUP_MS`. */
   startupMs?: number
 }
@@ -497,6 +508,76 @@ export function drawUnread(seed: number, more: Draw = {}): Race {
   }
 }
 
+/** A play of one file, or of one height, that she picked, or of neither: most of the files are in no
+ * account, the links are slow to answer, and the addons of an episode number it in two
+ * ways, each in its own time. */
+export function drawPicked(seed: number): Race {
+  const draw = draws(seed + 0x0c12_0000)
+  const one = <A>(...of: readonly A[]) => of[Math.floor(draw() * of.length)]!
+  const services = one<readonly DebridClient['service'][]>(
+    ['torbox'],
+    ['real-debrid'],
+    ['torbox', 'real-debrid'],
+  )
+  const episode = one<Race['episode']>('mapped', 'mapped', 'mapped', undefined)
+  const letters = 'abcdef0123456789'.split('')
+  const file = (): RaceFile => {
+    const link = draw() < 0.5
+    const isOther = episode === 'mapped' && draw() < 0.5
+    return {
+      id: letters.shift()!,
+      height: one(720, 1080, 1080, 2160),
+      speaks: draw() < 0.85 ? 'ja' : 'en',
+      ...(link && { link: true as const }),
+      heldBy: link ? [] : [...services.keys()].filter(() => draw() < 0.15),
+      outcome: one<Outcome>('plays', 'missing', 'refused', 'silent open'),
+      takes: link ? one(300, 2000, 2000, 4500, 7000) : one(0, 400),
+      opens: one(0, 300),
+      added: one<Added>('downloads', 'missing', 'missing', 'full', 'silent'),
+      ...(isOther && { season: 2 }),
+    }
+  }
+  const addons = Array.from({ length: one(2, 2, 3) }, () => ({
+    at: one<number | undefined>(0, 200, 200, 1500, 4000, 8000, undefined),
+    other: one<number | 'never'>(0, 1500, 1500, 4000, 8000, 'never'),
+    files: Array.from({ length: one(0, 1, 1, 2) }, file),
+  }))
+  addons[0]!.at ??= 200
+  if (!addons.some(({ files }) => files.length)) addons[0]!.files.push(file())
+  const asks = one('picked', 'picked', 'expected', 'exact', 'nothing')
+  // Half of the plays go back to a torrent that no account has, which only the other
+  // numbering lists, while a slow link of the first one is asked.
+  const goesBack = episode === 'mapped' && asks === 'picked' && draw() < 0.5
+  if (goesBack)
+    addons[0] = {
+      at: 200,
+      other: one<number>(0, 1500, 1500, 4000),
+      files: [
+        { ...file(), season: 2, link: undefined, heldBy: [] },
+        named(letters.shift()!, {
+          link: true,
+          outcome: one('plays', 'missing', 'silent open'),
+          takes: one(1000, 2000, 2000, 4500, 7000),
+        }),
+      ],
+    }
+  const files = addons.flatMap((addon) => addon.files)
+  return {
+    seed,
+    step: draw() < 0.5,
+    ...(draw() < 0.3 && { prefers: true }),
+    ...(episode && { episode }),
+    ...(asks === 'picked' && {
+      picked: goesBack ? files[0]!.id : one(...files).id,
+    }),
+    ...(asks === 'expected' && { expected: one(...files).id }),
+    ...(asks === 'exact' && { exact: one(...files).height }),
+    // A slow account keeps the clock going, whatever the play does.
+    accounts: services.map((service) => ({ service, at: one(0, 0, 250, 900) })),
+    addons,
+  }
+}
+
 /** How long TorBox has to say what is cached; then nobody knows. */
 export const CACHE_MS = 1500
 /** What an add takes. */
@@ -615,9 +696,14 @@ export function raceClock() {
  * be seen, for a list that is arranged again for nothing has none. */
 const MOST_WAITS = 20_000
 const MOST_TURNS = 2000
+/** How many times a play asks one account what it has, at most: once for each list. One
+ * that asks on each turn waits for the account, and its clock goes on. */
+const MOST_ASKED = 40
 function turnsCounted() {
   let isStuck = false
-  /** Counts up to `most` while the clock stands still. */
+  /** What a play that goes round waits for from then on: it may go on after an error. */
+  const never = new Promise<never>(() => {})
+  /** Whether it is within `most` while the clock stands still. */
   const counter = (most: number) => {
     let turns = 0
     let at = 0
@@ -625,26 +711,36 @@ function turnsCounted() {
       const now = Date.now()
       if (now !== at) turns = 0
       at = now
-      if (++turns <= most) return
-      isStuck = true
-      throw new Error('goes round without a wait')
+      if (++turns > most) isStuck = true
+      return turns <= most
     }
   }
   const race = Promise.race.bind(Promise)
   const waits = counter(MOST_WAITS)
   const raced = vi.spyOn(Promise, 'race').mockImplementation((some) => {
-    waits()
-    return race(some)
+    return waits() ? race(some) : never
   })
   const arrange = arrangeOf()
   const turns = counter(MOST_TURNS)
   const arranged = vi
     .spyOn(FileTrackChecks.prototype, 'arrange')
     .mockImplementation(function (this: FileTrackChecks<never, never>, files) {
-      turns()
+      if (!turns()) throw new Error('goes round without a wait')
       return arrange.call(this, files)
     })
+  const asked = new Map<number, number>()
   return {
+    /** An account is asked what it has. */
+    asks(account: number) {
+      const times = (asked.get(account) ?? 0) + 1
+      asked.set(account, times)
+      if (times > MOST_ASKED) isStuck = true
+    },
+    /** Ends a play that is stuck, where each list begins: not all of them wait for
+     * an account. */
+    begins() {
+      if (isStuck) throw new Error('goes round without a wait')
+    },
     isStuck: () => isStuck,
     restore: () => {
       raced.mockRestore()
@@ -662,13 +758,14 @@ type Around = {
   race: Race
   files: ReadonlyMap<string, RaceFile>
   working: <A>(one: Omit<Work, 'from'>, done: () => Promise<A>) => Promise<A>
+  turns: ReturnType<typeof turnsCounted>
   downloads: Map<string, string>
 }
 /** An account that answers as its service does. */
 function fakeClient(
   { service, at, shared }: Race['accounts'][number],
   account: number,
-  { play, race, files, working, downloads }: Around,
+  { play, race, files, working, turns, downloads }: Around,
 ): DebridClient {
   const said = after(at)
   /** Whether TorBox answers a cache check in the time that one has. */
@@ -735,9 +832,14 @@ function fakeClient(
     account: play + '-' + String(account),
     kinds: isTorBox ? ['torrent', 'usenet'] : ['torrent'],
     checksCache: isTorBox,
+    get converted() {
+      turns.begins()
+      return undefined
+    },
     ...(shared && { cachedOnly: true as const }),
     held: (signal, listed) =>
       working({ kind: 'inventory', ...mine(signal) }, async () => {
+        turns.asks(account)
         // TorBox is asked about the files, and names no entry of them.
         const asked =
           isTorBox && new Set((await listed()).map(({ hash }) => hash[0]!))
@@ -815,7 +917,7 @@ function fakeClient(
 export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
   const turns = turnsCounted()
   try {
-    const played = await raced(race, mode)
+    const played = await raced(race, mode, turns)
     if (turns.isStuck())
       throw new Error(`seed ${String(race.seed)} goes round without a wait`)
     return played
@@ -824,7 +926,11 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
   }
 }
 
-async function raced(race: Race, mode: Mode): Promise<Outcomes> {
+async function raced(
+  race: Race,
+  mode: Mode,
+  turns: ReturnType<typeof turnsCounted>,
+): Promise<Outcomes> {
   forgetKeptLists()
   forgetDirectLinks()
   forgetAddonAnswers()
@@ -879,24 +985,39 @@ async function raced(race: Race, mode: Mode): Promise<Outcomes> {
   /** What each service was asked to download, by entry, until it is removed. */
   const downloads = new Map<string, string>()
   const clients = race.accounts.map((account, index) =>
-    fakeClient(account, index, { play, race, files, working, downloads }),
+    fakeClient(account, index, {
+      play,
+      race,
+      files,
+      working,
+      turns,
+      downloads,
+    }),
   )
-  const from = race.addons.map(({ at, fails, files: listed }, index): Addon => {
-    const answer = after(at).then(() => {
-      if (fails) throw new AddonFailure('addon_unavailable')
-      return listed
-    })
-    // A play that ends first never asks for it.
-    answer.catch(() => undefined)
-    return {
-      name: 'addon-' + String(index),
-      streams: async ({ season }) =>
-        (await answer)
-          .filter((file) => (season === 2) === (file.season === 2))
-          .map((file) => streamOf(file, race)),
-    }
-  })
+  const from = race.addons.map(
+    ({ at, other, fails, files: listed }, index): Addon => {
+      const answer = after(at).then(() => {
+        if (fails) throw new AddonFailure('addon_unavailable')
+        return listed
+      })
+      // A play that ends first never asks for it.
+      answer.catch(() => undefined)
+      return {
+        name: 'addon-' + String(index),
+        streams: async ({ season }) => {
+          const isOther = season === 2
+          if (isOther && other !== undefined)
+            await after(other === 'never' ? undefined : other)
+          const files = isOther && other !== undefined ? listed : await answer
+          return files
+            .filter((file) => isOther === (file.season === 2))
+            .map((file) => streamOf(file, race))
+        },
+      }
+    },
+  )
   const picked = race.picked && files.get(race.picked)
+  const expected = race.expected && files.get(race.expected)
   const failedFiles = new Set<string>()
   const links: string[] = []
   const rejected = new Set<string>()
@@ -923,6 +1044,8 @@ async function raced(race: Race, mode: Mode): Promise<Outcomes> {
         links: [...links],
         lastHeight: race.lastHeight,
         ...(picked && { pickedFile: true, preferredFile: raceId(picked) }),
+        ...(expected && { expectedFile: raceId(expected) }),
+        ...(race.exact && { exactQuality: race.exact, anyAudio: true }),
         ...(mode !== 'serial' && { preparationWidth: mode }),
       }
       const asked = now()

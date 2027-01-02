@@ -13,7 +13,7 @@ const TEST_MS = 26_000
 /** What the plays of `name` end with, heard by `deadline`: the thread is ended from
  * here, whatever keeps it. */
 async function played<A>(
-  name: 'all' | 'unread' | 'disagrees',
+  name: 'all' | 'unread' | 'disagrees' | 'picked' | 'links',
   deadline: number,
 ) {
   const worker = new Worker(
@@ -65,6 +65,38 @@ test.concurrent(
       'refused, step false': 'no_source',
     })
     expect(said).toEqual(['Finder resolver list goes round other language'])
+  },
+  TEST_MS,
+)
+
+test.concurrent(
+  'a picked file that no account has ends its play, and asks the account no more',
+  async () => {
+    const ends = await played<
+      Record<string, { isOver: boolean; asked: number }>
+    >('picked', SEARCH_ENDS_MS)
+    expect(Object.keys(ends)).toEqual(['says in 0', 'says in 250'])
+    for (const { isOver, asked } of Object.values(ends)) {
+      expect(isOver).toBe(true)
+      // Once for each list: nothing else came.
+      expect(asked).toBeLessThanOrEqual(4)
+    }
+  },
+  TEST_MS,
+)
+
+test.concurrent(
+  'the other numbering of the links of an episode is asked for once',
+  async () => {
+    const ends = await played<Record<string, { file?: string; asked: number }>>(
+      'links',
+      SEARCH_ENDS_MS,
+    )
+    expect(Object.keys(ends)).toHaveLength(6)
+    for (const { file, asked } of Object.values(ends)) {
+      expect(file).toBe('https://93.184.215.14/low.mkv')
+      expect(asked).toBe(1)
+    }
   },
   TEST_MS,
 )

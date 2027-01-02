@@ -13,6 +13,8 @@ parentPort!.postMessage('began')
 const plays = {
   all: module.playAll,
   unread: () => module.playUnread(false),
+  picked: module.playPickedAgain,
+  links: module.playLinks,
   disagrees: () => module.playUnread(true),
 }
 parentPort!.postMessage(await plays[workerData as keyof typeof plays]())

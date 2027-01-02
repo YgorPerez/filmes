@@ -2868,6 +2868,7 @@ async function rankedCandidates(
   // A play that goes back to a file she picked waits for every addon.
   if (
     options.pickedFile &&
+    !options.everyAddon &&
     waitForAddons(list.waiting, options, lead, counted.playsNow)
   )
     return rankedCandidates(
@@ -4901,18 +4902,24 @@ class Reserve {
   }
   /** Reads the lists that come while the play is busy with an earlier one. */
   async #follow() {
+    /** What was asked already: the play may bring an earlier list again. */
+    const asked = new Set<ReadMore>()
+    let latest: RankedCandidates | undefined
     this.#isComing = true
     while (!this.#isOver && !this.time.signal.aborted) {
-      const [list] = this.#lists
+      const [newest] = this.#lists
+      const list = newest?.resume && asked.has(newest.resume) ? latest : newest
       if (!list) await this.#changed.promise
-      else if (!list.resume) break
+      else if (!list.resume || asked.has(list.resume)) break
       else {
+        asked.add(list.resume)
         const next = await this.ranked(list.resume).catch((error: unknown) => {
           // The play hears of it as well.
           console.warn('Finder resolver reserve', reason(error))
           return undefined
         })
         if (!next) break
+        latest = next
         this.hears(next)
       }
     }
@@ -5358,12 +5365,14 @@ async function unlessReady<A extends object>(
     const leads = [...held, ...all.filter((file) => !isReady(file))]
     return { ...later, leads, compatible: leadingWith(held, later) }
   }
-  async function byAddons(more = resume): Promise<RankedCandidates> {
+  /** Asks for each list once. One may still wait for an addon and bring nothing to go
+   * on with (`pickedFile`): then nobody asks again. */
+  async function byAddons(more?: ReadMore): Promise<RankedCandidates> {
     if (!more) return never
     const list = await more('refill', owner.signal)
     if (isOver) return never
     const later = await ranked(async () => list)
-    return readyIn(later) ?? (later.waiting ? byAddons(later.resume) : never)
+    return readyIn(later) ?? byAddons(later.waiting ? later.resume : undefined)
   }
   async function byAccounts(): Promise<RankedCandidates> {
     const account = candidates.account()
@@ -5384,7 +5393,7 @@ async function unlessReady<A extends object>(
     return await Promise.race([
       links,
       Promise.race([
-        waiting ? byAddons().catch(unheard) : never,
+        waiting ? byAddons(resume).catch(unheard) : never,
         byAccounts().catch(unheard),
       ]).then((ready) => ({ ready, links })),
     ])
@@ -5509,12 +5518,15 @@ async function prepareLinks(
       })
     }
   }
+  let isOver = false
+  /** None after one that brought no list. */
   function ask(cold: boolean) {
-    const next = more(cold)
+    const next = isOver ? undefined : more(cold)
     if (!next) return false
     answers.add(
       'addons',
       next.then((batch) => {
+        isOver = !batch
         if (!batch) return
         add(batch)
         ask(false)
@@ -5542,7 +5554,8 @@ async function prepareLinks(
       addons: answers.awaits('addons'),
     }),
     news: () => answers.next(),
-    widen: () => ask(true),
+    // Only once all that was asked for answered: this asks again on each turn.
+    widen: () => !answers.awaits('addons') && ask(true),
     observe: options.onPreparation,
   })
   if (!won) signal.throwIfAborted()
