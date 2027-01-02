@@ -104,7 +104,7 @@ const episodeEnd = [
   '(?:[xh]26[45]|hevc|avc|av1|channels|mkv|mp4|webm|m4v|avi|mov|srt|ass)\\b',
 ].join('|')
 const dashedEpisode =
-  '[ .]*-[ .]*(\\d{1,2})(?!\\d)(?=[ .()[\\]{}]*-?[ .()[\\]{}]*(?:' +
+  '[ .]*-[ .]*(\\d{1,2})(?!\\d)(?=[ .()[\\]{}]*(?:-[ .()[\\]{}]*)?(?:' +
   episodeEnd +
   '))'
 const ordinalEpisode = new RegExp(ordinalSeason.source + dashedEpisode, 'g')
@@ -125,18 +125,25 @@ function hasLooseNumber(fields: string) {
   )
 }
 
-const seasonCode = (
-  found: string,
-  season: string,
-  episode: string,
-  offset: number,
-  fields: string,
-) => {
-  const rest = (fields.slice(0, offset) + fields.slice(offset + found.length))
-    .replace(ordinalEpisode, ' ')
-    .replace(plainEpisode, ' ')
-  return hasLooseNumber(rest) ? found : 's' + season + 'e' + episode
+// Each code is checked against the rest of the name, so a name that repeats
+// the form without end is left as it is.
+function seasonCodes(fields: string, form: RegExp) {
+  if ([...fields.matchAll(form)].length > 8) return fields
+  return fields.replace(
+    form,
+    (found: string, season: string, episode: string, offset: number) => {
+      const around =
+        fields.slice(0, offset) + fields.slice(offset + found.length)
+      const rest = around
+        .replace(ordinalEpisode, ' ')
+        .replace(plainEpisode, ' ')
+      return hasLooseNumber(rest) ? found : 's' + season + 'e' + episode
+    },
+  )
 }
+
+const ordinalBatch =
+  /\b(\d+)(?:st|nd|rd|th)[ .-]+season[ .([-]+(\d{1,2})[ .]*[-~–—][ .]*(\d{1,2})\b(?![ .-]*(?:19|20)\d\d\b)/g
 
 // The number after "2nd Season" is not its season. Only a form that leaves
 // no doubt is read: an episode, the absolute number or, in a folder or a
@@ -144,20 +151,43 @@ const seasonCode = (
 function ordinalFields(fields: string, batch: boolean) {
   const seasons = [...fields.matchAll(ordinalSeason)].map((m) => Number(m[1]))
   if (new Set(seasons).size !== 1) return fields
-  const coded = fields.replace(ordinalEpisode, seasonCode)
+  const coded = seasonCodes(fields, ordinalEpisode)
   const plain = coded.replace(
     /\b(\d+)(?:st|nd|rd|th)[ .-]+season(?=[^a-z0-9]+\d{3,4}(?!\d))/g,
     'season $1',
   )
   if (!hasLooseNumber(plain)) return plain
   if (!batch) return coded
-  return coded.replace(
-    /\b(\d+)(?:st|nd|rd|th)[ .-]+season[ .([-]+(\d{1,2})[ .]*[-~–—][ .]*(\d{1,2})\b(?![ .-]*(?:19|20)\d\d\b)/g,
-    (found, season, first, last, offset: number) =>
-      hasLooseNumber(coded.slice(offset + found.length))
-        ? found
-        : 'season ' + season + ' batch' + first + 'to' + last,
-  )
+  const range = [...coded.matchAll(ordinalBatch)].at(-1)
+  if (!range) return coded
+  const [found, season, first, last] = range
+  const rest = coded.slice(range.index + found.length)
+  if (hasLooseNumber(rest)) return coded
+  const read = 'season ' + season + ' batch' + first + 'to' + last
+  return coded.slice(0, range.index) + read + rest
+}
+
+// A resolution after the season, as in "2nd Season 1080p", is no number of it.
+const ordinalNumber =
+  /\b\d+(?:st|nd|rd|th)[ .-]+season[^a-z0-9]+\d+(?![a-z0-9])/
+
+const folderLength = (path: string) =>
+  Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
+
+// Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
+// name without any code has only that number to say which episode it is.
+const isCoded = (read: string, seasons: string) =>
+  /\b(?:s\d+)?e\d+\b/.test(read) ||
+  (seasons !== read && ordinalNumber.test(read))
+
+function seasonFields(read: string, own: boolean) {
+  const start = own ? folderLength(read) : read.length
+  const pack = ordinalFields(read.slice(0, start), true)
+  const entry = ordinalFields(read.slice(start), false)
+  return {
+    fields: pack + seasonCodes(entry, plainEpisode),
+    coded: isCoded(read, pack + entry),
+  }
 }
 
 // `own` is the name of one file, whose folders may still name a batch.
@@ -166,18 +196,11 @@ function words(name: string, own = false) {
   const dotted: string[] = []
   const rates: string[] = []
   const read = releaseFields(name, ambiguous, dotted, rates)
-  const start = own ? read.search(/[^\\/]*$/) : read.length
   // The 24 of 13-24.700MB left with the size, so nothing new can be read.
   const unsure = ambiguous.some((whole) => whole.length < 3)
-  const folder = read.slice(0, start)
-  const file = read.slice(start)
-  const pack = unsure ? folder : ordinalFields(folder, true)
-  const entry = unsure ? file : ordinalFields(file, false)
-  // Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
-  // name without any code has only that number to say which episode it is.
-  const coded = pack + entry !== read || /\b(?:s\d+)?e\d+\b/.test(read)
-  const fields =
-    pack + (unsure ? entry : entry.replace(plainEpisode, seasonCode))
+  const { fields, coded } = unsure
+    ? { fields: read, coded: isCoded(read, read) }
+    : seasonFields(read, own)
   if (unsure || hasLooseNumber(fields)) ambiguous.push(...rates)
   const proof = [fields, ...(coded ? [] : dotted)]
     .join(' ')

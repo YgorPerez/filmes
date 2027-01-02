@@ -1366,6 +1366,8 @@ test.each([
   '2nd Season Final Declaration',
   '5th Season Final Declaration',
   'Season 2 - 13.183.24fps',
+  '2nd Season 1080p 183.24fps',
+  '2nd.Season.1080p.183.192kbps',
 ])('%s still names the alternate episode', (suffix) => {
   const name = 'Black Clover ' + suffix + '.mkv'
   expect(matchedNames(5, [name])).toEqual([name])
@@ -1413,4 +1415,48 @@ test.each([
   ['Naruto Season 2 - 13', undefined],
 ])('Another series keeps the reading of %s', (name, code) => {
   expect(episodeCode(name)).toBe(code)
+})
+
+const repeated = [
+  ' ',
+  '.',
+  '_',
+  '(',
+  '[',
+  ')',
+  '-',
+  '~',
+  '1',
+  's',
+  '/',
+  'a/',
+  '13-',
+  '1.',
+  '2 ',
+  '13 ',
+  'S2 - 13 (183) ',
+  '2nd Season - 13 ',
+  '2nd Season 01-51 ',
+  '2nd Season 1080p ',
+]
+test.each(repeated)('A long name that repeats "%s" is read quickly', (unit) => {
+  const heads = ['S2 - 13', '2nd Season - 13', '2nd Season 01-51', '2nd Season']
+  const names = heads.flatMap((head) =>
+    ['x', '/x', '(183).mkv'].map(
+      (end) =>
+        'Black Clover ' +
+        head +
+        unit.repeat(Math.ceil(32_000 / unit.length)) +
+        end,
+    ),
+  )
+  const start = performance.now()
+  for (const name of names) {
+    matchedNames(5, [name])
+    matchedNames(2, [name])
+    matchedRelease(5, { filename: 'Black Clover 183.mkv', release: name })
+    mappedPath(name + '/Black Clover 183.mkv', 'Black Clover 183.mkv')
+  }
+  // Some 100 ms. A cost that grows with the square takes over 20 s.
+  expect(performance.now() - start).toBeLessThan(5000)
 })
