@@ -228,16 +228,27 @@ class FirstSourceTest : PickScenes() {
         assertEquals("$mode $back", 1, back.viewing.asked.size)
     }
 
-    /** It came back and still only trickles: forty seconds later it gives its place to a file that an addon brought meanwhile. */
-    @Test fun aTrickleThatCameBackDoesNotKeepThePlaceForEver() = eachMode { mode, tv ->
+    /** It came back and still only trickles: it gives its place to a file that an addon brought meanwhile. */
+    @Test fun aTrickleThatCameBackGivesItsPlaceToANewFile() = eachMode { mode, tv ->
         val third = File(4, 1080)
         scene(hd, other)
         rate(hd, .02)
         other.silent()
         rate(third, 4.0)
-        val play = Start(mode, tv, leads = hd, late = listOf(third), lateAt = 20_000).starts(56_000)
+        val play = Start(mode, tv, leads = hd, late = listOf(third), lateAt = 20_000).starts(23_000)
         assertEquals("$mode $play", listOf(hd, other, hd, third), play.loaded)
-        assertTrue("$mode $play", play.startedAt!! > 50_000)
+    }
+
+    /** Two that only trickle do not hold the play for ever: after forty seconds the one that waits has another turn. */
+    @Test fun twoTricklesTakeTurns() = eachMode { mode, tv ->
+        scene(hd, other)
+        rate(hd, .02)
+        rate(other, .02)
+        val play = Start(mode, tv, leads = hd)
+        play.goesOn(15_000)
+        rate(hd, 4.0)
+        play.starts(53_000)
+        assertEquals("$mode $play", listOf(hd, other, hd), play.loaded)
     }
 
     /** Nobody knows the original language that she asks for: a silent first file gives its place after its three seconds. */

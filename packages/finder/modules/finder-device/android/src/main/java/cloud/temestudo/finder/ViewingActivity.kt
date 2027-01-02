@@ -4686,7 +4686,7 @@ open class ViewingActivity : Activity() {
             return
         }
         val received = player.bufferedPosition > player.currentPosition || (media?.arrivals?.at ?: 0) > 0
-        if (goOnWithOthers(source, hadPicture, mayReturn = openingReady && received && race?.returned == false)) return
+        if (goOnWithOthers(source, hadPicture, mayReturn = openingReady && received && race?.mayReturn == true)) return
         if (losesSlow()) handSlow()
         if (picking != null && stalls > 0) {
             outcomes.failed(lastMedia)

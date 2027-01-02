@@ -144,11 +144,11 @@ internal class SourceRace<C, T>(
     private var frozenSince: Long? = null
     /** The wait of a ready file lower than [needed]. */
     private var lowTimer: Any? = null
-    /** Gave their place while data still came: with nothing else ready they come back, once. */
+    /** Gave their place while data still came: with nothing else ready they come back. */
     private val parked = mutableSetOf<Int>()
 
-    /** The one that plays gave its place before: the next time it failed. */
-    val returned get() = states.indexOfFirst { it is State.Playing } in parked
+    /** Whether the one that plays may come back once it gives its place: the first time, and whenever a file that had no turn takes it. */
+    val mayReturn get() = states.indexOfFirst { it is State.Playing } !in parked || states.indices.any(::isFresh)
 
     private fun isFresh(i: Int) = states[i] is State.Ready && i !in parked
     /** Ready to take the decoder: a parked one only behind every other. */
@@ -308,8 +308,8 @@ internal class SourceRace<C, T>(
 
     /**
      * Whether the one that opens gives its place to a ready one. One whose data comes keeps the decoder for
-     * [SlowStartWatch.SLOW_START_MS], and gives it then only to a file that had no turn yet; one that came back, for
-     * [StallWatch.STUCK_MS], and then to any. One that stood [still] for
+     * [SlowStartWatch.SLOW_START_MS], and gives it then to a file that had no turn yet, and after
+     * [StallWatch.STUCK_MS] to any. One that stood [still] for
      * [StallWatch.TROUBLE_MS], or as long with its frame ready and no motion, gives way: before the deadline of the tap to a file
      * that may start now, and one higher than [ENOUGH_HEIGHT] only to a file high enough; after it, to any.
      */
@@ -321,7 +321,7 @@ internal class SourceRace<C, T>(
         val open = states.indexOfFirst { it is State.Playing }
         val frozen = frozenSince?.let { clock() - it } ?: 0
         if (maxOf(still, frozen) < StallWatch.TROUBLE_MS &&
-            (turn < (if (returned) StallWatch.STUCK_MS else SlowStartWatch.SLOW_START_MS) || !returned && states.indices.none(::isFresh))) return false
+            turn < (if (states.indices.any(::isFresh)) SlowStartWatch.SLOW_START_MS else StallWatch.STUCK_MS)) return false
         val ready = states.indices.filter(::isReady)
         // Only the end of this one brings back a parked one that the network would not ask for.
         if (metered() && ready.all { it in parked && height(candidates[it]) !in besideMetered(height(candidates[open])) }) return false
@@ -372,7 +372,7 @@ internal class SourceRace<C, T>(
 
     /**
      * The winner stopped: the next one ready starts, or the race goes on. One that [played] goes to
-     * the end of the line, once. In an opening one that [mayReturn] did not fail: it waits behind the others, once. False
+     * the end of the line, once. In an opening one that [mayReturn] did not fail: it waits behind the others, while [SourceRace.mayReturn]. False
      * with no winner playing.
      */
     fun lost(error: Throwable, played: Boolean = false, mayReturn: Boolean = false): Boolean {
@@ -387,7 +387,8 @@ internal class SourceRace<C, T>(
         graceOver = true
         heavyWaited = false
         torrentStopped = !served(candidates[i])
-        if (mayReturn && opening && parked.add(i)) {
+        if (mayReturn && opening && this.mayReturn) {
+            parked += i
             if (served(candidates[i])) states[i] = State.Ready(winner.stop, winner.value)
             else {
                 // Its engine closes with it: it gets ready again, after the others.
