@@ -3,7 +3,8 @@
 // while a file that high may still open, until the deadline of the tap: slow does
 // not mean absent. Only files in the play's own language count, and nobody waits
 // for one that the network does not carry. The app has the same rule in
-// StartRule.kt, and start-rule-golden.json tells both.
+// StartRule.kt, and start-rule-golden.json tells both. The page of the TV runs this
+// on Chromium 68, which has no `flat` nor `flatMap`.
 
 /** The height that is enough for a play where nobody asked for more. */
 export const ENOUGH_HEIGHT = 1080
@@ -39,13 +40,12 @@ export function startsNow(
 ): number | undefined {
   const fits = ({ hers, heavy }: StartFile) => hers && !heavy
   const isHigh = ({ height }: StartFile) => height >= needed
-  const ready = files.flatMap((file, i) =>
-    file.state === 'ready' && fits(file) ? [i] : [],
-  )
-  const high = ready.find((i) => isHigh(files[i]))
-  if (high !== undefined) return high
+  const starts = (file: StartFile) => file.state === 'ready' && fits(file)
+  const high = files.findIndex((file) => starts(file) && isHigh(file))
+  if (high >= 0) return high
   const mayRise = files.some(
     (file) => file.state === 'waiting' && fits(file) && isHigh(file),
   )
-  return mayRise && left > 0 ? undefined : ready[0]
+  const ready = files.findIndex(starts)
+  return (mayRise && left > 0) || ready < 0 ? undefined : ready
 }
