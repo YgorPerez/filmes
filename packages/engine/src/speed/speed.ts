@@ -54,6 +54,8 @@ const playbackTables = [
   'cast_markers',
   'playback_starts',
   'playback_cohorts',
+  'cohort_weeks',
+  'cohort_parts',
   'closed_starts',
   'playback_timelines',
 ]
@@ -153,7 +155,8 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
-  // Cast clocks can straddle midnight. Only a digest and control flag survive the extra day.
+  // Cast clocks can straddle midnight, so the last detail of a play may be of the day after. Only its digest, the control
+  // flag and where it was counted live until then.
   sooner: {
     cast_markers: 8,
     open_starts: 7,

@@ -185,11 +185,12 @@ Um início entra na conta uns 5 minutos depois do último relatório dele. O som
 
 `node frontend/scripts/site-login.ts cohorts lasting [--mode <modo>] [--version <código>] [--route <rota>] [--opening start|resume|reopen] [--controls]` compara versões, rotas e Aberturas de qualquer máquina com login de administrador. Os valores aceitos estão em `packages/finder/playback-start.ts`, e a versão é o `code` de `app-version.json`. Ao ler a resposta:
 
-- Os `totals` são de `applied`, e não de `asked`. Os filtros em `dropped` foram soltos porque o grupo pedido era pequeno, ou deixaria um pequeno de fora. Um grupo vazio recebe a mesma resposta.
+- Os `totals` são de `applied`, e não de `asked`. Os filtros em `dropped` foram soltos porque nenhum grupo com eles tinha reproduções bastantes. Um grupo vazio recebe a mesma resposta.
+- `mayOmit` vem em toda resposta: pode haver reproduções de `applied` fora dos `totals`, por serem de um grupo pequeno. Ele não diz se há.
 - Duas respostas só se comparam nas mesmas `weeks`. As semanas em `withheld` não tinham reproduções bastantes.
-- Cada contagem é arredondada para baixo, de 5 em 5, em cada parte somada. Por isso os resultados podem somar menos que `plays`.
+- Cada contagem é arredondada para baixo, de 5 em 5, em cada parte somada, e `plays` é a soma delas.
 - `totals` nulo quer dizer que nenhuma semana pôde ser contada, e não que houve zero reproduções.
-- Uma semana entra 7 dias depois de acabar. Para uma versão recém-lançada, use a linha do tempo de uma reprodução.
+- Uma semana entra 8 dias depois de acabar, e sai inteira quando o primeiro dia dela faz 30 dias: a resposta cobre de 14 a 21 dias. Para uma versão recém-lançada, use a linha do tempo de uma reprodução.
 - Um player anterior ao #6270 não manda a versão nem a reabertura: ele conta como início e só aparece sem `--version`.
 
 ## Faixas do arquivo (#3314)

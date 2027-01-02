@@ -375,8 +375,9 @@ async function upgradeCast(f: Fixture, sample: string, state: string) {
     // Restore the spec's schema and migration checksums before seeding it.
     db.exec(`
       DROP TRIGGER count_expiring_start;
-      DROP TRIGGER count_expiring_cohort;
       DROP TABLE playback_cohorts;
+      DROP TABLE cohort_weeks;
+      DROP TABLE cohort_parts;
       DROP TABLE cast_markers;
       ALTER TABLE open_starts DROP COLUMN provisional;
       ALTER TABLE open_starts DROP COLUMN day;
@@ -589,4 +590,91 @@ test('a start told without a timeline expires and is counted by its receipt day'
   expect(await days('2026-11-21')).toEqual(['2026-11-14', '2026-11-14'])
   expect(onDisk(f)).not.toContain('never-judged')
   expect(await days('2026-12-14')).toEqual([])
+})
+
+/** The sample each half says, as the site judges them together. */
+const sampled = ([first, ...others]: readonly string[]): ClosedStart => ({
+  ...judge([]),
+  mode: 'cast',
+  version: 1150,
+  opening: 'resume',
+  sample: others.find((sample) => sample !== 'real') ?? first!,
+})
+const halfOf = (
+  part: 'sender' | 'receiver',
+  sample: string,
+  day = '2026-11-08',
+) => ({
+  id: 'f'.repeat(32),
+  part,
+  report: sample,
+  timeline: {
+    ...snapshot(day),
+    sample,
+    control: sample !== 'real' && sample !== 'own-copy',
+  },
+})
+
+test.each([
+  ['sender', 'receiver', 'real', 'closed'],
+  ['receiver', 'sender', 'real', 'closed'],
+  ['sender', 'receiver', 'own-copy', 'closed'],
+  // The sweep counted it, with nobody to close it.
+  ['sender', 'receiver', 'real', 'expired'],
+] as const)(
+  'a %s counted alone moves once to the controls when the %s says it was a test (%s, %s)',
+  async (first, second, sample, state) => {
+    const f = useFixture()
+    const say = (half: ReturnType<typeof halfOf>, today: string) =>
+      f.ok(keepPlaybackStart(told(half), T, 4, sampled), { FILMES_HOJE: today })
+    const shut = (today: string) =>
+      f.ok(closePlaybackStarts(sampled, T), { FILMES_HOJE: today })
+    const samples = async (today: string) =>
+      (await f.ok(playbackStarts, { FILMES_HOJE: today })).map(
+        (row) => row.sample,
+      )
+    const counted = () => {
+      const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+      const rows = db
+        .prepare(
+          'SELECT day, control, version, opening, count FROM playback_cohorts',
+        )
+        .all()
+        .map((row) => Object.values(row).join(' '))
+      db.close()
+      return rows
+    }
+
+    await say(halfOf(first, sample), '2026-11-08')
+    if (state === 'closed') await shut('2026-11-08')
+    // The TV's midnight had passed: the last day anything of it is taken.
+    const late = '2026-11-15'
+    expect(await samples(late)).toEqual([sample])
+    expect(counted()).toEqual(
+      sample === 'real' ? ['2026-11-08 0 1150 resume 1'] : [],
+    )
+    const test = halfOf(second, 'cold', '2026-11-09')
+    for (let i = 0; i < 3; i++) {
+      expect(await say(test, late)).toBe(true)
+      await shut(late)
+    }
+    expect(await samples(late)).toEqual(['cold'])
+    expect(counted()).toEqual(['2026-11-08 1 1150 resume 1'])
+
+    // Nothing joins the code to its row once the detail is gone.
+    await samples('2026-11-16')
+    const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+    expect(db.prepare('SELECT * FROM cast_markers').all()).toEqual([])
+    db.close()
+  },
+)
+
+test('a Cast both devices call real stays real', async () => {
+  const f = useFixture()
+  const on = { FILMES_HOJE: '2026-11-08' }
+  for (const part of ['sender', 'receiver'] as const) {
+    await f.ok(keepPlaybackStart(told(halfOf(part, 'real')), T, 4, sampled), on)
+    await f.ok(closePlaybackStarts(sampled, T), on)
+  }
+  expect(await f.ok(playbackStarts, on)).toMatchObject([{ sample: 'real' }])
 })

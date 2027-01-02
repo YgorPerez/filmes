@@ -223,6 +223,8 @@ it('returns only anonymous ordered evidence for the chosen sample through an aut
 /** Made-up plays of one week that is final on the fixture's day. */
 function madeUp(fixture: Fixture, groups: [number, object?][]) {
   const db = new DatabaseSync(join(fixture.root, 'filmes-speed.sqlite'))
+  // The question that made the file split the week already, with nobody in it.
+  db.exec('DELETE FROM cohort_weeks')
   for (const [count, more] of groups) {
     const play = {
       day: '2026-11-03',

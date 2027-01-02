@@ -7,23 +7,26 @@ import { withSpeeds } from './speed.ts'
 // The totals of the playback starts by mode, version, route and opening (#6270, spec #6262), for whoever compares them.
 // They are safe by their shape, with no record of who asked what (ADR 0010, "Playback cohorts"):
 //
-// - Only whole UTC weeks count, and only once nothing can change them: a start is told for up to seven days after it
-//   happened. So a week is the same in every answer until it leaves whole, as its first day expires.
-// - The plays of a week are split once into parts of at least `MINIMUM`. Every answer adds up whole parts, so adding
-//   and subtracting answers only ever gives whole parts again. A filter that would cut a part is dropped, and named.
-// - Each part is rounded before anything is added to it.
+// - Only whole UTC weeks count, and only once nothing can change them. Their first reader splits them for good: a week is
+//   the same in every answer until it leaves whole, as its first day expires.
+// - A week is split into parts of at least `MINIMUM` plays. The plays of small groups are in parts of their own, which
+//   have no value for what tells them apart, or in none. So nothing that is told depends on a small group: neither a
+//   count, nor which filters were dropped.
+// - Every answer adds up whole parts, already rounded, so adding and subtracting answers only gives whole parts again.
 
 /** The fewest plays a part has. They are plays and not people: nothing kept says whose they were. */
 const MINIMUM = 20
 /** Counts are told in multiples of it, rounded down. */
 const STEP = 5
 const DAY_MS = 86_400_000
-/** For how long a start is told after its day, and how long a count is kept. */
-const TOLD_DAYS = 7
+/** For how long a start can change after its day, a day more than its detail
+ * lives (`cast_markers`), and how long a count is kept. */
+const SETTLING_DAYS = 8
 const KEPT_DAYS = 30
 
-/** In the order a week is split by, and the last is the first dropped. */
-const DIMENSIONS = ['mode', 'version', 'opening', 'route'] as const
+/** In the order a week is split by, and the last is the first dropped. Few
+ * plays share a version, so it splits only what the others already did. */
+const DIMENSIONS = ['mode', 'opening', 'route', 'version'] as const
 type Dimension = (typeof DIMENSIONS)[number]
 
 export interface CohortFilters {
@@ -50,6 +53,9 @@ export interface PlaybackCohort {
   readonly withheld: readonly CohortWeek[]
   /** None when no week can be told of, whatever is dropped. */
   readonly totals: CohortTotals | null
+  /** In every answer, whatever was asked: there may be plays of `applied` that
+   * `totals` leaves out, for being in a small group. */
+  readonly mayOmit: true
   readonly minimum: number
   readonly step: number
 }
@@ -59,27 +65,66 @@ export type CohortTotals = Readonly<
   Record<'plays' | (typeof VERDICTS)[number], number>
 >
 
-type Cell = Readonly<Record<Dimension | 'day' | 'verdict', string>> & {
+type Cell = Readonly<Record<Dimension | 'verdict', string>> & {
   readonly count: number
 }
-type Part = readonly Cell[]
+/** What its plays have in common. */
+type Values = Readonly<Partial<Record<Dimension, string>>>
+type Part = Readonly<Record<Dimension, string | null>> &
+  Readonly<Record<(typeof VERDICTS)[number], number>>
+
+type Counted = Pick<ClosedStart, 'mode' | 'route' | 'opening' | 'verdict'> & {
+  readonly version?: number | string | null
+}
+
+const keyOf = (day: string, control: boolean, start: Counted) => [
+  day,
+  Number(control),
+  start.mode,
+  String(start.version ?? 'unknown'),
+  start.route ?? 'unknown',
+  start.opening ?? 'unknown',
+  start.verdict,
+]
+
+function count(
+  db: DatabaseSync,
+  day: string,
+  control: boolean,
+  start: Counted,
+) {
+  db.prepare(
+    `INSERT INTO playback_cohorts VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+     ON CONFLICT DO UPDATE SET count = count + 1`,
+  ).run(...keyOf(day, control, start))
+}
 
 /** Counts one closed start. A copy of her own is in no cohort: it waits for no
  * server, as `START_SAMPLES` says. */
 export function countCohort(db: DatabaseSync, day: string, start: ClosedStart) {
-  if (start.sample === 'own-copy') return
-  db.prepare(
-    `INSERT INTO playback_cohorts VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-     ON CONFLICT DO UPDATE SET count = count + 1`,
-  ).run(
-    day,
-    Number(start.sample !== 'real'),
-    start.mode,
-    String(start.version ?? 'unknown'),
-    start.route ?? 'unknown',
-    start.opening ?? 'unknown',
-    start.verdict,
-  )
+  if (start.sample !== 'own-copy')
+    count(db, day, start.sample !== 'real', start)
+}
+
+/** Moves to the controls a start counted with `sample`. Its week is still
+ * settling, so no answer had it. */
+export function recountAsControl(
+  db: DatabaseSync,
+  day: string,
+  start: Counted & { readonly sample: string },
+) {
+  if (start.sample === 'real') {
+    const key = keyOf(day, false, start)
+    const it =
+      '(day, control, mode, version, route, opening, verdict) = (?, ?, ?, ?, ?, ?, ?)'
+    db.prepare(`UPDATE playback_cohorts SET count = count - 1 WHERE ${it}`).run(
+      ...key,
+    )
+    db.prepare(`DELETE FROM playback_cohorts WHERE count = 0 AND ${it}`).run(
+      ...key,
+    )
+  }
+  count(db, day, true, start)
 }
 
 const dayAfter = (day: string, days: number) =>
@@ -96,7 +141,7 @@ function weekOf(day: string) {
 function wholeWeeks(today: string) {
   const weeks: string[] = []
   for (
-    let week = weekOf(dayAfter(today, -TOLD_DAYS - 6));
+    let week = weekOf(dayAfter(today, -SETTLING_DAYS - 6));
     week > dayAfter(today, -KEPT_DAYS);
     week = dayAfter(week, -7)
   )
@@ -104,37 +149,86 @@ function wholeWeeks(today: string) {
   return weeks
 }
 
-const sizeOf = (part: Part) => part.reduce((sum, { count }) => sum + count, 0)
+const sizeOf = (cells: readonly Cell[]) =>
+  cells.reduce((sum, cell) => sum + cell.count, 0)
 
-/** Splits `part` by the dimensions from `depth` on. What is left of a split
- * joins the smallest of the others when it is too small to be a part. */
-function partsOf(part: Part, depth = 0): readonly Part[] {
-  const dimension = DIMENSIONS[depth]
-  if (!dimension) return [part]
-  const groups = [...Map.groupBy(part, (cell) => cell[dimension])]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([, cells]) => cells)
-    .sort((a, b) => sizeOf(b) - sizeOf(a))
-  const parts = groups.filter((cells) => sizeOf(cells) >= MINIMUM)
-  const rest = groups.slice(parts.length).flat()
-  if (rest.length > 0)
-    parts.push(
-      sizeOf(rest) >= MINIMUM ? rest : [...rest, ...(parts.pop() ?? [])],
-    )
-  return parts.flatMap((cells) => partsOf(cells, depth + 1))
+const rounded = (count: number) => Math.floor(count / STEP) * STEP
+function partOf(cells: readonly Cell[], values: Values): Part {
+  const of = (verdict: string) =>
+    rounded(sizeOf(cells.filter((cell) => cell.verdict === verdict)))
+  return {
+    mode: values.mode ?? null,
+    opening: values.opening ?? null,
+    route: values.route ?? null,
+    version: values.version ?? null,
+    passed: of('passed'),
+    missed: of('missed'),
+    inconclusive: of('inconclusive'),
+  }
 }
 
-/** The parts that are all of `filters`; none when a part is cut by them, which
- * says the same as nobody there. */
-function answering(parts: readonly Part[], filters: CohortFilters) {
-  const inside = (cell: Cell) =>
-    DIMENSIONS.every(
-      (name) =>
-        filters[name] === undefined || String(filters[name]) === cell[name],
+/** Splits `cells`, all with `values` and enough for a part, by the other
+ * dimensions. The small groups are split no further: together they are a part
+ * that says only `values`, or, when still too few, are in none. */
+function partsOf(cells: readonly Cell[], values: Values = {}): Part[] {
+  const dimension = DIMENSIONS[Object.keys(values).length]
+  if (!dimension) return [partOf(cells, values)]
+  const groups = [...Map.groupBy(cells, (cell) => cell[dimension])]
+  const isSmall = (group: readonly Cell[]) => sizeOf(group) < MINIMUM
+  const few = groups.flatMap(([, group]) => (isSmall(group) ? group : []))
+  const parts = groups
+    .filter(([, group]) => !isSmall(group))
+    .flatMap(([value, group]) =>
+      partsOf(group, { ...values, [dimension]: value }),
     )
-  const touched = parts.filter((part) => part.some(inside))
-  return touched.every((part) => part.every(inside)) ? touched : []
+  return isSmall(few) ? parts : [...parts, partOf(few, values)]
 }
+
+/** Splits `week` for good, unless it was: the exact counts go, and only what
+ * may be told is left. */
+function settle(db: DatabaseSync, week: string) {
+  const { changes } = db
+    .prepare('INSERT OR IGNORE INTO cohort_weeks VALUES (?)')
+    .run(week)
+  if (changes === 0) return
+  const counted = db.prepare(
+    `SELECT mode, opening, route, version, verdict, sum(count) AS count
+     FROM playback_cohorts WHERE control = ? AND day BETWEEN ? AND ?
+     GROUP BY mode, opening, route, version, verdict`,
+  )
+  const keep = db.prepare(
+    'INSERT INTO cohort_parts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+  const last = dayAfter(week, 6)
+  for (const control of [0, 1]) {
+    const cells = counted.all(control, week, last) as unknown as Cell[]
+    const parts = sizeOf(cells) < MINIMUM ? [] : partsOf(cells)
+    for (const [place, part] of parts.entries())
+      keep.run(
+        week,
+        control,
+        place,
+        part.mode,
+        part.opening,
+        part.route,
+        part.version,
+        part.passed,
+        part.missed,
+        part.inconclusive,
+      )
+  }
+  db.prepare('DELETE FROM playback_cohorts WHERE day BETWEEN ? AND ?').run(
+    week,
+    last,
+  )
+}
+
+/** Whether every play of `part` is known to be of `filters`. */
+const isOf = (part: Part, filters: CohortFilters) =>
+  DIMENSIONS.every(
+    (name) =>
+      filters[name] === undefined || String(filters[name]) === part[name],
+  )
 
 /** `filters` and all it can become, those that drop less first. */
 function broadened(filters: CohortFilters) {
@@ -153,23 +247,17 @@ function broadened(filters: CohortFilters) {
     }))
 }
 
-const rounded = (count: number) => Math.floor(count / STEP) * STEP
-const roundedPart = (part: Part): CohortTotals => {
-  const of = (verdict: string) =>
-    rounded(sizeOf(part.filter((cell) => cell.verdict === verdict)))
-  return {
-    plays: rounded(sizeOf(part)),
-    passed: of('passed'),
-    missed: of('missed'),
-    inconclusive: of('inconclusive'),
-  }
+function totalsOf(parts: readonly Part[]): CohortTotals {
+  const of = (verdict: (typeof VERDICTS)[number]) =>
+    parts.reduce((sum, part) => sum + part[verdict], 0)
+  const [passed, missed, inconclusive] = [
+    of('passed'),
+    of('missed'),
+    of('inconclusive'),
+  ]
+  // Of the rounded ones, so that it says nothing of what they leave out.
+  return { plays: passed + missed + inconclusive, passed, missed, inconclusive }
 }
-const added = (a: CohortTotals, b: CohortTotals): CohortTotals => ({
-  plays: a.plays + b.plays,
-  passed: a.passed + b.passed,
-  missed: a.missed + b.missed,
-  inconclusive: a.inconclusive + b.inconclusive,
-})
 
 const spanOf = (week: string): CohortWeek => ({
   from: week,
@@ -184,36 +272,42 @@ export const playbackCohort = Effect.fnUntraced(function* (
 ) {
   const { today: local } = yield* Run
   return yield* withSpeeds(local, (db, today): PlaybackCohort => {
-    const cells = db
-      .prepare('SELECT * FROM playback_cohorts WHERE control = ?')
-      .all(Number(controls)) as unknown as readonly Cell[]
-    const byWeek = Map.groupBy(cells, ({ day }) => weekOf(day))
+    const told = db.prepare(
+      'SELECT * FROM cohort_parts WHERE day = ? AND control = ?',
+    )
     const weeks = wholeWeeks(today).map((week) => {
-      const all = byWeek.get(week) ?? []
-      return { week, parts: sizeOf(all) >= MINIMUM ? partsOf(all) : [] }
+      settle(db, week)
+      const parts = told.all(week, Number(controls)) as unknown as Part[]
+      return { week, parts }
     })
-    const told = { asked: filters, minimum: MINIMUM, step: STEP }
+    const fixed = {
+      asked: filters,
+      minimum: MINIMUM,
+      step: STEP,
+      mayOmit: true,
+    } as const
     for (const { applied, dropped } of broadened(filters)) {
       const counted = weeks
-        .map(({ week, parts }) => ({ week, parts: answering(parts, applied) }))
+        .map(({ week, parts }) => ({
+          week,
+          parts: parts.filter((part) => isOf(part, applied)),
+        }))
         .filter(({ parts }) => parts.length > 0)
       if (counted.length === 0) continue
       const used = new Set(counted.map(({ week }) => week))
       return {
-        ...told,
+        ...fixed,
         applied,
         dropped,
         weeks: counted.map(({ week }) => spanOf(week)),
         withheld: weeks
           .filter(({ week }) => !used.has(week))
           .map(({ week }) => spanOf(week)),
-        totals: counted
-          .flatMap(({ parts }) => parts.map(roundedPart))
-          .reduce(added),
+        totals: totalsOf(counted.flatMap(({ parts }) => parts)),
       }
     }
     return {
-      ...told,
+      ...fixed,
       applied: {},
       dropped: [],
       weeks: [],
