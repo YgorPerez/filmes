@@ -31,6 +31,7 @@ import { PAGE_ACCESS, siteFetch } from './web-profile.ts'
 export { startOutbox, MOST_TOLD }
 export {
   FURTHEST,
+  isCutBody,
   isPlaybackCode,
   isStartBody,
   isVersion,

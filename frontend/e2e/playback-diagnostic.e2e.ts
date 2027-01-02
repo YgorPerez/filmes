@@ -63,6 +63,7 @@ function inventPlays() {
     db.exec('BEGIN IMMEDIATE')
     for (const table of [
       'playback_timelines',
+      'cut_plays',
       'cohort_weeks',
       'cohort_parts',
       'playback_cohorts',
@@ -85,6 +86,11 @@ function inventPlays() {
         entries.at(-1)!.order,
         JSON.stringify(entries),
       )
+    db.prepare('INSERT INTO cut_plays VALUES (?, ?, ?)').run(
+      PLAY,
+      FIXTURE_TODAY,
+      PHONE.at(-1)!.order,
+    )
     const count = db.prepare(
       `INSERT INTO playback_cohorts VALUES ('2026-11-03', 0, ?, ?, 'debrid', 'start', ?, ?)`,
     )
@@ -175,6 +181,7 @@ test(
       'Observações 10 a 12',
     ])
     await expect(one.getByRole('table')).toContainText('Som: não medido')
+    await expect(one.getByText(/^Interrompida\./)).toBeVisible()
     await snap(page, info, 'diagnostico-reproducao', one)
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -185,6 +192,8 @@ test(
     await expect(one.getByRole('table')).toHaveCount(0)
     await one.getByRole('button', { name: 'Ver a reprodução' }).click()
     await expect(one.getByRole('table')).toHaveCount(2)
+    // The sender has no ending to tell, and nobody said the TV was cut off.
+    await expect(one.getByText(/^Sem fim registrado\./)).toHaveCount(1)
     await snap(page, info, 'diagnostico-chromecast', one)
 
     await one.getByText('Controles', { exact: true }).click()

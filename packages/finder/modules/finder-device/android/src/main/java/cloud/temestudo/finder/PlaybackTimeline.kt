@@ -54,7 +54,7 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
             entries[1] = JSONObject().put("type", "gap").put("order", last.getInt("order")).put("at", last.getLong("at"))
         }
         entries += event.put("order", ++ordinal).put("at", elapsed(at))
-        finished = event.getString("type") in listOf("left", "failed", "ended")
+        finished = event.getString("type") in ENDINGS
     }
 
     fun record(event: StartEvent) {
@@ -85,6 +85,11 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
         effective = file
         pending = null
         append(JSONObject().put("type", "effective").put("file", file).put("route", route), at)
+    }
+
+    companion object {
+        /** What ends a play: nothing comes after it. */
+        val ENDINGS = listOf("left", "failed", "ended")
     }
 }
 

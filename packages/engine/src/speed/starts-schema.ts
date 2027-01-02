@@ -146,3 +146,15 @@ export const COHORTS_SCHEMA = `
     ON CONFLICT DO UPDATE SET count = count + 1;
   END;
 `
+
+// The plays whose app closed with no end to tell (#6308), by the timeline they
+// had: one that goes on has a higher `ordinal`, and is not cut off any more. It
+// is a table of its own because the other container of a deploy still writes
+// `playback_timelines` by its eight columns.
+export const CUT_SCHEMA = `
+  CREATE TABLE cut_plays (
+    id TEXT PRIMARY KEY,
+    day TEXT NOT NULL,
+    ordinal INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+`

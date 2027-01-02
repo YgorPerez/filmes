@@ -118,7 +118,7 @@ import {
 import { processSignaling } from '../../server/signaling'
 import { deliveryHistory } from '../../server/delivery-history'
 import { playbackHistory, recordOutcome } from './playback-history'
-import { keepStart, MOST_BYTES } from '../../server/playback-starts'
+import { keepCut, keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timed, timeResolver } from '../../server/playback-stages'
@@ -2017,12 +2017,16 @@ const isStart = (body: unknown) =>
 const isTooLong = (request: Request, action: string) =>
   action === 'desfecho' &&
   Number(request.headers.get('content-length')) > MOST_BYTES
-/** A client's report of a playback start (#4329), which `source` told, or of how a source played:
- * kept, or no report at all. */
+const isCut = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'cut' in body
+/** A client's report of a playback start (#4329), or that one was cut off (#6308), which `source` told, or of how a
+ * source played: kept, or no report at all. */
 async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
   const done = new Response(null, { status: 204 })
-  if (!isStart(body)) return recordOutcome(body) ? done : invalid()
-  const kept = await keepStart(engine, body, source)
+  if (!isStart(body) && !isCut(body))
+    return recordOutcome(body) ? done : invalid()
+  const keep = isStart(body) ? keepStart : keepCut
+  const kept = await keep(engine, body, source)
   if (kept === 'invalid') return invalid()
   if (kept === 'busy') return response({ error: 'busy' }, 429)
   if (kept.exitCode === 0) return done

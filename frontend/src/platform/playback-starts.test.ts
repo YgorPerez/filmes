@@ -471,6 +471,7 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
       entries,
       gaps: [{ from: 4, to: 6 }],
       missing: ['firstByte', 'decoderReady', 'motion', 'sound', 'effective'],
+      cutOff: false,
     },
   ])
   expect(await read('2026-11-26')).toEqual([])
@@ -583,6 +584,92 @@ test('a pending question leaves termination missing', async () => {
   expect((await fixture.ok(playbackTimelineByCode(ID)))[0]?.missing).toContain(
     'termination',
   )
+})
+
+const OPEN = { type: 'playing', order: 1, at: 900 }
+const played = (entries: readonly object[], more: object = {}) =>
+  start([STARTED], { timeline: { day: '2026-11-20', entries }, ...more })
+const CUT = { cut: { id: ID } }
+
+test('a play the app says was cut off is told apart from one still open', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const read = async () => (await fixture.ok(playbackTimelineByCode(ID)))[0]
+  expect(await it.tell(played([OPEN]))).toBe(204)
+  expect(await read()).toMatchObject({ cutOff: false })
+  // A lost answer brings it twice.
+  for (let i = 0; i < 2; i++) expect(await it.tell(CUT)).toBe(204)
+  const part = await read()
+  // Nobody knows when it was, so no observation is made up.
+  expect(part).toMatchObject({ cutOff: true, entries: [OPEN] })
+  expect(part?.missing).toContain('termination')
+  // A late copy of the same report says nothing new.
+  await it.tell(played([OPEN]))
+  expect(await read()).toMatchObject({ cutOff: true })
+  // The same play went on: its own word counts.
+  await it.tell(played([OPEN, { type: 'pause', order: 2, at: 1000 }]))
+  expect(await read()).toMatchObject({ cutOff: false })
+})
+
+test('a play whose end is known is never cut off', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  for (const [id, end] of [
+    ['b'.repeat(32), { type: 'left', order: 2, at: 5000 }],
+    ['c'.repeat(32), { type: 'ended', order: 2, at: 5000 }],
+    ['d'.repeat(32), { type: 'failed', why: 'media', order: 2, at: 5000 }],
+  ] as const) {
+    expect(await it.tell(played([OPEN, end], { id }))).toBe(204)
+    expect(await it.tell({ cut: { id } })).toBe(204)
+    expect(await fixture.ok(playbackTimelineByCode(id))).toMatchObject([
+      { cutOff: false },
+    ])
+  }
+})
+
+test('a cut off play changes no row and goes with its timeline', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  await it.tell(
+    start(PASSED, { timeline: { day: '2026-11-20', entries: [OPEN] } }),
+  )
+  await it.tell(CUT)
+  expect(await it.rows()).toEqual([expect.objectContaining(ROW)])
+  await fixture.ok(playbackStarts, { FILMES_HOJE: '2026-11-27' })
+  const db = new DatabaseSync(join(fixture.root, 'filmes-speed.sqlite'), {
+    readOnly: true,
+  })
+  onTestFinished(() => db.close())
+  expect(db.prepare('SELECT * FROM cut_plays').all()).toEqual([])
+})
+
+test('a cut off play the server does not have is acknowledged and not kept', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  expect(await it.tell(CUT)).toBe(204)
+  await it.tell(played([OPEN]))
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toMatchObject([
+    { cutOff: false },
+  ])
+})
+
+test.each([
+  { cut: {} },
+  { cut: { id: 'x' } },
+  { cut: { id: ID, at: 5 } },
+  { cut: { id: ID }, title: 'private' },
+  { ...CUT, ...start(PASSED) },
+])('nothing else goes with a cut off play: %j', async (body) => {
+  const it = telling(useFixture())
+  expect(await it.tell(body)).toBe(400)
+  expect(await it.rows()).toEqual([])
+})
+
+test('cut off plays told without end are asked to wait too', async () => {
+  const it = telling(useFixture())
+  const said = new Set<number>()
+  for (let i = 0; i <= MOST_TOLD_A_MINUTE; i++) said.add(await it.tell(CUT))
+  expect([...said]).toEqual([204, 429])
 })
 
 test('a stale prompt cannot replace the answer or charge time spent deciding', async () => {

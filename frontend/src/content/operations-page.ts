@@ -125,6 +125,9 @@ export type PlaybackPart = {
   gaps: readonly { from: number; to: number }[]
   /** What nobody observed. It does not say that it did not happen. */
   missing: readonly string[]
+  /** The app closed with no end to tell. Without it, one with no end may still
+   * be open. */
+  cutOff: boolean
 }
 
 /** The restricted report's answer (`platform/playback-report.ts`). */

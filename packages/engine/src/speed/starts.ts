@@ -206,6 +206,26 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
   })
 })
 
+/** What ends a timeline: nothing comes after it. */
+const ENDINGS = ['left', 'ended', 'failed']
+
+/** Marks the play `id` as cut off: its app closed with no end to tell, nobody
+ * knows when (#6308). Nothing happens to one that ended, nor is anything kept of
+ * one that is not here. Its verdict stays as its reports made it. */
+export const keepCutPlay = Effect.fnUntraced(function* (id: string) {
+  const { today } = yield* Run
+  yield* withSpeeds(today, (db) =>
+    db
+      .prepare(
+        `INSERT OR REPLACE INTO cut_plays
+         SELECT id, day, ordinal FROM playback_timelines
+         WHERE id=? AND part='whole' AND ordinal>0
+           AND entries ->> '$[#-1].type' NOT IN (SELECT value FROM json_each(?))`,
+      )
+      .run(id, JSON.stringify(ENDINGS)),
+  )
+})
+
 /** How much of what was told one `closePlaybackStarts` reads, in characters. */
 const MOST_READ = 512 * 1024
 
@@ -340,8 +360,7 @@ function missingObservations(
     )
       missing.push('sound')
     if (!types.has('effective')) missing.push('effective')
-    if (!['left', 'ended', 'failed'].some((type) => types.has(type)))
-      missing.push('termination')
+    if (!ENDINGS.some((type) => types.has(type))) missing.push('termination')
   }
   return missing
 }
@@ -356,7 +375,10 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
   // The read has its own UTC cutoff, whatever the sweep has deleted.
   return yield* withSpeeds(today, (db, utc) =>
     db
-      .prepare(`SELECT part,mode,sample,entries FROM playback_timelines
+      .prepare(`SELECT part,mode,sample,entries,
+      EXISTS (SELECT 1 FROM cut_plays AS cut
+        WHERE cut.id=playback_timelines.id AND part='whole' AND cut.ordinal=playback_timelines.ordinal) AS cut
+    FROM playback_timelines
     WHERE id=? AND control=? AND ordinal>0
       AND day > date(?, '-7 days') AND day <= ? ORDER BY part DESC`)
       .all(id, Number(controls), utc, utc)
@@ -372,6 +394,8 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
           entries,
           gaps: missingIntervals(entries),
           missing: missingObservations(entries, part, parts.length === 1),
+          // Without it a play with no end may still be open.
+          cutOff: row['cut'] === 1,
         }
       }),
   )
