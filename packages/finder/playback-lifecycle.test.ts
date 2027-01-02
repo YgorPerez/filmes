@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   eligibleChallenger,
+  opensBeside,
   outputResolution,
   subtitleTrack,
   unnamedTrack,
@@ -101,4 +102,15 @@ void test('a wide film fills more pixels than a letterboxed frame', () => {
   assert.equal(outputResolution(video, viewport), 2160)
   video.videoHeight = 1080
   assert.equal(outputResolution(video, viewport), 1080)
+})
+
+void test('a file refused before, or one to download, opens beside no other', () => {
+  const file = { fileId: 'a', resolution: 1080 }
+  const never = () => false
+  assert.equal(opensBeside(file, never), true)
+  assert.equal(
+    opensBeside(file, (id) => id === 'a'),
+    false,
+  )
+  assert.equal(opensBeside({ ...file, toFetch: true }, never), false)
 })

@@ -1516,11 +1516,11 @@ it.each([
     if (refuses) {
       video.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
       await act(async () => player().loaded(video))
+      await pass(20_000)
+      // Data that comes before the tap does not start the wait either.
+      video.dispatchEvent(new Event('progress'))
     } else video.dispatchEvent(new Event('suspend'))
-    await pass(10_000)
-    // Data that comes before the tap does not start the wait either.
-    if (refuses) video.dispatchEvent(new Event('progress'))
-    await pass(10_000)
+    await pass(9000)
     expect(resolved).toHaveLength(1)
     Object.defineProperty(video, 'paused', { value: false })
     rests = 2
@@ -1531,6 +1531,54 @@ it.each([
     expect(shown()).toEqual([A, B])
   },
 )
+
+it.each([
+  ['a film', sharpFilm],
+  ['an episode', episode],
+])(
+  'a browser that rests by mistake opens the ready file beside %s after ten seconds, and downloads none',
+  async (_, props) => {
+    files[0]!.resolution = 2160
+    Object.assign(files[1]!, { toFetch: true })
+    const { video, files: shown } = await open(props)
+    Object.defineProperties(video, {
+      networkState: { value: 1 },
+      readyState: { value: 0 },
+      paused: { configurable: true, value: true },
+    })
+    video.dispatchEvent(new Event('suspend'))
+    await pass(9999)
+    expect(resolved).toHaveLength(1)
+    await pass(2)
+    expect(shown()).toEqual([A, C])
+    await pass(60_000)
+    expect(resolved.map(({ expectedFile }) => expectedFile)).not.toContain(B)
+  },
+)
+
+it('a file that the debrid prepares is not asked for beside the next silent one', async () => {
+  const D = 'd'.repeat(64)
+  files = ['a', 'b', 'c', 'd'].map((id, at) => file(at + 1, id))
+  files[0]!.resolution = files[1]!.resolution = 2160
+  const resolver = server.resolver!
+  vi.spyOn(server, 'resolver').mockImplementation(async (body, init) => {
+    const given = await resolver(body, init)
+    return body.expectedFile === C
+      ? Response.json({ error: 'preparing' }, { status: 409 })
+      : given
+  })
+  const { player, files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, D])
+  await act(async () => void player().play(1, true))
+  await pass()
+  await act(async () => void player().attach(element(0)))
+  const before = resolved.length
+  await pass(3000)
+  expect(shown()).toEqual([B, D])
+  const asked = resolved.slice(before).map(({ expectedFile }) => expectedFile)
+  expect(asked).toEqual([D])
+})
 
 it('leaving a film cancels what opens beside its silent 4K', async () => {
   files[0]!.resolution = 2160

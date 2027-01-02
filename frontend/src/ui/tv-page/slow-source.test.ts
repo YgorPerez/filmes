@@ -13,7 +13,7 @@ import controls from '../../../../packages/finder/alignment-golden.json' with { 
 import type { ReadAlignment } from '@filmes/finder/slow-change'
 import { Reel } from '../reel.fixture'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
-import { titleSources } from './converted-sources'
+import { conversionMemory, titleSources } from './converted-sources'
 import { Openings } from './openings'
 import { type Playing, videoPlayer } from './player'
 import type { Answer, Profile } from './site'
@@ -1431,6 +1431,55 @@ test.each([
     await film.runs(6)
     expect(links()).toBe(1)
     expect(Object.keys(reels)).toEqual(['a'])
+  },
+)
+
+test.each([
+  ['cellular', 1, 'a'],
+  ['wifi', 2, 'b'],
+])(
+  'on %s, beside a silent 720p of a film on the TV (#6344)',
+  async (type, asks, plays) => {
+    vi.stubGlobal('navigator', { connection: { type }, deviceMemory: 4 })
+    files = [file(1, 'a', 720), file(2, 'b', 1080)]
+    mute = 'a'
+    const film = await playing()
+    await film.runs(6)
+    expect(links()).toBe(asks)
+    expect(film.on()).toBe(plays)
+  },
+)
+
+test.each(['the page', 'the converter'])(
+  'a 1080p that %s knows to be refused is not asked for beside another file (#6344)',
+  async (who) => {
+    files = [file(1, 'a', 2160), file(2, 'b', 1080), file(3, 'c', 1080)]
+    const id = files[1]!.fileId
+    const memory = conversionMemory()
+    if (who === 'the converter')
+      memory.remember(id, { restricted: () => true } as never, 'download')
+    const sources = titleSources(
+      async (action, body) => {
+        asked.push([action, body as Body])
+        return answers[action]?.(body as Body) ?? { status: 204, body: null }
+      },
+      {
+        audio: 'pt-BR',
+        fallback: 'en',
+        capabilities: {},
+        memory,
+        restricted: new Set(who === 'the page' ? [id] : []),
+      },
+    )
+    const first = await sources.next()
+    if ('error' in first) throw new Error('Expected a file')
+    const other = await sources.beside!(
+      first,
+      new AbortController(),
+      () => true,
+    )
+    expect(other).toMatchObject({ url: 'c' })
+    expect(links()).toBe(2)
   },
 )
 
