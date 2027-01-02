@@ -3,6 +3,7 @@ import {
   compareCaptions,
   type PreviewEvidence,
 } from './slow-file.ts'
+import { entersMoving } from './playback-start-watch.ts'
 
 export type ReadAlignment = ((
   video: HTMLVideoElement,
@@ -260,6 +261,7 @@ export function alignedPlayback(
       film.muted = true
       video.muted = muted
       promotedVideos.add(video)
+      entersMoving(video)
       promoted = true
       stop()
       return true

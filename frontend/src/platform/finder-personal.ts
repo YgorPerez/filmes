@@ -41,6 +41,7 @@ import {
   ownToWatch,
   validFilmId,
 } from './households'
+import { playbackReport } from './playback-report'
 import { valueOrCode } from './engine-log'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
@@ -98,6 +99,7 @@ export type PersonalDeps = {
 const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
+const DIAGNOSTIC = 'diagnostico'
 const SITE = 'site'
 const SERVICES = 'servicos'
 const SERVICE_ACT = 'servico'
@@ -317,6 +319,7 @@ function isWrite(action: string) {
       'relatorios',
       SERVICE_ACT,
       SITE,
+      DIAGNOSTIC,
     ].includes(action)
   )
 }
@@ -502,6 +505,15 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === DIAGNOSTIC)
+      return playbackReport(
+        as,
+        signed.owner,
+        await request.json().catch(() => {
+          // Parsing details can contain private input. Only the 400 matters.
+          return null
+        }),
+      )
     if (action === 'pacote') return confirmedZip(request, as, signed, deps)
     if (action === 'exportar')
       return personCsv(

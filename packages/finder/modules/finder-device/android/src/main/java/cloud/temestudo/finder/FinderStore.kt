@@ -13,6 +13,15 @@ import org.json.JSONObject
 
 const val ORIGIN = BuildConfig.ORIGIN
 
+// The bridge and each player have separate stores and disk queues.
+private val pendingCodes = mutableMapOf<String, Any>()
+
+/** A personal sign-out leaves the Casa paired, so queued writes still have a valid grant. */
+internal fun forgetPlaybackCodes(records: DeviceRecords) = synchronized(DownloadStore.lock) {
+    pendingCodes.clear()
+    records.write(DeviceRecord.PLAYBACK_CODES, null)
+}
+
 class FinderStore internal constructor(
     context: Context, private val now: () -> Long = System::currentTimeMillis, private val tvKeys: TvKeys,
     key: ((String) -> SecretKey)? = null,
@@ -32,6 +41,8 @@ class FinderStore internal constructor(
     internal val setAside = SetAsideFiles(context)
     internal val undone = UndoneSubtitles(context)
     internal val speeds = NetworkSpeeds(context)
+    /** The playback starts that wait for the server (#6262). They go with the login. */
+    internal val starts = StartOutbox(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -289,6 +300,48 @@ class FinderStore internal constructor(
         person != localProfile && person !in proofs && preferences.read(DeviceRecord.LOCKS)?.let { JSONObject(it).optBoolean(person, true) } != false
     }
 
+    /** As the app opens: what passed its seven days leaves the disk, with no page to read it. */
+    internal fun expireCodes() { synchronized(DownloadStore.lock) { playbackCodes() } }
+
+    private fun playbackCodes(): JSONObject {
+        val saved = preferences.read(DeviceRecord.PLAYBACK_CODES) ?: return JSONObject()
+        val codes = JSONObject(saved)
+        val expired = codes.keys().asSequence().filter { codes.getJSONObject(it).getLong("expires") <= now() }.toList()
+        if (expired.isNotEmpty()) {
+            expired.forEach { codes.remove(it) }
+            preferences.write(DeviceRecord.PLAYBACK_CODES, codes.takeIf { it.length() > 0 }?.toString())
+        }
+        return codes
+    }
+
+    /** Reserve the write at intent time, before either worker gets to run. */
+    private fun pendingCode(person: String, code: String, allowed: () -> Boolean): () -> Unit {
+        val ticket = Any()
+        synchronized(DownloadStore.lock) { pendingCodes[person] = ticket }
+        val expires = now() + 7 * 86400000L
+        return {
+            synchronized(DownloadStore.lock) {
+                if (pendingCodes.remove(person, ticket) && allowed() && now() < expires) {
+                    val entry = JSONObject().put("code", code).put("expires", expires)
+                    preferences.write(DeviceRecord.PLAYBACK_CODES, playbackCodes().put(person, entry).toString())
+                }
+            }
+        }
+    }
+
+    internal fun playCode(token: String, person: String, code: String) =
+        pendingCode(person, code) { token == deviceToken() && member(person) }
+
+    internal fun refusedCode(code: String): () -> Unit = synchronized(DownloadStore.lock) {
+        val person = inUse?.person?.takeIf { using(it) } ?: return@synchronized {}
+        val token = deviceToken() ?: return@synchronized {}
+        playCode(token, person, code)
+    }
+
+    internal fun latestCode(person: String) = synchronized(DownloadStore.lock) {
+        if (using(person)) playbackCodes().optJSONObject(person) ?: JSONObject() else JSONObject()
+    }
+
     fun deviceToken() = preferences.read(DeviceRecord.GRANT)
 
     /** Offline, a saved position of zero means she saw this copy to the end. */
@@ -383,6 +436,8 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
+            forgetPlaybackCodes(preferences)
+            starts.take()
             qualities.forget()
             setAside.forget()
             undone.forget()
@@ -404,6 +459,8 @@ class FinderStore internal constructor(
     /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. With a PIN on
      * her profile, it waits for the browser's confirmation first (AccountGuard). */
     fun signOut() = synchronized(DownloadStore.lock) {
+        pendingCodes.clear()
+        starts.take()
         lockProfiles()
         inUse = null
         if (deviceToken() != null) guard.leaveCasa()
@@ -431,6 +488,8 @@ class FinderStore internal constructor(
         check(canPair()) { "Sign out before replacing this pairing" }
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
+        // A version before #6272 left them here after she signed out.
+        starts.clear()
         lockProfiles()
         inUse = null
         guard.joinCasa()

@@ -41,7 +41,8 @@ export type PlaybackMode = (typeof PLAYBACK_MODES)[number]
 
 /** What she did, or the automatic transition: `countdown-ended`, and
  * `wait-skipped` for the tap that does not wait for it. `tv-selected` is the
- * choice of a TV not connected yet; connected already, it is `play`. */
+ * choice of a TV not connected yet; connected already, it is `play`. `reopen`
+ * asks again, in the same player, for a title that failed there. */
 export const START_TRIGGERS = [
   'tv-selected',
   'play',
@@ -49,8 +50,13 @@ export const START_TRIGGERS = [
   'file-confirmed',
   'countdown-ended',
   'wait-skipped',
+  'reopen',
 ] as const
 export type StartTrigger = (typeof START_TRIGGERS)[number]
+
+/** What the totals tell apart of the triggers: every other one is a `start`. */
+export const PLAY_OPENINGS = ['start', 'resume', 'reopen'] as const
+export type PlayOpening = (typeof PLAY_OPENINGS)[number]
 
 /** What a start can be waiting for. They overlap. */
 export const START_STAGES = [
@@ -329,11 +335,22 @@ function stageTimes(stages: readonly Stage[], until = Infinity) {
   return times
 }
 
+// A prompt ends the previous measurement as lost. The answer begins a
+// fresh measurement on the same play. Keep the full prefix on the wire so
+// out-of-order reports cannot replace a newer answer with an older one.
+function answerIndex(events: readonly StartEvent[]) {
+  for (let i = events.length - 1; i > 0; i--)
+    if (events[i]?.type === 'started' && events[i - 1]?.type === 'lost')
+      return i
+  return 0
+}
+
 /** What the events of one start say of it so far, whatever the order they were
  * told in. What happens later changes nothing decided; only an earlier moment
  * told late can. Without the intent there is no wait to judge. */
 export function startOutcome(events: readonly StartEvent[]): StartOutcome {
-  const ordered = inOrder(events)
+  const answer = answerIndex(events)
+  const ordered = inOrder(answer ? events.slice(answer) : events)
   const intent = ordered.find(({ type }) => type === 'started')
   if (!intent) return unmeasured()
   const { outcome, tell } = follow()
@@ -374,11 +391,63 @@ export type CastStart = {
   readonly receiver?: CastHalf
 }
 
-/** What a player tells of a start. `id` is made at the intent and only finds
- * the same start told twice, or the other half of a Cast: it is never kept
- * with the outcome. Cast tells each half by itself. */
+export const PLAY_ROUTES = [
+  'debrid',
+  'torrent',
+  'link',
+  'relay',
+  'local',
+  'conversion',
+  'unknown',
+] as const
+export type PlayRoute = (typeof PLAY_ROUTES)[number]
+export const PLAY_SIGNALS = [
+  'stall',
+  'recovered',
+  'resumed',
+  'switch',
+  'cancelled',
+  'gap',
+  'mediaError',
+  'playing',
+  'question',
+  'pickCancelled',
+  'recovering',
+] as const
+/** Movement compares consecutive one-second observations. A reset or a
+ * missing counter gives no evidence. Subtitles means selection, never speech. */
+export type Conditions = {
+  type: 'conditions'
+  at: number
+  bytesPerSecond: number | null
+  reserveMs: number | null
+  audioAdvancing: boolean | null
+  videoAdvancing: boolean | null
+  subtitles: boolean | null
+}
+export type PlayEvent =
+  | Conditions
+  | StartEvent
+  | { at: number; type: (typeof PLAY_SIGNALS)[number] }
+  | {
+      at: number
+      type: 'requested' | 'effective' | 'candidate'
+      file: number
+      route: PlayRoute
+    }
+export type PlaybackTimeline = {
+  day: string
+  entries: readonly (PlayEvent & { order: number })[]
+}
+
+/** The random play code joins snapshots and Cast halves until detail expires.
+ * The outcome row never contains it. Older players omit the timeline. */
 export type StartReport = {
+  readonly timeline?: PlaybackTimeline
   readonly id: string
+  /** The `code` of app-version.json this player was built with. Older players
+   * omit it. */
+  readonly version?: number
   readonly sample: StartSample
 } & (
   | {
@@ -434,11 +503,20 @@ function between(
  * came. Each while is of one clock. The verdict is the one both bounds give,
  * and `unmeasured` when they differ. The ten seconds are the TV's alone. */
 export function castStartOutcome(start: CastStart): CastStartOutcome {
-  const { events: sender, got: toSender = [], doubtMs = 0 } = start.sender
+  const { events, got: toSender = [], doubtMs = 0 } = start.sender
+  // An explicit replacement answer is exact even after Chrome's TV picker.
+  const replacement = answerIndex(events)
+  const sender = events.slice(replacement)
   const { events: receiver, got: toReceiver = [] } = start.receiver ?? {
     events: [],
   }
-  const doubt = doubtMs ?? Infinity
+  // Once she answers on the receiver, both the answer and the film are on its clock.
+  const answer = answerIndex(receiver)
+  if (answer) {
+    const local = startOutcome(receiver.slice(answer))
+    return between(local, local, false)
+  }
+  const doubt = replacement ? 0 : (doubtMs ?? Infinity)
   const told = sender.filter(({ type }) => type === 'started')
   const rest = sender.filter(({ type }) => type !== 'started')
   const later: Place = (at) => at + doubt

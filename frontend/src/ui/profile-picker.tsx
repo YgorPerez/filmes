@@ -73,8 +73,11 @@ function SignOut() {
     <form
       method="post"
       action="/auth/logout"
-      onSubmit={() => {
-        forgetFiles(browserStorage())
+      onSubmit={async (event) => {
+        event.preventDefault()
+        const form = event.currentTarget
+        await forgetFiles(browserStorage())
+        form.submit()
         client.clear()
       }}
     >

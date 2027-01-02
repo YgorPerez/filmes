@@ -919,3 +919,30 @@ export async function offlineEdits(
     [rows, locked] as const,
   )
 }
+
+/** Leaves in the browser a playback start the server does not have yet. */
+export const keepStart = (page: Page, scope: 'site' | 'shared' | 'tv') =>
+  page.evaluate((scope) => {
+    const id = 'a'.repeat(32)
+    const day = new Date().toISOString().slice(0, 10)
+    const entries = [{ type: 'ended', at: 3, order: 1 }]
+    // On the site, whose it is: who this page opened, and in which login.
+    const player = localStorage.getItem('finder.starts-of')
+    const whose = scope === 'tv' ? '' : '|' + player
+    localStorage.setItem(
+      `finder.pending-starts.${scope}.${id}.whole`,
+      Date.now() +
+        whose +
+        JSON.stringify({
+          id,
+          sample: 'real',
+          mode: 'computer',
+          events: [],
+          timeline: { day, entries },
+        }),
+    )
+  }, scope)
+export const startsKept = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.includes('pending-start')),
+  )

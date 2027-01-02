@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../test/playback-clock'
 // A start in the site's own player, from her tap to ten steady seconds of film
 // (#4326), as the server gets it.
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { forgetFiles } from '@filmes/finder/forget-links'
+import { startsOf } from '@filmes/finder/pending-starts'
+import {
+  pageLocks,
+  realLocks,
+} from '../../../packages/finder/page-locks.fixture'
+import { latestCode } from '@filmes/finder/playback-code'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
   useCountdown,
@@ -31,7 +39,7 @@ let place: number
 let resolver: (body: Body) => Response
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   localStorage.clear()
   sessionStorage.clear()
   told = new Map()
@@ -70,6 +78,7 @@ afterEach(() => {
   cleanup()
   Reflect.deleteProperty(navigator, 'webdriver')
   Reflect.deleteProperty(document, 'hidden')
+  realLocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -259,6 +268,11 @@ it('passes ten seconds after the picture moves with its sound', async () => {
   expect(starts()).toMatchObject([
     { mode: 'computer', sample: 'real', verdict: 'passed', retries: 0 },
   ])
+  expect(
+    [...told.values()][0]?.timeline?.entries.some(
+      (e) => e.type === 'conditions',
+    ),
+  ).toBe(true)
   const [{ startMs, stages }] = starts() as [ReturnType<typeof starts>[0]]
   expect(startMs).toBeGreaterThanOrEqual(1000)
   expect(startMs).toBeLessThan(1500)
@@ -508,6 +522,22 @@ it.each([
   await play()
   await pass(1000)
   expect(starts()).toMatchObject([{ verdict: 'missed', reason }])
+})
+
+it('opens again what failed there', async () => {
+  const answers = resolver
+  resolver = () => Response.json({ error: 'unavailable' }, { status: 503 })
+  const { play, show, run } = open()
+  await play()
+  await pass(1000)
+  resolver = answers
+  await play()
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'missed' },
+    { trigger: 'reopen', verdict: 'passed' },
+  ])
 })
 
 it('fails for the last file once no other is left', async () => {
@@ -954,4 +984,86 @@ it('attributes waits on a retained video to the retry and detaches safely', asyn
     throw new Error()
   })
   expect(() => trace.watchDelivery(video)()).not.toThrow()
+})
+
+it.each([false, true])(
+  'supplying a local file after a prompt keeps one play (controlled %s)',
+  async (controlled) => {
+    driven(controlled)
+    resolver = () =>
+      Response.json(
+        { error: 'no_source', notAired: { message: 'Ainda não estreou' } },
+        { status: 404 },
+      )
+    const { play, player, show, run, leave } = open()
+    await play()
+    await pass(1000)
+    const [id] = told.keys()
+    expect(starts()).toMatchObject([
+      { sample: controlled ? 'controlled' : 'real', reason: 'unmeasured' },
+    ])
+    await act(async () => player().supply('blob:http://localhost/casa'))
+    await show()
+    await run(11000)
+    await leave()
+    expect([...told.keys()]).toEqual([id])
+    expect((await latestCode(film.person))?.code).toBe(id)
+    expect(starts()).toMatchObject([
+      { sample: controlled ? 'controlled' : 'own-copy', verdict: 'passed' },
+    ])
+  },
+)
+
+const marks = () =>
+  Object.keys(localStorage).filter((key) => key.endsWith('.open'))
+
+it.each(['she leaves', 'the page goes to the Back cache', 'the film ends'])(
+  'a play is marked as open, also paused, until %s',
+  async (how) => {
+    document.documentElement.dataset.access = 'conta-1'
+    startsOf(film.person, localStorage, false)
+    pageLocks()().open()
+    const { play, show, run, leave, video } = open()
+    await play()
+    await show()
+    const [id] = told.keys()
+    expect(marks()).toEqual([expect.stringContaining(id!)])
+    await run(12_000)
+    await act(async () => video.pause())
+    await pass(120_000)
+    expect(marks()).toHaveLength(1)
+    if (how === 'she leaves') await leave()
+    else if (how === 'the film ends')
+      await act(async () => void video.dispatchEvent(new Event('ended')))
+    else await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    expect(marks()).toEqual([])
+    const entries = told.get(id!)?.timeline?.entries
+    expect(['left', 'ended']).toContain(entries?.at(-1)?.type)
+  },
+)
+
+it('a paused film goes on reporting, well within what the server waits', async () => {
+  const { play, show, run, video } = open()
+  await play()
+  await show()
+  await run(70_000)
+  await act(async () => video.pause())
+  await pass(20_000)
+  const last = () => [...told.values()][0]?.timeline?.entries.at(-1)?.order ?? 0
+  // The server calls it silent after five minutes.
+  for (let i = 0; i < 5; i++) {
+    const before = last()
+    await pass(120_000)
+    expect(last()).toBeGreaterThan(before)
+  }
+})
+
+it('a player already open at sign-out cannot store a later play', async () => {
+  const old = open()
+  await forgetFiles(localStorage)
+  await old.play()
+  await old.leave()
+  // Nor tell it: whoever signed in by then would be the one telling.
+  expect(told.size).toBe(0)
+  expect(await latestCode(film.person)).toBeUndefined()
 })

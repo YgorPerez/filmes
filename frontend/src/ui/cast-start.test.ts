@@ -142,7 +142,7 @@ it('with a session there already the tap is exact', async () => {
   send()
   await settle()
   expect(told[0]!.half).not.toHaveProperty('doubtMs')
-  expect(told[0]!.half.events[0]).toMatchObject({ trigger: 'play' })
+  expect(told[0]!.half.events.at(-1)).toMatchObject({ trigger: 'play' })
   expect(outcome(films(8000))).toMatchObject({
     verdict: 'passed',
     startMs: 8000,
@@ -247,6 +247,48 @@ it.each([
   expect(outcome()).toMatchObject({ verdict: 'missed', reason })
 })
 
+async function busy(accept: boolean) {
+  const cast = fakeCast()
+  cast.device.boots = after(1000)
+  const { hand, send, films } = page(cast)
+  const finder = cast.device.hears!
+  cast.device.hears = (message) => {
+    if ((message as { type: string }).type === 'title')
+      cast.says({ type: 'title', controller: 'site', answer: 'busy' })
+    else finder(message)
+  }
+  send()
+  await pass(1000)
+  const first = cast.last('title')!.start as { id: string }
+  await pass(30_000)
+  cast.device.hears = finder
+  if (accept) hand.answer(0)
+  else hand.cancel()
+  await settle()
+  const report = told.at(-1)!
+  expect(report?.id).toBe(first.id)
+  const entries = report.timeline!.entries
+  expect(entries.filter((e) => e.type === 'question')).toHaveLength(1)
+  return { cast, first, entries, films }
+}
+
+it('accepting a busy TV keeps the play and times only the answer', async () => {
+  const { cast, first, entries, films } = await busy(true)
+  expect(cast.last('title')!.start).toMatchObject({ id: first.id })
+  expect(entries.filter((e) => e.type === 'started').map((e) => e.at)).toEqual([
+    0, 30_000,
+  ])
+  expect(outcome(films(8000))).toMatchObject({
+    verdict: 'passed',
+    startByMs: 8000,
+  })
+})
+
+it('declining a busy TV closes the original play', async () => {
+  const { entries } = await busy(false)
+  expect(entries.slice(-2).map((e) => e.type)).toEqual(['cancelled', 'left'])
+})
+
 it('over what is on, the start is her answer', async () => {
   const cast = fakeCast()
   const { hand, send, films } = page(cast)
@@ -263,7 +305,7 @@ it('over what is on, the start is her answer', async () => {
   on = false
   hand.answer(0)
   await settle()
-  expect(told[0]!.half.events[0]).toMatchObject({ trigger: 'play' })
+  expect(told[0]!.half.events.at(-1)).toMatchObject({ trigger: 'play' })
   expect(outcome(films(8000))).toMatchObject({
     verdict: 'passed',
     startByMs: 8000,

@@ -115,6 +115,7 @@ internal class CastReceiver(
                 close()
             }
         }
+        next.channel.previousCode = frame.optJSONObject("start")?.optString("id")?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
         try {
             launch(next)
         } catch (failure: RuntimeException) {

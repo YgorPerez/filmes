@@ -3172,12 +3172,12 @@ function onlyLanguage(audio: readonly string[] = []) {
 }
 
 function measuredStarts(
-  shared: boolean,
+  { shared, person }: FilmPlayerProps,
   trace: ReturnType<typeof playbackTrace>,
 ) {
   let proxyPath: string | undefined
   let attempts = 0
-  const start = webStarts(shared, (event, result) => {
+  const start = webStarts(Boolean(shared), person, (event, result) => {
     trace.observe(event, result, proxyPath)
     if (event.type === 'started' || event.type === 'retry') {
       attempts++
@@ -3198,7 +3198,7 @@ function measuredStarts(
     selected(path?: string) {
       proxyPath = path
     },
-    retry: () => follow(start.retry),
+    retry: (video?: HTMLVideoElement) => follow(() => start.retry(video)),
     replace: () => follow(start.replace),
   }
 }
@@ -3567,7 +3567,7 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() => measuredStarts(Boolean(props.shared), trace))
+  const [starts] = useState(() => measuredStarts(props, trace))
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)
@@ -4193,7 +4193,7 @@ function useSource(
     setAwaited({ url: shown.url, at, video, since, broke })
     setRecovering(SAME_PLACE)
     recover('same_file')
-    starts.retry()
+    starts.watch(video)
   }
   /** Counts the time from `last`, and gives whether the file is well again. */
   const tryGoesOn = useEffectEvent((url: string, ms: number, from?: number) => {
@@ -4317,6 +4317,7 @@ function useSource(
   /** She keeps what plays: the file on its way changes nothing, nor the
    * quality, unless she picked the one that plays. */
   function cancelPick(playing: Source, picksPlaying = false) {
+    starts.decision('pickCancelled')
     controller.current?.abort()
     revision.current++
     engine.activate(playing.url)
@@ -4375,6 +4376,18 @@ function useSource(
     setPicked(undefined)
     stopped.current = undefined
     starts.selected(chosen.proxy)
+    const route = chosen.local
+      ? 'torrent'
+      : chosen.linkId || chosen.debridRef
+        ? 'debrid'
+        : chosen.supplied
+          ? 'local'
+          : 'link'
+    starts.attempt(
+      chosen.fileId ?? chosen.next,
+      route,
+      chosen.converted ? 'conversion' : chosen.proxy ? 'relay' : route,
+    )
     trace.mute(Boolean(chosen.supplied))
     trace.note({
       step: 'source',
@@ -4695,7 +4708,7 @@ function useSource(
     stopSeeking()
     revision.current++
     forgetLink(browserStorage(), key)
-    forgetFiles(browserStorage())
+    void forgetFiles(browserStorage())
     setPending(false)
     setRecovering('')
     setSource(undefined)
@@ -5233,6 +5246,7 @@ function useSource(
     original?: string,
   ) {
     const { fileId, resolution } = detail
+    starts.candidate(fileId ?? detail.next, 'unknown')
     const ready = retained.current
     retained.current = undefined
     const own = mine.links?.get(fileId!)
@@ -6605,6 +6619,7 @@ function useSource(
   /** The player goes on after a failure, until a file plays. */
   const recoveringFrom = useRef(false)
   function recover(how: string) {
+    starts.decision('recovering')
     recoveringFrom.current = true
     trace.note({ step: 'recovery', reason: how })
   }
@@ -6727,7 +6742,9 @@ function useSource(
       return starts.unknown()
     }
     const resumes = checkpoint.position.current > 0
-    const trigger = manual ? 'file-confirmed' : resumes ? 'resume' : 'play'
+    const opens = resumes ? 'resume' : 'play'
+    const again = failure ? 'reopen' : opens
+    const trigger = manual ? 'file-confirmed' : again
     const { at = tapTime(), trigger: told = trigger } = intent
     episodeTap.current = manual ? undefined : at
     starts.begin({ trigger: told, at })
@@ -9051,6 +9068,7 @@ function useSource(
     setRecovering((now) => (now === SAME_PLACE ? '' : now)),
   )
   const opensAgain = useEffectEvent((video: HTMLVideoElement) => {
+    starts.retry(video)
     video.dispatchEvent(new Event(STREAM_CHANGES))
     video.load()
     starts.watch(video)

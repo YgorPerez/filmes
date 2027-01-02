@@ -6,6 +6,10 @@ import { setAside, setAsideFor, otherLength } from './set-aside-files.ts'
 function storage() {
   const values = new Map<string, string>()
   return {
+    get length() {
+      return values.size
+    },
+    key: (n: number) => [...values.keys()][n] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => void values.set(key, value),
     removeItem: (key: string) => void values.delete(key),
@@ -25,12 +29,12 @@ void test('keeps the 300 newest, a file found again among them', () => {
   assert.equal(setAsideFor(kept, 'en').size, 0)
 })
 
-void test('stays when the profile changes, and goes on signing out', () => {
+void test('stays when the profile changes, and goes on signing out', async () => {
   const kept = storage()
   setAside(kept, id(1), ['de'])
   forgetLinks(kept)
   assert.equal(setAsideFor(kept, 'de').size, 1)
-  forgetFiles(kept)
+  await forgetFiles(kept)
   assert.equal(setAsideFor(kept, 'de').size, 0)
 })
 

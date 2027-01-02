@@ -443,9 +443,25 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
+**Linha do tempo da reprodução** [playback timeline, `PlaybackTimeline`]:
+Observações de uma reprodução até a saída, pelo código aleatório do Início. A ordem é a de observação em cada aparelho. Os tempos contam da intenção local e as etapas podem se sobrepor. Só a reprodução conhece os números que representam os arquivos (#6265).
+
+**Reprodução interrompida** [cut off play, `cutOff`]:
+A que o app Android, uma aba do site ou a página da TV deixou sem fim porque fechou de repente. Quem conta é a abertura seguinte, sem dizer quando foi (#6308, #6328). Uma Linha do tempo sem fim e sem esse aviso pode ser de uma reprodução ainda aberta.
+
+**Reprodução sem notícia** [silent play, `silent`]:
+A que não tem fim, não foi contada como interrompida e cujo player passou uns 5 minutos sem mandar relatório. Não prova que foi interrompida: o aparelho pode estar suspenso ou sem rede, e um relatório novo a tira desse estado. No Chromecast é o máximo que se sabe (#6328).
+
 **Início da reprodução** [playback start, `playback-start.ts`, `StartEvent`, `startOutcome`; no Chromecast, `castStartOutcome`]:
-Uma única espera por um filme ou episódio, contada num relógio só: da intenção [`StartTrigger`: a escolha da TV, Assistir, Continuar, a confirmação de um arquivo, o fim da contagem do próximo episódio ou o toque que a pula] até a imagem andar com o som tocando [onset], mais os 10 segundos seguintes. Trocar de arquivo, tentar de novo ou tocar em Assistir outra vez durante a espera não abre outro. Passa [`passed`] quem começa em até 8 segundos e não para nos 10 seguintes; perde [`missed`], uma vez só, quem demora, falha, é cancelado na espera ou para. As Etapas da reprodução se sobrepõem e nunca se somam para dar o tempo dele (#4324, spec #4323). O player conta cada um ao servidor num relatório [`StartReport`, `tellStart`], que tem sempre o início inteiro até ali; o que o servidor guarda é uma linha sem dono [`KeptStart`], e o operador lê os últimos 100 conclusivos de cada modo com `data:starts` [`lastStarts`] (#4329).
+Uma única espera por um filme ou episódio, contada num relógio só: da intenção [`StartTrigger`: a escolha da TV, Assistir, Continuar, a confirmação de um arquivo, o fim da contagem do próximo episódio, o toque que a pula ou pedir de novo, no mesmo player, o título que falhou ali] até a imagem andar com o som tocando [onset], mais os 10 segundos seguintes. Trocar de arquivo, tentar de novo ou tocar em Assistir outra vez durante a espera não abre outro. Passa [`passed`] quem começa em até 8 segundos e não para nos 10 seguintes; perde [`missed`], uma vez só, quem demora, falha, é cancelado na espera ou para. As Etapas da reprodução se sobrepõem e nunca se somam para dar o tempo dele (#4324, spec #4323). O player conta cada um ao servidor num relatório [`StartReport`, `tellStart`], que tem sempre o início inteiro até ali; o que o servidor guarda é uma linha sem dono [`KeptStart`], e o operador lê os últimos 100 conclusivos de cada modo com `data:starts` [`lastStarts`] (#4329).
 _Evitar_: tentativa, que é cada arquivo tentado dentro de um início (`playbackAttempt`)
+
+**Abertura** [opening, `PLAY_OPENINGS`: início `start`, retomada `resume`, reabertura `reopen`]:
+Como a pessoa abriu a reprodução, pelo primeiro gesto do Início. A resposta a uma pergunta do player não muda a Abertura. Reabertura é pedir de novo, no mesmo player, o título que falhou ali; abrir o título outra vez pela página dele é início ou retomada (#6270).
+
+**Coorte de reprodução** [playback cohort, `playbackCohort`]:
+Os Inícios da reprodução de semanas UTC inteiras, somados por modo, versão, rota e Abertura. Um grupo pequeno dá lugar a um maior, e a resposta nomeia os filtros que soltou. Os controles são contados à parte, e as cópias próprias ficam fora (#6270, ADR 0010).
+_Evitar_: segmento
 
 **Início inconclusivo** [inconclusive start, `inconclusive`]:
 O Início da reprodução que não prova nem que passou nem que perdeu: a pessoa pausou, pulou, trocou algo ou saiu durante os 10 segundos, ou o aparelho não conseguiu medir [`unmeasured`]. Guarda o tempo até começar, fica fora dos 100 conclusivos e aparece à parte. Nunca apaga uma perda já vista (#4324, spec #4323).

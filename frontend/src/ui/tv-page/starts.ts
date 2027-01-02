@@ -1,8 +1,14 @@
+import { deviceStorage, tellCuts } from '@filmes/finder/pending-starts'
+import { playbackCodes } from '@filmes/finder/playback-code'
 import {
   playbackStarts,
   type PlaybackStarts,
 } from '@filmes/finder/playback-start-gather'
-import { isTold, startId } from '@filmes/finder/playback-start-report'
+import {
+  isTold,
+  startId,
+  startOutbox,
+} from '@filmes/finder/playback-start-report'
 import type { StartFailure } from '@filmes/finder/playback-start'
 import type { Asking } from './site'
 import type { NoSource } from './sources'
@@ -11,17 +17,29 @@ import type { NoSource } from './sources'
 // whatever `PlaybackStarts` its stage was given, and to none when it got none:
 // the receiver of a Cast gives one that opens its half.
 
-export const tvStarts = (ask: Asking): PlaybackStarts =>
-  playbackStarts(
+export const tvStarts = (
+  ask: Asking,
+  profile?: () => string | undefined,
+): PlaybackStarts => {
+  const { rememberCode } = playbackCodes(true)
+  const told = async (body: object) =>
+    isTold((await ask('desfecho', body))?.status)
+  const outbox = startOutbox('tv', (start) => told({ start }))
+  // What waited went first.
+  void outbox.resumed.then(() =>
+    tellCuts(['tv'], (_, body) => told(body), deviceStorage()),
+  )
+  return playbackStarts(
     (sample) => ({
-      id: startId(),
+      id: rememberCode(startId(), profile?.() ?? ''),
       mode: 'tv-browser',
       // A browser a test drives is no real start.
       sample: navigator.webdriver ? 'controlled' : sample,
       events: [],
     }),
-    async (start) => isTold((await ask('desfecho', { start }))?.status),
+    outbox,
   )
+}
 
 /** `recoveryKind` would bring its whole table to this page. */
 const REFUSED = [

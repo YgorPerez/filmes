@@ -4,6 +4,8 @@
 //   node frontend/scripts/site-login.ts login <file>        # prints the link to send, then waits for the Dono
 //   node frontend/scripts/site-login.ts link <file> <path>  # a link that signs a browser in and opens <path>
 //   node frontend/scripts/site-login.ts approve <file> <code> <app>  # confirms a code this agent asked for
+//   node frontend/scripts/site-login.ts timeline <file> <code> [--controls]  # anonymous playback evidence
+//   node frontend/scripts/site-login.ts cohorts <file> [--mode <m>] [--version <n>] [--route <r>] [--opening <o>] [--controls]  # protected totals
 //   node frontend/scripts/site-login.ts end <file>          # ends the access and deletes the file
 //
 // `lasting` in place of <file> is the machine's own login, which every session on it shares.
@@ -18,6 +20,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join, resolve, sep } from 'node:path'
+import { parseArgs } from 'node:util'
 import {
   deviceLogin,
   form,
@@ -49,23 +52,61 @@ async function login(io: Io) {
   io.print('Autorizado.')
 }
 
-async function siteLink(io: Io, path: string) {
+async function personal(io: Io, action: string, body: object) {
   const token = await liveToken(io)
   const tokens = load(io.file)
   if (token === null || !tokens) throw new Error('no login: run `login` first')
-  const answer = await io.fetch(`${tokens.origin}/api/pessoal/site`, {
+  const answer = await io.fetch(`${tokens.origin}/api/pessoal/${action}`, {
+    redirect: 'error',
     method: 'POST',
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ path }),
+    body: JSON.stringify(body),
   })
   if (!answer.ok) throw new Error(`the site answered ${answer.status}`)
+  return { origin: tokens.origin, answer }
+}
+
+async function siteLink(io: Io, path: string) {
+  const { origin, answer } = await personal(io, 'site', { path })
   return {
-    origin: tokens.origin,
+    origin,
     url: ((await answer.json()) as { url: string }).url,
   }
+}
+
+async function timeline(io: Io, code: string, controls: boolean) {
+  const { answer } = await personal(io, 'diagnostico', { code, controls })
+  io.print(JSON.stringify(await answer.json()))
+}
+
+/** What `cohorts` asks for, or undefined when it was not written right. The site knows which values exist. */
+function cohortOf(argv: string[]) {
+  const text = { type: 'string' } as const
+  try {
+    const { controls, version, ...filters } = parseArgs({
+      args: argv,
+      options: {
+        mode: text,
+        version: text,
+        route: text,
+        opening: text,
+        controls: { type: 'boolean', default: false },
+      },
+    }).values
+    const cohort = { ...filters, ...(version && { version: Number(version) }) }
+    return { cohort, controls }
+  } catch {
+    // An option it does not have: the usage says which ones it has.
+    return undefined
+  }
+}
+
+async function cohorts(io: Io, asked: object) {
+  const { answer } = await personal(io, 'diagnostico', asked)
+  io.print(JSON.stringify(await answer.json()))
 }
 
 async function link(io: Io, path: string) {
@@ -146,17 +187,24 @@ export async function siteLogin(argv: string[], world: Io) {
     ...world,
     file: file === 'lasting' ? LASTING : resolve(file ?? ''),
   }
+  const asked = command === 'cohorts' ? cohortOf(argv.slice(2)) : undefined
   const run =
     file &&
     {
       login: () => login(io),
       link: () => link(io, target ?? '/'),
       approve: target && app ? () => approve(io, target, app) : undefined,
+      timeline:
+        target &&
+        (argv.length === 3 || (argv.length === 4 && app === '--controls'))
+          ? () => timeline(io, target, app === '--controls')
+          : undefined,
+      cohorts: asked && (() => cohorts(io, asked)),
       end: () => end(io),
     }[command ?? '']
   if (!run) {
     io.warn(
-      'Usage: node frontend/scripts/site-login.ts login <file> | link <file> <path> | approve <file> <code> <app> | end <file>',
+      'Usage: node frontend/scripts/site-login.ts login <file> | link <file> <path> | approve <file> <code> <app> | timeline <file> <code> [--controls] | cohorts <file> [--mode <m>] [--version <n>] [--route <r>] [--opening <o>] [--controls] | end <file>',
     )
     process.exitCode = 2
     return

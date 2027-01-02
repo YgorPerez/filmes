@@ -118,7 +118,7 @@ import {
 import { processSignaling } from '../../server/signaling'
 import { deliveryHistory } from '../../server/delivery-history'
 import { playbackHistory, recordOutcome } from './playback-history'
-import { keepStart, MOST_BYTES } from '../../server/playback-starts'
+import { keepCut, keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timed, timeResolver } from '../../server/playback-stages'
@@ -490,6 +490,7 @@ import {
   currentProfile,
   finderSigningKey,
   fromCasaBrowser,
+  ofOtherAccess,
   clientIpHash,
   clientNetworkHash,
   requestLimit,
@@ -2016,12 +2017,16 @@ const isStart = (body: unknown) =>
 const isTooLong = (request: Request, action: string) =>
   action === 'desfecho' &&
   Number(request.headers.get('content-length')) > MOST_BYTES
-/** A client's report of a playback start (#4329), which `source` told, or of how a source played:
- * kept, or no report at all. */
+const isCut = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'cut' in body
+/** A client's report of a playback start (#4329), or that one was cut off (#6308), which `source` told, or of how a
+ * source played: kept, or no report at all. */
 async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
   const done = new Response(null, { status: 204 })
-  if (!isStart(body)) return recordOutcome(body) ? done : invalid()
-  const kept = await keepStart(engine, body, source)
+  if (!isStart(body) && !isCut(body))
+    return recordOutcome(body) ? done : invalid()
+  const keep = isStart(body) ? keepStart : keepCut
+  const kept = await keep(engine, body, source)
   if (kept === 'invalid') return invalid()
   if (kept === 'busy') return response({ error: 'busy' }, 429)
   if (kept.exitCode === 0) return done
@@ -2029,6 +2034,7 @@ async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
   return result(kept)
 }
 const expired = () => response({ error: 'expired' }, 410)
+const otherAccess = () => response({ error: 'other_access' }, 409)
 
 type Exchange = {
   readonly now: () => number
@@ -7137,6 +7143,7 @@ export async function serveTv(request: Request, action: string) {
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
+    if (action === 'desfecho' && ofOtherAccess(request)) return otherAccess()
     // A device gets what outlives the profile: from her own sign-in.
     const who = action === 'aprovar' ? identity : actingIdentity
     const { owner, origin } = await who(request)
@@ -8327,11 +8334,12 @@ const SHARED_SOURCE = new Map([
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
+  if (action === 'desfecho' && ofOtherAccess(request)) return otherAccess()
   if (isTooLong(request, action)) return invalid()
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
   // It says nothing of what this browser plays, not even for whom.
-  if (action === 'desfecho' && isStart(body))
+  if (action === 'desfecho' && (isStart(body) || isCut(body)))
     return outcomeAnswer(appEngine(), body, entry.hash)
   if (action === 'baixar') return sharedDownload(entry, body)
   if (action === 'termos-reproducao')

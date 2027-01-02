@@ -1,3 +1,4 @@
+import { playbackCodes } from './playback-code.ts'
 // The playback starts of the site's own player (#4326): which mode this
 // browser is, and why a play ended without a film.
 import { browserContext } from './playback-outcome.ts'
@@ -16,11 +17,13 @@ function modeHere(): Exclude<PlaybackMode, 'cast'> {
 
 export const webStarts = (
   shared: boolean,
+  person: string,
   observe: Parameters<typeof playbackStarts>[2],
-) =>
-  playbackStarts(
+) => {
+  const { rememberCode } = playbackCodes()
+  return playbackStarts(
     (sample) => ({
-      id: startId(),
+      id: rememberCode(startId(), person),
       mode: modeHere(),
       // A browser a test drives is no real start.
       sample: navigator.webdriver ? 'controlled' : sample,
@@ -29,6 +32,7 @@ export const webStarts = (
     sendWebStart({ shared }),
     observe,
   )
+}
 
 const NO_ANSWER = ['network', 'server', 'provider', 'request', 'app']
 const NO_FILE = ['none', 'preparing', 'unknown']

@@ -114,6 +114,19 @@ class PacedPlayer {
     @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { analytics -= value }
     @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { frames = value }
     @Implementation fun clearVideoFrameMetadataListener(value: VideoFrameMetadataListener) { if (frames === value) frames = null }
+    private val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
+    private var toldPlaying = false
+    /** As Media3 does: only a change is said, and only to who listens by then. */
+    private fun tellPlaying() {
+        val now = !gone && !halted && state == Player.STATE_READY && plays
+        if (now == toldPlaying) return
+        toldPlaying = now
+        analytics.toList().forEach { it.onIsPlayingChanged(time, now) }
+    }
+    private fun tellState() {
+        analytics.toList().forEach { it.onPlaybackStateChanged(time, state) }
+        tellPlaying()
+    }
     private fun shows(ms: Long) {
         ran += ms
         // A film shows more than one frame in each look.
@@ -121,7 +134,6 @@ class PacedPlayer {
             frames?.onVideoFrameAboutToBeRendered((place * 1000).toLong(), System.nanoTime(), Format.Builder().build(), null)
         // The test clock can play seconds before Media3 writes its first audio buffer.
         openedPlayback!!.sounded = true
-        val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
         analytics.toList().forEach { it.onAudioPositionAdvancing(time, System.currentTimeMillis()) }
     }
     private var file: String? = null
@@ -197,6 +209,7 @@ class PacedPlayer {
             held = 0.0
             last = now
             state = Player.STATE_BUFFERING
+            tellState()
         }
         val ms = now - last
         last = now
@@ -220,6 +233,7 @@ class PacedPlayer {
         val next = if (held >= START_MS || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
         if (next == state) return
         state = next
+        tellState()
         listeners.toList().forEach { it.onPlaybackStateChanged(next) }
         // A film with no picture gives way for that.
         if (next == Player.STATE_READY) listeners.toList().forEach { it.onRenderedFirstFrame() }
@@ -268,7 +282,12 @@ class PacedPlayer {
     @Implementation fun isLoading() = !full && at + held < ends
     @Implementation fun getPlaybackState() = state
     @Implementation fun getPlayWhenReady() = plays
-    @Implementation fun setPlayWhenReady(value: Boolean) { plays = value }
+    @Implementation fun setPlayWhenReady(value: Boolean) {
+        if (plays == value) return
+        plays = value
+        analytics.toList().forEach { it.onPlayWhenReadyChanged(time, value, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        tellPlaying()
+    }
     @Implementation fun getDuration() = ends
     private fun <T> itself(method: String): T =
         Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)
@@ -1038,6 +1057,7 @@ class SlowFileOverTheFilmTest {
         } as Compared
         viewing.scene = scene
         viewing.torrents = torrent
+        played = viewing
         var changed: Long? = null
         var dry: Long? = null
         var opened = 0
@@ -1063,6 +1083,54 @@ class SlowFileOverTheFilmTest {
         }
         if (changed == null && dry != null) PacedPlayer.still = ms - dry
         return Came(changed, PacedPlayer.still, dry, opened, asked)
+    }
+
+    private lateinit var played: PickOverTheFilmTest.Searching
+
+    /** What the report of the play says of its files, as `requested 1`, `switch` and `effective 1`. */
+    private fun ViewingActivity.files(): List<String> {
+        val starts = ReflectionHelpers.callInstanceMethod<PlaybackStarts>(this, "getStarts")
+        val play = ReflectionHelpers.getField<Any>(starts, "start")
+        val entries = ReflectionHelpers.getField<PlaybackTimeline>(play, "timeline").snapshot().getJSONArray("entries")
+        return List(entries.length(), entries::getJSONObject).mapNotNull {
+            when (val type = it.getString("type")) {
+                "requested", "effective" -> "$type ${it.getInt("file")}"
+                "switch" -> type
+                else -> null
+            }
+        }
+    }
+
+    private fun recorded(two: Boolean, scene: String?) {
+        follow(two, scene)
+        assertEquals(listOf("requested 1", "effective 1", "requested 2", "switch", "effective 2"), played.files())
+    }
+    @Test fun withTwoDecodersATakeoverIsRecordedOnce() = recorded(true, "aligned")
+    @Test fun withTwoDecodersARescueIsRecordedOnce() = recorded(true, null)
+    @Test fun withOneDecoderARescueIsRecordedOnce() = recorded(false, null)
+
+    private fun returnRecorded(scene: String?, two: Boolean) {
+        val came = climbs(two, returns = true, ms = 120_000, scene = scene)
+        played.goesOn(5_000)
+        val back = listOf("requested 1", "switch", "effective 1").takeIf { came.at != null }.orEmpty()
+        assertEquals(scene != null, came.at != null)
+        assertTrue("It opened the better copy", came.opened > 0)
+        assertEquals(listOf("requested 1", "effective 1", "requested 2", "switch", "effective 2") + back, played.files())
+    }
+    @Test fun aReturnToTheBetterQualityIsRecorded() = returnRecorded("aligned", true)
+    @Test fun withTwoDecodersAReturnThatDidNotTakeOverIsNotRecordedAsUsed() = returnRecorded(null, true)
+    @Test fun withOneDecoderAReturnThatDidNotTakeOverIsNotRecordedAsUsed() = returnRecorded(null, false)
+
+    @Test fun aReturnUndoneIsRecordedAsTheCopyAgain() {
+        climbs(two = true, returns = true, ms = 120_000, scene = "aligned")
+        val viewing = played
+        viewing.goesOn(5_000)
+        slow(playing, 0.0)
+        viewing.film().held = 1_000.0
+        viewing.goesOn(10_000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(listOf("requested 1", "effective 1", "requested 2", "switch", "effective 2", "requested 1", "switch", "effective 1",
+            "requested 2", "switch", "effective 2"), viewing.files())
     }
 
     /** The copy passed what a film that stopped asks of it. The scene alone keeps it from a moving one. */
@@ -1253,6 +1321,7 @@ class SlowFileOverTheFilmTest {
             good(*high.toTypedArray())
         }
         viewing.scene = scene
+        played = viewing
         openedViewing = viewing
         fun opened() = PacedPlayer.players.count { player -> high.any { it.url == player.opened } }
         val before = opened()

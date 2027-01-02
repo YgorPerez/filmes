@@ -1,3 +1,4 @@
+import { playbackCodes } from '@filmes/finder/playback-code'
 // The sender's half of a playback start on a Chromecast (#4328): when she may
 // have chosen the TV, what kept the title from it, and the messages that let
 // the server place the TV's half, which has a clock of its own
@@ -37,6 +38,7 @@ type Start = {
    * film, and then the start is her answer. */
   held: boolean
   reported: boolean
+  asked?: boolean
   /** The title is on its way, or there. */
   sent: boolean
   /** The TV opens it. */
@@ -47,24 +49,31 @@ type Start = {
   greeting: boolean
   /** When what it waits for now began. */
   since: number
-  late: ReturnType<typeof setTimeout>
+  late?: ReturnType<typeof setTimeout>
 }
 
 class CastStarts {
   readonly #send: SendStart
+  readonly codes = playbackCodes()
+  readonly #person: string
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
+  #pending: ReturnType<CastStarts['codes']['pendingChoice']> | undefined
   /** She left with that window open. */
   #gone: number | undefined
   #start: Start | undefined
 
-  constructor(send: SendStart = sendWebStart()) {
+  constructor(send: SendStart = sendWebStart(), person = '') {
+    this.#person = person
     this.#send = send
   }
 
   #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
     this.#over()
     const id = startId()
+    if (this.#pending) this.#pending(id)
+    else if (this.#gone === undefined) this.codes.rememberCode(id, this.#person)
+    this.#pending = undefined
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
       id,
@@ -90,15 +99,18 @@ class CastStarts {
       there: false,
       greeting: false,
       since: at,
-      late: setTimeout(
-        measuring(() => this.#waits(start), this.breaks),
-        SLOW_START_MS + 1,
-      ),
     }
     this.#start = start
+    this.#arm(start)
     addEventListener('pagehide', this.#hidden)
     if (trigger) start.told.tell({ type: 'started', at, trigger })
     return start
+  }
+  #arm(start: Start) {
+    start.late = setTimeout(
+      measuring(() => this.#waits(start), this.breaks),
+      SLOW_START_MS + 1,
+    )
   }
   /** Sends what is known, held until now. */
   #reveal(start: Start) {
@@ -115,7 +127,7 @@ class CastStarts {
    * it. Each step may be the one that breaks. */
   readonly breaks = (error: unknown) => {
     notMeasured(error)
-    this.#opened = undefined
+    this.cancelled()
     const start = this.#start
     if (!start) return
     measure(() => start.told.tell({ type: 'lost', at: startClock() }))
@@ -161,6 +173,10 @@ class CastStarts {
     this.#over()
     this.#gone = undefined
     this.#opened = there ? undefined : tapTime()
+    this.#pending =
+      there || !this.#person
+        ? undefined
+        : this.codes.pendingChoice(this.#person)
     if (there) this.#begin(tapTime(), 'play')
   }
   /** Chrome says that a TV has answered, so one was chosen. */
@@ -173,6 +189,8 @@ class CastStarts {
   }
   /** She closed Chrome's window: there was no start. */
   cancelled() {
+    this.#pending?.()
+    this.#pending = undefined
     this.#opened = undefined
   }
   /** Chrome gave no session. `listed`: it had a TV to choose; with none, it
@@ -189,7 +207,15 @@ class CastStarts {
   /** Something is on there, and she is asked whether to replace it: the start
    * will be her answer. */
   asked() {
-    this.#over()
+    const start = this.#start
+    if (!start || start.asked) return
+    clearTimeout(start.late)
+    start.asked = true
+    start.sent = false
+    start.there = false
+    const at = startClock()
+    start.told.record({ type: 'question', at })
+    start.told.tell({ type: 'lost', at })
   }
   /** The receiver is asked what it has on. */
   greets() {
@@ -204,7 +230,13 @@ class CastStarts {
   /** A title goes there; `answered`, by her yes to replacing what is on. Gives
    * what makes its stamp as it leaves. */
   title(answered: boolean): () => StartStamp {
-    if (answered || !this.#start || this.#start.sent)
+    if (answered && this.#start?.asked) {
+      const start = this.#start
+      start.asked = false
+      start.since = tapTime()
+      this.#arm(start)
+      start.told.tell({ type: 'started', trigger: 'play', at: start.since })
+    } else if (answered || !this.#start || this.#start.sent)
       this.#begin(tapTime(), 'play')
     const start = this.#start!
     return () => {
@@ -249,7 +281,11 @@ class CastStarts {
   }
   /** She cancelled, or stopped the TV. */
   left() {
-    if (this.#opened !== undefined) this.#gone ??= startClock()
+    if (this.#opened !== undefined) {
+      this.#gone ??= startClock()
+      this.#pending?.()
+      this.#pending = undefined
+    }
     this.#end({ type: 'left' })
   }
   /** What waited here closed. A title the TV took goes on without it. */
@@ -263,6 +299,8 @@ class CastStarts {
   ) {
     const start = this.#start
     if (!start) return
+    if (end.type === 'left' && !start.taken)
+      start.told.record({ type: 'cancelled', at })
     start.told.tell({ ...end, at })
     this.#reveal(start)
     this.#over()
@@ -271,11 +309,12 @@ class CastStarts {
 
 /** What a page calls: `title` alone gives something, and gives nothing when it
  * breaks, as a page from before sends no stamp. */
-export function castStarts(send?: SendStart) {
-  const starts = new CastStarts(send)
+export function castStarts(send?: SendStart, person?: string) {
+  const starts = new CastStarts(send, person)
   const safely = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
     measuring(what, starts.breaks)
   return {
+    advanceCode: starts.codes.advanceCode,
     tapped: safely((there: boolean) => starts.tapped(there)),
     chosen: safely(() => starts.chosen()),
     connected: safely(() => starts.connected()),

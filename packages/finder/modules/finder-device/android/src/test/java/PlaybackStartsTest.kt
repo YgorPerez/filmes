@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.ui.PlayerView
+import cloud.temestudo.finder.device.BuildConfig
 import java.io.File
 import java.time.Duration
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -49,6 +50,7 @@ class PlaybackStartsTest {
             lateinit var listener: Player.Listener
             var frames: VideoFrameMetadataListener? = null
             val analytics = mutableListOf<AnalyticsListener>()
+            var reserve = 0L
             var position = 0L
             var state = Player.STATE_IDLE
             var tracks: Tracks = Tracks.EMPTY
@@ -62,6 +64,7 @@ class PlaybackStartsTest {
         @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
         @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { breaks("closing"); analytics -= value }
         @Implementation fun prepare() = Unit
+        @Implementation fun getTotalBufferedDuration() = reserve
         @Implementation fun getCurrentPosition() = position
         @Implementation fun getPlaybackState() = state
         @Implementation fun getPlayWhenReady() = true
@@ -104,6 +107,7 @@ class PlaybackStartsTest {
         told.clear()
         Played.frames = null
         Played.analytics.clear()
+        Played.reserve = 0L
         Played.position = 0
         Played.state = Player.STATE_IDLE
         Played.tracks = Tracks.EMPTY
@@ -186,12 +190,25 @@ class PlaybackStartsTest {
         assertEquals("controlled", told.last().getString("sample"))
         val said = told.toString()
         for (secret in listOf("tt9000101", "bruno", "fixture", "link")) assertFalse(secret, secret in said)
-        // Judged, it listens to nothing more.
+        // Frame collection stops. Lightweight player events continue until exit.
         assertNull(Played.frames)
-        val before = told.size
         run(5)
+        analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlayWhenReadyChanged(time, true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
         screen.finish()
-        assertEquals(before, told.size)
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val types = List(entries.length()) { entries.getJSONObject(it).getString("type") }
+        val samples = types.indices.filter { types[it] == "conditions" }.map { entries.getJSONObject(it) }
+        assertTrue(samples.size >= 12)
+        assertEquals(0, samples.last().getInt("reserveMs"))
+        assertEquals(JSONObject.NULL, samples.last().get("bytesPerSecond"))
+        assertEquals(JSONObject.NULL, samples.last().get("audioAdvancing"))
+        assertEquals(1, entries.getJSONObject(types.indexOf("requested")).getInt("file"))
+        assertEquals("debrid", entries.getJSONObject(types.indexOf("effective")).getString("route"))
+        assertEquals(listOf("pause", "resumed", "stall", "recovered", "left"), types.takeLast(5))
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
     }
 
     @Test fun onAPhone() = passes("phone")
@@ -408,6 +425,10 @@ class PlaybackStartsTest {
             androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY), true, 1,
         )
         starts.watch(player, TitlePlayback(null))
+            frame()
+            Played.position += 250
+            frame()
+            speaker()
         starts.left()
         assertEquals(1, outcome().retries)
         assertEquals(first, events(told.last()).filterIsInstance<StartEvent.FirstByte>().single().at)
@@ -453,6 +474,8 @@ class PlaybackStartsTest {
         run(12)
         assertFalse(previous == screen.trace.id)
         assertEquals(2, ids().size)
+        assertEquals(StartTrigger.REOPEN, trigger())
+        assertEquals(BuildConfig.VERSION_CODE, told.last().getInt("version"))
         assertEquals(StartVerdict.PASSED, startOutcome(events(told.last())).verdict)
     }
 
@@ -478,18 +501,270 @@ class PlaybackStartsTest {
         near(0, second.startMs)
     }
 
-    @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
+    private fun timelineTypes(): List<String> {
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        return List(entries.length()) { entries.getJSONObject(it).getString("type") }
+    }
+
+    @Test fun aStallAfterJudgmentIsSavedWithoutClosingThePlayer() {
         screen
+        begins()
+        run(12)
+        analytics { onIsPlayingChanged(time, true) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        run(11)
+        assertEquals(listOf("stall", "recovered"), timelineTypes().filter { it != "conditions" }.takeLast(2))
+        val before = timelineTypes()
+        run(11)
+        assertTrue(timelineTypes().size > before.size)
+        assertEquals(before, timelineTypes().take(before.size))
+        assertTrue(timelineTypes().drop(before.size).all { it == "conditions" })
+    }
+
+    @Test fun riskJustAfterASummaryKeepsTheFourEarlierSecondsInOrder() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, TitlePlayback(null))
+        repeat(15) { now += 1_000; starts.look() }
+        Played.reserve = 0
+        now += 1_000
+        starts.look()
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16), samples.map { it.getInt("at") / 1000 })
+        assertEquals(0, samples.last().getInt("reserveMs"))
+    }
+
+    @Test fun aQuietFilmIsSummedUpLessOftenAndKeepsItsStart() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        fun watch(seconds: IntRange, held: Long = 30_000) {
+            for (second in seconds) sampler.observe(timeline, second * 1000L, false, false, held, null, second, second, true)
+        }
+        fun told() = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it) } }
+        watch(1..200)
+        watch(201..201, held = 0)
+        watch(202..345)
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 25, 35, 45, 55, 115, 175) + (197..206) + listOf(216, 226, 236, 246, 256, 316),
+            told().map { it.getInt("at") / 1000 })
+        watch(346..7200)
+        assertEquals(1_000, told()[0].getInt("at"))
+        assertFalse(told().any { it.getString("type") == "gap" })
+    }
+
+    @Test fun aFilmThatStandsForLongIsToldAsAQuietOneUntilItMoves() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        for (second in 1..640) {
+            val stands = second in 21..620
+            sampler.observe(timeline, second * 1000L, false, stands, if (stands) 0 else 30_000, null, second, second, true)
+        }
+        val told = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it).getInt("at") / 1000 } }
+        assertEquals((21..55) + listOf(65, 75, 85, 95, 105, 165, 225, 285, 345, 405, 465, 525, 585) + (617..626) + 636,
+            told.filter { it > 20 })
+    }
+
+    @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
+        for (event in listOf("candidate", "resumed", "mediaError")) {
+            val timeline = PlaybackTimeline(0, 0)
+            val sampler = timeline.observeConditions(0)
+            for (second in 1..15) sampler.observe(timeline, second * 1000L, false, false, 30_000, null, second, second, true)
+            if (event == "candidate") timeline.request("private", "torrent", null, 15_500)
+            else timeline.signal(event, 15_500)
+            sampler.observe(timeline, 16_000, false, false, 0, null, 16, 16, true)
+            val entries = timeline.snapshot().getJSONArray("entries")
+            val all = List(entries.length()) { entries.getJSONObject(it) }
+            assertEquals(listOf(11_000, 12_000, 13_000, 14_000, 15_000, 15_500, 16_000), all.takeLast(7).map { it.getInt("at") })
+            assertEquals(event, all[all.lastIndex - 1].getString("type"))
+            assertEquals((1..12).toList(), all.map { it.getInt("order") })
+        }
+    }
+
+    @Test fun voiceChangeIncludesQuietLeadUpAndAnUnlabelledSubtitle() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val playback = TitlePlayback(null)
+        ReflectionHelpers.setField(playback, "caption", Format.Builder().setSampleMimeType("text/vtt").build())
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, playback)
+        repeat(23) { now += 1_000; starts.look() }
+        starts.picked(true)
+        playback.turnCaptionsOff()
+        repeat(6) { now += 1_000; starts.look() }
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28),
+            samples.map { it.getInt("at") / 1000 })
+        assertTrue(samples.first().getBoolean("subtitles"))
+        assertFalse(samples.last().getBoolean("subtitles"))
+    }
+
+    @Test fun audioFocusAndExplicitPauseShareOneInterruptionUntilBothClear() {
+        screen
+        begins()
+        run(12)
+        fun focus(held: Boolean) = analytics {
+            onPlaybackSuppressionReasonChanged(time, if (held) Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                else Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+        }
+        fun ready(play: Boolean) = analytics {
+            onPlayWhenReadyChanged(time, play, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        }
+        fun buffering() = analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        fun plays() = analytics { onIsPlayingChanged(time, true) }
+        plays()
+        // A transient loss never changes playWhenReady.
+        focus(false)
+        buffering()
+        focus(true)
+        plays()
+        // Focus returns while she still wants the film paused.
+        focus(false)
+        ready(false)
+        focus(true)
+        buffering()
+        ready(true)
+        plays()
+        // She asks to play while another app still has the sound.
+        ready(false)
+        focus(false)
+        ready(true)
+        buffering()
+        focus(true)
+        plays()
+        analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        assertEquals(listOf("pause", "resumed", "pause", "resumed", "pause", "resumed", "ended"),
+            timelineTypes().dropWhile { it != "pause" })
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+    }
+
+    @Test fun recoveryBelongsToOneStallAndRetriesCountEveryReopening() {
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { 1000L }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        fun play() {
+            starts.begin("fixture", StartIntent(StartTrigger.PLAY, 1000L))
+            starts.watch(player, TitlePlayback(null))
+            frame()
+            Played.position += 250
+            frame()
+            speaker()
+            analytics { onIsPlayingChanged(time, true) }
+        }
+        fun stall(reopens: Int) {
+            analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+            repeat(reopens) { starts.reopened() }
+        }
+        fun end() = analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        play()
+        stall(0)
+        analytics { onIsPlayingChanged(time, true) }
+        stall(2)
+        analytics { onIsPlayingChanged(time, true) }
+        stall(1)
+        analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlayWhenReadyChanged(time, true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onIsPlayingChanged(time, true) }
+        stall(1)
+        end()
+        assertEquals(listOf("stall", "recovered", "stall", "recovering", "retry", "retry", "recovered",
+            "stall", "recovering", "retry", "pause", "resumed", "stall", "recovering", "retry", "ended"),
+            timelineTypes().dropWhile { it != "stall" })
+        assertEquals(1, ids().size)
+        play()
+        starts.reopened()
+        end()
+        assertEquals(2, ids().size)
+        assertEquals(listOf("retry", "ended"), timelineTypes().takeLast(2))
+        assertFalse("recovering" in timelineTypes())
+    }
+
+    @Test fun bufferingForASeekIsNotAStall() {
+        screen
+        begins()
+        run(12)
+        analytics { onIsPlayingChanged(time, true) }
+        ReflectionHelpers.getField<Lazy<PlaybackStarts>>(screen, "starts\$delegate").value.interrupted(StartInterruption.SEEK)
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        screen.finish()
+        assertEquals(listOf("seek", "stall", "recovered", "left"), timelineTypes().takeLast(4))
+    }
+
+    private fun question(delay: Int = 0): String {
+        screen
+        val saved = mutableListOf<String>()
+        StartOutbox(RuntimeEnvironment.getApplication()).send { saved += it.getJSONObject("start").getString("id"); 503 }
+        wait(delay)
         screen.answer(JSONObject("""{"error":"no_source","status":404,"asks":{"message":"Em qual idioma?","languages":[{"code":"en","label":"Inglês"}]}}"""))
         idle(0)
         wait(20)
+        if (delay == 0) assertEquals(emptyList<JSONObject>(), told)
+        return saved.single()
+    }
+
+    @Test fun revocationWhileAskedLeavesNothingOfThePlay() {
+        question()
+        assertTrue(screen.store.revoke("fixture"))
+        idle(0)
+        assertTrue(screen.isFinishing)
+        // The access ended, and its play with it: the next one finds none of it (#6262).
+        StartOutbox(RuntimeEnvironment.getApplication()).send { told += it.getJSONObject("start"); 204 }
         assertEquals(emptyList<JSONObject>(), told)
+    }
+
+    @Test fun leavingAQuestionClosesTheOriginalPlay() {
+        val original = question()
+        screen.finish()
+        assertEquals(listOf(original), ids())
+        assertEquals(listOf("question", "cancelled", "left"), timelineTypes().takeLast(3))
+        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+
+    @Test fun aLateQuestionKeepsTheSlowWaitAndTimesTheFilmFromTheAnswer() {
+        val original = question(9)
+        assertEquals(StartReason.SLOW, outcome().reason)
+        press("Inglês")
+        wait(1)
+        begins()
+        run(12)
+        screen.finish()
+        assertEquals(listOf(original), ids())
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+        near(1_000, outcome().startMs)
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val types = timelineTypes()
+        val originalWait = events(told.last()).takeWhile { it !is StartEvent.Lost }
+        assertEquals(StartReason.SLOW, startOutcome(originalWait).reason)
+        val question = entries.getJSONObject(types.indexOf("question")).getLong("at")
+        val answer = entries.getJSONObject(types.lastIndexOf("started")).getLong("at")
+        assertTrue(question > SlowStartWatch.SLOW_START_MS)
+        near(20_000, answer - question)
+        assertEquals("left", types.last())
+    }
+
+    @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
+        val original = question()
         press("Inglês")
         wait(1)
         begins()
         run(12)
         near(1_000, outcome().startMs)
         assertEquals(StartTrigger.PLAY, trigger())
+        assertEquals(listOf(original), ids())
+        assertEquals(2, timelineTypes().count { it == "started" })
     }
 
     @Test fun thePlayerMadeAgainByAndroidGoesOnWithTheSameStart() {
@@ -512,6 +787,55 @@ class PlaybackStartsTest {
         val sent = mutableListOf<JSONObject>()
         repeat(2) { outbox.send { sent += it.getJSONObject("start"); 204 } }
         assertEquals(StartTrigger.PLAY, trigger(sent.single()))
+    }
+
+    /** The plays the next opening of the app says were cut off. */
+    private fun cutOff() = mutableListOf<String>().also { ids ->
+        repeat(2) { _ ->
+            StartOutbox(RuntimeEnvironment.getApplication(), "next").send { said -> said.optJSONObject("cut")?.let { ids += it.getString("id") }; 204 }
+        }
+    }
+
+    @Test fun aFilmTheSystemClosedIsCutOffAtTheNextOpening() {
+        screen
+        begins()
+        run(12)
+        assertEquals(ids(), cutOff())
+    }
+
+    @Test fun aFilmSheLeftIsNotCutOff() {
+        screen
+        begins()
+        run(12)
+        screen.finish()
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun aFilmThatEndedIsNotCutOffWithItsPlayerStillOpen() {
+        screen
+        begins()
+        run(12)
+        analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun aFilmWhoseMeasuringBrokeIsNotCutOff() {
+        Played.breaks = "watching"
+        screen
+        wait(1)
+        begins()
+        run(2)
+        assertEquals(emptyList<String>(), cutOff())
+    }
+
+    @Test fun thePlayerMadeAgainByAndroidLeavesOneMarkAndItsEndTakesIt() {
+        screen
+        begins()
+        run(12)
+        opened.recreate()
+        wait(1)
+        screen.finish()
+        assertEquals(emptyList<String>(), cutOff())
     }
 
     @Test fun eachWayOfAskingIsTold() {

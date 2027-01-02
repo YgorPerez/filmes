@@ -351,6 +351,101 @@ it('another file of the same quality takes over where the film is, before it sto
   )
 })
 
+it('the copy that takes over is recorded as the one in use, at once', async () => {
+  const { runs, file, reel } = await playing()
+  // The fixture's first film plays without saying so.
+  reel().video.dispatchEvent(new Event('playing'))
+  await runs(16)
+  expect(file()).toBe('b')
+  cleanup()
+  const { entries } = told.flatMap(({ start }) => start ?? []).at(-1)!.timeline!
+  expect(entries.filter(({ type }) => type === 'effective')).toMatchObject([
+    { file: 1 },
+    { file: 2 },
+  ])
+  const types = entries.map(({ type }) => type)
+  expect(types.filter((type) => type === 'switch')).toHaveLength(1)
+  const [asks, enters] = ['requested', 'effective'].map(
+    (type) => entries[types.lastIndexOf(type as (typeof types)[number])]!.at,
+  )
+  // `runs` mounts the new element one step after it is asked for.
+  expect(enters! - asks!).toBeLessThanOrEqual(500)
+})
+
+/** Which file was asked for, which entered and which played, in order. */
+function recorded() {
+  cleanup()
+  const { entries } = told.flatMap(({ start }) => start ?? []).at(-1)!.timeline!
+  return entries.flatMap((entry) =>
+    ['requested', 'switch', 'effective'].includes(entry.type)
+      ? [`${entry.type} ${'file' in entry ? entry.file : ''}`.trim()]
+      : [],
+  )
+}
+
+const enters = (file: number) => [
+  `requested ${file}`,
+  'switch',
+  `effective ${file}`,
+]
+
+it('a rescue at the stop is recorded once', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  const session = await playing(0.5, 20, false, undefined, (reel, letter) => {
+    addressed(reel, letter)
+    reel.video.play = async () => {
+      reel.paused = false
+      reel.video.dispatchEvent(new Event('playing'))
+    }
+  })
+  session.reel().video.dispatchEvent(new Event('playing'))
+  await session.runs(20)
+  expect(session.beside()).toBe('c')
+  await untilItGivesWay(session)
+  expect(session.file()).toBe('c')
+  await session.runs(5)
+  expect(recorded()).toEqual(['requested 1', 'effective 1', ...enters(2)])
+})
+
+it('a return to the better quality is recorded, and so is its undoing', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files.splice(1, 1)
+  const film = await playing()
+  film.reel().video.dispatchEvent(new Event('playing'))
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  await film.runs(52)
+  expect(film.file()).toBe('a')
+  film.reel().rate = 0.5
+  for (let i = 0; i < 60 && film.file() === 'a'; i++) await film.runs(1)
+  expect(film.file()).toBe('c')
+  await film.runs(2)
+  expect(recorded()).toEqual([
+    'requested 1',
+    'effective 1',
+    ...enters(2),
+    // The number is the file's: it keeps it when it comes back.
+    ...enters(1),
+    ...enters(2),
+  ])
+})
+
+it('a copy that was given up is not recorded as used', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { runs, file: current, rates, reel } = await playing(0.5, 30)
+  reel().video.dispatchEvent(new Event('playing'))
+  rates.b = 0.4
+  await runs(45)
+  expect(current()).toBe('d')
+  expect(ownNames()).toEqual(['b', 'd'])
+  // The one given up was the second: it was only a candidate.
+  expect(recorded()).toEqual(['requested 1', 'effective 1', ...enters(3)])
+})
+
 it('only the current video can complete its delivery after a switch', async () => {
   const { player, runs, reel, file } = await playing()
   const previous = reel().video

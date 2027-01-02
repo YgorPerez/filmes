@@ -209,6 +209,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The subtitle the source was turned to; none without one. */
     internal var caption: Format? = null
         private set
+    internal val subtitlesSelected: Boolean? get() = when {
+        captionsOff -> false
+        caption != null -> true
+        else -> null
+    }
     /** As a Relatório de falha says it. */
     internal val subtitleChoice get() = if (captionsOff) "off" else caption?.language
     /** She turned to an audio track by hand. */

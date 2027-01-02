@@ -123,7 +123,12 @@ class CastConnectTest {
         val grant = CastGrant.open(client, title)!!
         val frames = mutableListOf<JSONObject>()
         val cast = CastViewing(grant, CastChannel { frames.add(it) })
+        cast.channel.previousCode = "a".repeat(32)
         val tv = screens.open(TV::class.java, cast.intent(app)).get()
+        val report = frames.single { it.optString("type") == "playback-code" }
+        assertEquals("a".repeat(32), report.getString("previous"))
+        assertEquals(36, report.getString("code").length)
+        assertEquals(3, report.length())
         assertEquals("vera", tv.asked.getString("chooser"))
         assertEquals(720, tv.asked.getInt("maxResolution"))
         assertTrue(tv.asked.getBoolean("verifiesOriginal"))

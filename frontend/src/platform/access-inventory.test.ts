@@ -84,6 +84,7 @@ const WAYS = {
     'readAddonStatuses',
     'readFailures',
     'readPageSpeeds',
+    'askPlaybackReport',
     'readFailure',
     'readFailureReport',
     'readPlatformKeys',
@@ -360,6 +361,8 @@ const WAYS = {
     'count',
     'readSharedHousehold',
     'readSiteOrigin',
+    // A mark of the login that opens nothing and names nobody (ADR 0010).
+    'readAccess',
     'readProfilePreview',
     'readListPreview',
     'readVisitorHome',
@@ -683,6 +686,7 @@ test('what the phone does as her own Conta alone, and what a TV does with her ap
   const SIGNED_IN_THE_APP = [
     'autorizar-perfil',
     'casa',
+    'diagnostico',
     'exportar',
     'pacote',
     'relatorios',

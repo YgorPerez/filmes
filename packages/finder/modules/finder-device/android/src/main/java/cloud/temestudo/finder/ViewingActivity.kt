@@ -170,7 +170,18 @@ open class ViewingActivity : Activity() {
     }
     /** The playback starts, for the 95 in 100 of each mode (#4327). */
     private val starts by lazy {
-        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace() }) { said ->
+        PlaybackStarts.of(this, main, torrentWorker, { code, disk ->
+            trace = PlaybackTrace()
+            if (code != null && casting != null) StartGuard.measure { casting?.channel?.started(code) }
+            if (code != null && casting == null) {
+                val person = download?.person ?: chooser
+                val grant = token
+                if (grant != null) {
+                    val remember = store.playCode(grant, person, code)
+                    disk.execute { StartGuard.measure { remember() } }
+                }
+            }
+        }, signedIn = { token != null }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }
@@ -913,6 +924,7 @@ open class ViewingActivity : Activity() {
         val player = view.createTitlePlayer(playback)
         starts.begin(current.id, startedBy ?: StartIntent(nextEpisode.trigger, SystemClock.elapsedRealtime()), own = true)
         startedBy = null
+        starts.request("download", "local")
         starts.watch(player, playback)
         attach(view)
         offlineTracks = LiveTracks(player)
@@ -6511,7 +6523,7 @@ open class ViewingActivity : Activity() {
         outcomes.search()
         stages.start()
         slowStart.start()
-        starts.again(StartTrigger.PLAY)
+        starts.again(StartTrigger.REOPEN)
         resolve(titleId, from, choice)
     }
 
@@ -8168,6 +8180,7 @@ open class ViewingActivity : Activity() {
         filmFirst: () -> Boolean = { false },
     ) {
         val file = detail.getString("fileId")
+        starts.request(file, if (detail.has("torrent")) "torrent" else "unknown", via = null)
         val body = resolverBody(id, detail.getInt("next") - 1, null, true, excluded).put("expectedFile", file)
         if (directVoice != null) {
             body.put("requestedAudio", directVoice)
@@ -8340,6 +8353,9 @@ open class ViewingActivity : Activity() {
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
         starts.local(source.local)
+        val requestedRoute = if (source.local) "local" else source.route
+        starts.request(source.data.optString("fileId").ifBlank { source.next.toString() }, requestedRoute,
+            if (source.data.has("relay")) "relay" else requestedRoute)
         if (source.local) {
             stages.drop()
             slowStart.drop()

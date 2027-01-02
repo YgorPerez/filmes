@@ -11,6 +11,7 @@ import {
   receiveFailures,
   type FailureReceiver,
 } from '@filmes/finder/failure-report'
+import type { StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -595,6 +596,11 @@ async function plays(
       screen.film.goes = screen.film.picture = false
       state.readyState = 2
     },
+    resumesInPlace: () => {
+      state.readyState = 4
+      screen.film.goes = screen.film.picture = true
+      video.dispatchEvent(new Event('playing'))
+    },
     /** The browser loaded the file again, and the film has yet to move. */
     opens: async () => {
       screen.film.goes = screen.film.picture = true
@@ -623,6 +629,79 @@ it('the only file, played as it is, is waited for 2 minutes', async () => {
   await run(16_000)
   expect(player.current.failure?.mediaFailed).toBe(true)
 })
+
+it.each([0, 2])(
+  'the only file resumes after %i reloads and reports one play through its end',
+  async (reloads) => {
+    const {
+      video,
+      player,
+      told,
+      load,
+      dry,
+      run,
+      goesOn,
+      resumesInPlace,
+      opens,
+    } = await plays(0)
+    await goesOn(15_000)
+    const reports = () =>
+      told.flatMap(
+        (body) => (JSON.parse(body) as { start?: StartReport }).start ?? [],
+      )
+    const first = reports().at(-1)!
+    expect(first.timeline).toBeDefined()
+    dry()
+    video.dispatchEvent(new Event('waiting'))
+    for (let i = 0; i < 25 && !player.current.recovering; i++) await run(1000)
+    expect(player.current.recovering).toBe(SAME_PLACE)
+    if (reloads) {
+      await run(50_000)
+      await opens()
+    }
+    resumesInPlace()
+    await run(3000)
+    expect(player.current.recovering).toBe('')
+    expect(load).toHaveBeenCalledTimes(reloads)
+    video.pause()
+    video.currentTime = 90
+    await video.play()
+    video.dispatchEvent(new Event('ended'))
+    const last = reports().at(-1)!
+    expect(last.id).toBe(first.id)
+    expect(new Set(reports().map((report) => report.id))).toEqual(
+      new Set([first.id]),
+    )
+    const events = last.timeline!.entries.map(({ type }) => type)
+    expect(
+      events.slice(events.indexOf('recovered') + 1, events.indexOf('pause')),
+    ).toEqual(['conditions', 'conditions', 'conditions'])
+    expect(events.filter((type) => type !== 'conditions')).toEqual([
+      'started',
+      'stage',
+      'stage',
+      'requested',
+      'stage',
+      'effective',
+      'playing',
+      'sound',
+      'picture',
+      'stage',
+      'stall',
+      'recovering',
+      ...Array.from({ length: reloads }, () => 'retry'),
+      'recovered',
+      'pause',
+      'seek',
+      'resumed',
+      'ended',
+    ])
+    const count = told.length
+    video.pause()
+    video.dispatchEvent(new Event('ended'))
+    expect(told).toHaveLength(count)
+  },
+)
 
 it('a film that went on has its 2 minutes again', async () => {
   const { player, dry, flows, run } = await plays(0)
@@ -787,7 +866,26 @@ it.each([
       player.current.segments.lost(reason)
       void player.current.mediaFailed(video, 1)
     })
-    expect(told.filter((body) => body.includes('"failed"'))).toHaveLength(times)
+    const reports = told.map(
+      (body) =>
+        JSON.parse(body) as { deliveryResult?: string; start?: StartReport },
+    )
+    expect(
+      reports.filter((body) => body.deliveryResult === 'failed'),
+    ).toHaveLength(times)
+    const snapshots = reports.flatMap(({ start }) => (start ? [start] : []))
+    expect(
+      snapshots.filter(
+        ({ timeline }) => timeline?.entries.at(-1)?.type === 'failed',
+      ),
+    ).toHaveLength(1)
+    expect(
+      new Set(
+        snapshots.map(
+          ({ id, timeline }) => id + ':' + timeline?.entries.at(-1)?.order,
+        ),
+      ).size,
+    ).toBe(snapshots.length)
   },
 )
 

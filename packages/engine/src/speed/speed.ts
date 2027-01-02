@@ -4,7 +4,16 @@ import { requireAdmin } from '../households/playback-gate.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { expiringFile } from '../sqlite/expiring.ts'
-import { CLOSED_DAYS, STARTS_SCHEMA } from './starts-schema.ts'
+import {
+  castDigest,
+  CLOSED_DAYS,
+  COHORTS_SCHEMA,
+  CUT_SCHEMA,
+  LIVE_SCHEMA,
+  PENDING_SCHEMA,
+  STARTS_SCHEMA,
+  TIMELINE_SCHEMA,
+} from './starts-schema.ts'
 
 // How fast the site's pages are for real people (#3484, spec #3469 D20): four facts of each page a browser loaded,
 // and nothing else. A database of its own (`FILMES_SPEED_DB`; ADR 0010, "Page speeds"), with no row per visit: only how
@@ -42,9 +51,27 @@ export interface PageSpeedReport {
 
 const MEASURES = ['content', 'answer'] as const
 
+const playbackTables = [
+  'open_starts',
+  'cast_markers',
+  'cast_links',
+  'playback_starts',
+  'playback_cohorts',
+  'cohort_weeks',
+  'cohort_parts',
+  'closed_starts',
+  'playback_timelines',
+  'cut_plays',
+  'live_plays',
+]
 const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   path: 'speed',
   what: 'page speeds',
+  registerFunctions(db) {
+    db.function('cast_digest', { deterministic: true }, (id) =>
+      castDigest(String(id)),
+    )
+  },
   // `WITHOUT ROWID`: a row's number would say which came first.
   migrations: [
     `
@@ -59,9 +86,93 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     ) STRICT, WITHOUT ROWID;
     `,
     STARTS_SCHEMA,
+    TIMELINE_SCHEMA,
+    `ALTER TABLE open_starts ADD COLUMN day TEXT;
+     UPDATE open_starts SET day=(SELECT min(day) FROM playback_timelines t WHERE t.id=open_starts.id);`,
+    PENDING_SCHEMA,
+    // Older digests have no sample evidence. Keep them out of production.
+    'ALTER TABLE cast_markers ADD COLUMN control INTEGER NOT NULL DEFAULT 1;',
+    // The first sweep may already be on the day the sender expires. Seed
+    // from both halves before that sweep, never from the upgrade date.
+    `INSERT INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),min(day),max(control) FROM playback_timelines
+      WHERE mode='cast' GROUP BY id
+      ON CONFLICT(digest) DO UPDATE SET
+        day=min(day,excluded.day), control=max(control,excluded.control)`,
+    // v3 never stored a provisional verdict. If the first sweep beats
+    // normal judgment, count the start as unmeasured on its original day.
+    // Give every part the same fallback since the last deletion counts it.
+    `UPDATE open_starts SET provisional=(
+      SELECT json_object(
+        'mode',min(mode),
+        'sample',CASE
+          WHEN count(DISTINCT sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))=1
+            THEN min(sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))
+          WHEN max(control)=1 THEN 'controlled'
+          WHEN max(sample='own-copy') THEN 'own-copy'
+          ELSE 'real' END,
+        'verdict','inconclusive','reason','unmeasured',
+        'cancelled',0,'retries',0,'stages',json('{}'))
+      FROM playback_timelines t WHERE t.id=open_starts.id GROUP BY t.id
+    ) WHERE day IS NOT NULL AND provisional IS NULL`,
+    // A v3 Cast without a timeline can outlive the three-day tombstone.
+    // Its last receipt was five minutes before the v3 quiet deadline.
+    // Never restart the clock on migration or replace better evidence.
+    `INSERT OR IGNORE INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),date(min(quiet_at)/1000-300,'unixepoch'),
+        max(CASE WHEN (CASE WHEN json_valid(report) THEN report ->> 'sample' END) IN ('real','own-copy')
+          THEN 0 ELSE 1 END)
+      FROM open_starts WHERE part IN ('sender','receiver') AND day IS NULL
+      GROUP BY id;`,
+    // Closed v3 rows have neither mode nor sample. Only a digest can be
+    // matched by a late Cast half. Keep unknown samples out of production.
+    `INSERT OR IGNORE INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),day,1 FROM closed_starts c
+      WHERE length(replace(id,'-',''))=32 AND id NOT GLOB '*[^0-9a-f-]*'
+        AND NOT EXISTS (SELECT 1 FROM playback_timelines t WHERE t.id=c.id);`,
+    // The other v3 starts without a timeline are as old as that receipt.
+    // Without a day they never expire, and closing would date them anew.
+    // The same fallback verdict counts them if the first sweep is late.
+    `WITH told AS (
+      SELECT id, quiet_at,
+        CASE WHEN part='whole' THEN body ->> 'mode' ELSE 'cast' END AS mode,
+        coalesce(body ->> 'sample','controlled') AS sample
+      FROM (SELECT *, CASE WHEN json_valid(report) THEN report END AS body
+        FROM open_starts WHERE day IS NULL)
+    ), pending AS (
+      SELECT id, date(min(quiet_at)/1000-300,'unixepoch') AS day,
+        min(mode) AS mode,
+        CASE
+          WHEN count(DISTINCT sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))=1
+            THEN min(sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))
+          WHEN max(sample NOT IN ('real','own-copy')) THEN 'controlled'
+          WHEN max(sample='own-copy') THEN 'own-copy'
+          ELSE 'real' END AS sample
+      FROM told GROUP BY id
+    )
+    UPDATE open_starts SET day=pending.day,
+      provisional=CASE WHEN pending.mode IS NOT NULL THEN json_object(
+        'mode',pending.mode,'sample',pending.sample,
+        'verdict','inconclusive','reason','unmeasured',
+        'cancelled',0,'retries',0,'stages',json('{}')) END
+    FROM pending WHERE pending.id=open_starts.id`,
+    COHORTS_SCHEMA,
+    CUT_SCHEMA,
+    LIVE_SCHEMA,
   ],
-  tables: ['speeds', 'playback_starts', 'closed_starts'],
-  sooner: { closed_starts: CLOSED_DAYS },
+  tables: ['speeds', ...playbackTables],
+  utcTables: playbackTables,
+  // Cast clocks can straddle midnight, so the last detail of a play may be of the day after. Only its digest and the
+  // control flag live until then; what joins the digest to a row goes with the row's own detail.
+  sooner: {
+    cast_markers: 8,
+    cast_links: 7,
+    open_starts: 7,
+    closed_starts: CLOSED_DAYS,
+    playback_timelines: 7,
+    cut_plays: 7,
+    live_plays: 7,
+  },
 })
 export { speedExpiryLayer, withSpeeds }
 

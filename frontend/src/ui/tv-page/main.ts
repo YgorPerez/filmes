@@ -12,13 +12,21 @@ import { tvStarts } from './starts'
 import { tvKind } from './tv-kind'
 import { pageMessages } from './words'
 import { wait } from './wait'
+// Load the player before diagnostics. Otherwise Rolldown extracts the shared
+// playback guard and player into a third chunk fetched at startup.
+import { expireCodes, forgetTvCodes } from '@filmes/finder/playback-code'
+import {
+  deviceStorage,
+  expireStarts,
+  forgetStarts,
+} from '@filmes/finder/pending-starts'
+import { diagnostics, tvProfile } from './diagnostics'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
 // It is in a Casa and plays what a phone sends (#4025), or it shows the code
 // to get in one.
 
 const site = tvSite()
-const starts = tvStarts(site.asking)
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
@@ -50,9 +58,19 @@ type Page = ReturnType<typeof picture> & {
 /** Plays what is sent until the TV leaves the Casa, or another tab takes it. */
 async function live(casa: Casa, { show, keys, line, player }: Page) {
   const tv = receiver(casa.household)
+  const detail = diagnostics(casa, site)
+  let profileKey = ''
+  const starts = tvStarts(site.asking, () => profileKey)
+  const leaving = () => starts.left()
+  window.addEventListener('pagehide', leaving)
   let dressed: unknown
   function draw() {
-    if (!on.busy()) return show.waiting(casa, tv.state())
+    if (!on.busy()) {
+      show.waiting(casa, tv.state(), detail.button)
+      detail.button.focus()
+      return
+    }
+    detail.close()
     keys.guard()
     const profile = on.profile()
     if (profile && profile !== dressed) {
@@ -79,11 +97,16 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     capabilities: () => capabilities(root.dataset['mkv']!),
     kind: tvKind(navigator.userAgent),
     starts,
+    openedProfile: (person) => {
+      profileKey = tvProfile(casa.household, person)
+    },
     changed: draw,
   })
   keys.to(on)
   draw()
   const end = await link.ended
+  detail.close()
+  window.removeEventListener('pagehide', leaving)
   void on.close()
   keys.to(undefined)
   if (end === 'taken') await show.taken()
@@ -113,7 +136,6 @@ async function casts(
 
 /** The page of a TV's browser, in a Casa or on its way to one. */
 async function browses(page: Page) {
-  window.addEventListener('pagehide', starts.left)
   const { show } = page
   let confirmed = false
   for (;;) {
@@ -123,6 +145,9 @@ async function browses(page: Page) {
       await live(casa, page)
       continue
     }
+    // The Casa took this TV out, so its access sends nothing more.
+    forgetStarts(['tv'], kept)
+    await forgetTvCodes()
     if (confirmed) return show.forgetful()
     confirmed =
       (await pairing(
@@ -138,6 +163,9 @@ const awake = screenAwake()
 const root = document.getElementById('tv')!
 const show = screens(root)
 const shown = picture()
+const kept = deviceStorage()
+expireStarts(kept)
+if (kept) expireCodes(kept)
 void (root.dataset['cast'] === undefined
   ? browses({ ...shown, show, keys: followKeys(shown.video) })
   : casts(shown, show))

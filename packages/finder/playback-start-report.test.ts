@@ -1,8 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
+import app from './app-version.json' with { type: 'json' }
 import type { StartReport } from './playback-start.ts'
 import {
+  isStartBody,
   MOST_TOLD,
+  startOutbox,
   sendWebStart,
   startId,
   tellStart,
@@ -218,6 +221,11 @@ void test('the site sends it alone, also from a page being closed', async (t) =>
   assert.equal(asked[0]?.init?.body, JSON.stringify({ start: report }))
 })
 
+void test('the server draws the player, with no page to send from', () => {
+  assert.equal(typeof sendWebStart(), 'function')
+  assert.equal(typeof sendWebStart({ shared: true }), 'function')
+})
+
 void test('a report that does not get there is said by its kind, and fails nothing', async (t) => {
   onSite(t)
   const warned = t.mock.method(console, 'warn', () => undefined)
@@ -238,15 +246,209 @@ void test('a report that does not get there is said by its kind, and fails nothi
   )
 })
 
-void test('one the server refuses is not sent again, and one it is too busy for is', async (t) => {
+void test('only 2xx acknowledges a report', async (t) => {
   onSite(t)
   t.mock.method(console, 'warn', () => undefined)
   const answer = t.mock.method(globalThis, 'fetch', () =>
     Promise.resolve(new Response(null, { status: 400 })),
   )
-  assert.equal(await sendWebStart()(phone()), true)
+  assert.equal(await sendWebStart()(phone()), false)
   answer.mock.mockImplementation(() =>
     Promise.resolve(new Response(null, { status: 429 })),
   )
   assert.equal(await sendWebStart()(phone()), false)
+})
+
+function memoryStorage() {
+  const stored = new Map<string, string>()
+  const storage = {
+    get length() {
+      return stored.size
+    },
+    key: (i: number) => [...stored.keys()][i] ?? null,
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  }
+  return { stored, storage }
+}
+
+/** What waits for the server, without the key of the login. */
+const waitingIn = (stored: Map<string, string>) =>
+  [...stored.keys()].filter((key) => key.startsWith('finder.pending-start'))
+
+void test('a crash before ACK preserves only the latest snapshot and drops expired or foreign data', async () => {
+  const { stored, storage } = memoryStorage()
+  const received: StartReport[] = []
+  const restart = (day = '2026-11-20') =>
+    startOutbox(
+      'tv',
+      async (report) => {
+        received.push(report)
+        return true
+      },
+      storage,
+      () => day,
+    )
+  const report = (id: string, day = '2026-11-20'): StartReport => ({
+    ...phone(),
+    id,
+    timeline: { day, entries: [{ type: 'ended', at: 3, order: 1 }] },
+  })
+  const first = restart()
+  const old = report(startId())
+  const ack = first(old)
+  first.keep({
+    ...old,
+    timeline: {
+      day: '2026-11-20',
+      entries: [{ type: 'gap', at: 5, order: 2 }],
+    },
+  })
+  await ack
+  assert.equal(waitingIn(stored).length, 1)
+  await restart().resumed
+  assert.equal(received.at(-1)?.timeline?.entries[0]?.order, 2)
+  assert.equal(waitingIn(stored).length, 0)
+  for (let i = 0; i < 20; i++) first.keep(report(startId()))
+  assert.equal(waitingIn(stored).length, 16)
+  const foreign = { ...report(startId()), media: 'excluded' }
+  first.keep(foreign)
+  assert.ok(![...stored.values()].join('').includes('excluded'))
+  await restart('2026-11-27').resumed
+  assert.equal(waitingIn(stored).length, 0)
+  assert.equal(received.length, 2)
+})
+
+void test('an ongoing play sends a bounded snapshot before the page disappears', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { start, sent } = telling()
+  start.tell({ type: 'started', at: 0, trigger: 'play' })
+  for (let at = 1; at <= 220; at++) start.record({ type: 'stall', at })
+  t.mock.timers.tick(10000)
+  await settle()
+  assert.equal(sent.length, 2)
+  const entries = sent[1]?.timeline?.entries
+  assert.equal(entries?.length, 180)
+  assert.deepEqual(entries?.[1], { type: 'gap', at: 42, order: 43 })
+  assert.equal(entries?.at(-1)?.order, 221)
+})
+
+void test('offline Cast halves retry separately until acknowledged', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { stored: entries, storage } = memoryStorage()
+  const id = startId()
+  const attempts: string[] = []
+  let online = false
+  const send = startOutbox(
+    'receiver',
+    async (report) => {
+      if (report.mode === 'cast') attempts.push(report.from)
+      return online
+    },
+    storage,
+    () => '2026-11-20',
+  )
+  for (const from of ['sender', 'receiver'] as const) {
+    await send({
+      id,
+      from,
+      mode: 'cast',
+      sample: 'controlled',
+      half: { events: [] },
+      timeline: {
+        day: '2026-11-14',
+        entries: [{ type: 'gap', at: 0, order: 1 }],
+      },
+    })
+  }
+  assert.equal(waitingIn(entries).length, 2)
+  online = true
+  t.mock.timers.tick(60000)
+  await settle()
+  assert.equal(waitingIn(entries).length, 0)
+  t.mock.timers.tick(60000)
+  await settle()
+  assert.deepEqual(attempts, ['sender', 'receiver', 'sender', 'receiver'])
+})
+
+void test('every report says the version that told it, whoever began the start', () => {
+  const before = { ...phone(), version: 1 }
+  const { start, sent } = telling(before)
+  start.tell({ type: 'started', at: 0, trigger: 'reopen' })
+  assert.equal(sent[0]?.version, app.code)
+  assert.equal(isStartBody({ start: sent[0] }), true)
+  const old: StartReport = { ...sent[0]! }
+  delete (old as { version?: number }).version
+  assert.equal(isStartBody({ start: old }), true)
+  for (const version of [0, 1.5, '7', null])
+    assert.equal(isStartBody({ start: { ...old, version } }), false)
+})
+
+void test('a tab from before this version deletes nothing of this one, and what it left is still sent', async () => {
+  const { stored, storage } = memoryStorage()
+  const sent: string[] = []
+  const report = (id: string): StartReport => ({
+    ...phone(),
+    id,
+    timeline: {
+      day: '2026-11-20',
+      entries: [{ type: 'ended', at: 3, order: 1 }],
+    },
+  })
+  const open = () =>
+    startOutbox(
+      'tv',
+      async ({ id }) => {
+        sent.push(id)
+        return true
+      },
+      storage,
+      () => '2026-11-20',
+    )
+  const [mine, theirs] = [startId(), startId()]
+  open().keep({ ...report(mine), version: 7 })
+  // What the older tab looks for, to delete what it does not know.
+  const prefix = 'finder.pending-start.'
+  assert.ok(![...stored.keys()].some((key) => key.startsWith(prefix)))
+  const left = JSON.stringify(report(theirs))
+  storage.setItem(`${prefix}tv.${theirs}.whole`, left)
+  await open().resumed
+  assert.deepEqual(new Set(sent), new Set([mine, theirs]))
+  assert.equal(waitingIn(stored).length, 0)
+})
+
+void test('a full outbox lets go of the oldest play, whatever the order of the browser keys', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T10:00Z') })
+  const { stored, storage } = memoryStorage()
+  // This browser lists its keys by the alphabet, so the newest play comes first.
+  const sorted = {
+    ...storage,
+    get length() {
+      return stored.size
+    },
+    key: (index: number) => [...stored.keys()].sort()[index] ?? null,
+  }
+  const outbox = startOutbox(
+    'tv',
+    async () => false,
+    sorted,
+    () => '2026-11-20',
+  )
+  const ids = Array.from({ length: 18 }, (_, i) =>
+    (99 - i).toString(16).padStart(32, '0'),
+  )
+  for (const id of ids) {
+    t.mock.timers.tick(1)
+    outbox.keep({
+      ...phone(),
+      id,
+      timeline: {
+        day: '2026-11-20',
+        entries: [{ type: 'ended', at: 3, order: 1 }],
+      },
+    })
+  }
+  const left = ids.filter((id) => [...stored.keys()].join().includes(id))
+  assert.deepEqual(left, ids.slice(2))
 })

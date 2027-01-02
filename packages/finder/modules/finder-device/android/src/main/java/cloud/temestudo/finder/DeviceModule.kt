@@ -242,6 +242,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         connectivity?.registerDefaultNetworkCallback(network)
         deliveryWorker.execute { retryDepartures() }
+        deliveryWorker.scheduleWithFixedDelay({
+            if (StartOutbox.retryNeeded.getAndSet(false) && !failureWorker.isShutdown)
+                failureWorker.execute(::sendStarts)
+        }, 60, 60, java.util.concurrent.TimeUnit.SECONDS)
         // Before the screens say who is there now: a crash is of whoever was there last.
         failureWorker.execute {
             runCatching {
@@ -252,12 +256,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     store.waiting.keep(login, people, requests.failures.reportOf(context, crash), at)
                 }
             }
+            StartGuard.measure { store.expireCodes() }
             sendFailures()
             sendStarts()
         }
     }
 
-    private val starts by lazy { StartOutbox(context) }
+    private val starts get() = store.starts
 
     /** The playback starts the player could not tell, of an app that was closed too (#4327). */
     private fun sendStarts() {
@@ -505,7 +510,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 enterCasa(it)
             }).toString())
             "sair" -> {
+                // The phone stays in its Casa, whose access sends them.
+                val left = requests.leaveStarts()
                 account.signOut()
+                if (!deliveryWorker.isShutdown) deliveryWorker.execute(left)
                 pages.clear("conta:")
                 promise.resolve("{}")
             }
@@ -787,8 +795,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             StartGuard.measure {
                 StartIntent.read(body)?.let { intent ->
                     val report = PlaybackStarts.refused(reactApplicationContext, intent)
+                    val remember = store.refusedCode(report.getString("id"))
+                    val login = StartOutbox.login
                     failureWorker.execute {
-                        StartGuard.measure { starts.keep(report) }
+                        StartGuard.measure { remember() }
+                        StartGuard.measure { if (store.deviceToken() != null) starts.keep(report, login) }
                         sendStarts()
                     }
                 }
@@ -927,6 +938,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 }
                 if (action == "cache") {
                     promise.resolve(VideoCache.configure(reactApplicationContext, JSONObject(body ?: "{}")).toString())
+                    return@execute
+                }
+                if (action == "codigo-reproducao") {
+                    promise.resolve(store.latestCode(JSONObject(requireNotNull(body)).getString("person")).toString())
                     return@execute
                 }
                 if (action == "qualidade") {

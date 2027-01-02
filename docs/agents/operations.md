@@ -181,6 +181,22 @@ A meta da spec #4323 é que 95 dos últimos 100 inícios conclusivos de cada mod
 
 Um início entra na conta uns 5 minutos depois do último relatório dele. O som em sincronia não sai daqui: prova-se em testes controlados.
 
+## Comparar grupos de reproduções (#6270)
+
+Operações, em “Diagnóstico da reprodução”, faz as mesmas duas perguntas no navegador: a linha do tempo por código e os totais. As duas telas chamam `playbackReport` e recebem a mesma resposta (#6271).
+
+Na linha do tempo, `missing` com `termination` quer dizer que ninguém contou o fim. `cutOff` verdadeiro diz por quê: o app Android, a aba do site ou a página da TV fechou sem registrá-lo, e ninguém sabe a hora (#6308). Falso, olhe `silent` (#6328). Verdadeiro, o player parou de mandar relatórios há uns 5 minutos ou mais: pode ter sido interrompido, estar suspenso ou estar sem rede. Falso, ele mandou um há pouco. O Chromecast e o navegador de uma TV antiga só chegam a `silent`, e quem fechou de repente e não abriu de novo também.
+
+`node frontend/scripts/site-login.ts cohorts lasting [--mode <modo>] [--version <código>] [--route <rota>] [--opening start|resume|reopen] [--controls]` compara versões, rotas e Aberturas de qualquer máquina com login de administrador. Os valores aceitos estão em `packages/finder/playback-start.ts`, e a versão é o `code` de `app-version.json`. Ao ler a resposta:
+
+- Os `totals` são de `applied`, e não de `asked`. Os filtros em `dropped` foram soltos porque nenhum grupo com eles tinha reproduções bastantes. Um grupo vazio recebe a mesma resposta.
+- `mayOmit` vem em toda resposta: pode haver reproduções de `applied` fora dos `totals`, por serem de um grupo pequeno. Ele não diz se há.
+- Duas respostas só se comparam nas mesmas `weeks`. As semanas em `withheld` não tinham reproduções bastantes.
+- Cada contagem é arredondada para baixo, de 5 em 5, em cada parte somada, e `plays` é a soma delas.
+- `totals` nulo quer dizer que nenhuma semana pôde ser contada, e não que houve zero reproduções.
+- Uma semana entra 7 dias depois de acabar, e sai inteira quando o primeiro dia dela faz 30 dias: a resposta cobre de 14 a 21 dias. Para uma versão recém-lançada, use a linha do tempo de uma reprodução.
+- Um player anterior ao #6270 não manda a versão nem a reabertura: ele conta como início e só aparece sem `--version`.
+
 ## Faixas do arquivo (#3314)
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.

@@ -4,13 +4,19 @@ import {
   isOperationsNotice,
   isOperationsRefusal,
 } from '#/content/operations'
-import { readEvaluationPanel, readReplayJob } from '#/content/operations-page'
+import {
+  askPlaybackReport,
+  readEvaluationPanel,
+  readReplayJob,
+  type PlaybackQuestion,
+} from '#/content/operations-page'
 import { readPlatformKeyStatuses } from '#/content/platform-keys'
 import { readFlagsQueue } from '#/content/profile-reads'
 import { moderationSearch } from '#/content/moderation-search'
 import { FailuresSection } from '#/ui/failure-report-screen'
 import { FlagsQueue, Operations } from '#/ui/operations'
 import { AddonsSection } from '#/ui/operations-addons'
+import { DiagnosticSection } from '#/ui/operations-diagnostic'
 import { PlatformKeysSection } from '#/ui/operations-keys'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { SpeedSection } from '#/ui/operations-speed'
@@ -61,6 +67,8 @@ export const Route = createFileRoute('/_owner/operacoes')({
   component: OperationsPage,
 })
 
+const askQuestion = (data: PlaybackQuestion) => askPlaybackReport({ data })
+
 function OperationsPage() {
   const search = Route.useSearch()
   const { page, flags, households, failures, keys, speeds, addons } =
@@ -80,6 +88,7 @@ function OperationsPage() {
       />
       <FailuresSection failures={failures} />
       <SpeedSection speeds={speeds} />
+      <DiagnosticSection ask={askQuestion} />
       <FlagsQueue flags={flags} />
       <PlatformKeysSection
         keys={keys}

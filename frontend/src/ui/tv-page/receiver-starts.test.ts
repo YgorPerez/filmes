@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // A whole start on a Chromecast (#4328): the page that sends the title and the
 // receiver that plays it, each with its own clock and messages that take time
 // between them, joined as the server joins what the two told.
@@ -8,7 +9,9 @@ import {
   type CastStart,
   type StartReport,
 } from '@filmes/finder/playback-start'
+import app from '../../../../packages/finder/app-version.json'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { latestCode } from '@filmes/finder/playback-code'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import type { BrowserLink } from '../browser-link'
 import { castLink } from '../cast-link'
@@ -30,7 +33,7 @@ type Body = Record<string, unknown>
 type Told = Extract<StartReport, { mode: 'cast' }>
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   Object.defineProperty(navigator, 'webdriver', {
     value: false,
@@ -137,11 +140,10 @@ function casts({
     dress: () => undefined,
     request: request as typeof fetch,
   })
-  const toTv = cast.device.hears!
   cast.device.hears = (message) => {
     // Cast serializes at send time, dropping undefined fields on the wire.
     const sent = JSON.stringify(message)
-    setTimeout(() => toTv(JSON.parse(sent) as object), LAG)
+    setTimeout(() => on.hears(JSON.parse(sent) as object, 'sender'), LAG)
   }
   const accepted: BrowserLink[] = []
   const hand = sending(
@@ -326,8 +328,31 @@ test('stopping the TV while it waits is one cancellation, told before the grant 
   expect(asked.lastIndexOf('inicio')).toBeLessThan(asked.indexOf('sair'))
 })
 
+test.each(['ended', 'left'])(
+  'the Cast receiver reports %s once before closing the stage',
+  async (terminal) => {
+    const { send, run, video, film, told, on } = casts()
+    send()
+    await run(14000)
+    if (terminal === 'ended') {
+      film.paused = true
+      video.dispatchEvent(new Event('ended'))
+    } else on.event('shutdown')
+    await run(1000)
+    const endings = told
+      .filter((r) => r.from === 'receiver')
+      .flatMap(
+        (r) =>
+          r.timeline?.entries.filter(
+            (e) => e.type === 'ended' || e.type === 'left',
+          ) ?? [],
+      )
+    expect(endings.map((e) => e.type)).toEqual([terminal])
+  },
+)
+
 test('the next episode begins on the TV, which tells both halves exactly', async () => {
-  const { send, run, starts, on, last } = casts({
+  const { send, run, starts, on, last, told } = casts({
     resolver: ({ from, episode }) => ({
       status: 200,
       body: {
@@ -351,6 +376,8 @@ test('the next episode begins on the TV, which tells both halves exactly', async
   expect(first).toMatchObject({ trigger: 'tv-selected', verdict: 'passed' })
   expect(second).toMatchObject({ trigger: 'play', verdict: 'passed' })
   expect(second!.startByMs).toBe(second!.startMs)
+  expect((await latestCode('bruno'))?.code).toBe(told.at(-1)!.id)
+  expect(told.every(({ version }) => version === app.code)).toBe(true)
 })
 
 test('with only cinema recordings left there is no source, and the one she picks is a start of the TV', async () => {
@@ -396,4 +423,29 @@ test('a title from a page of before is told by the TV alone, and never judged', 
   on.hears({ type: 'title', code: 'one-time', film: 'tt9000101', position: 0 })
   await run(13_000)
   expect(starts()).toMatchObject([{ sender: false, receiver: true }])
+})
+
+test('a preparation retry keeps the sender code and starts timing at the receiver answer', async () => {
+  let pending = true
+  const { send, on, run, told, starts } = casts({
+    resolver: () =>
+      pending
+        ? {
+            status: 409,
+            body: { error: 'preparing', fileId: 'de', unknown: true },
+          }
+        : { status: 200, body: { url: 'https://link.example/1', next: 1 } },
+  })
+  send()
+  await run(12000)
+  pending = false
+  on.hears({ type: 'choose', value: 'Tentar novamente' })
+  await run(14000)
+  expect(starts()).toMatchObject([
+    { sender: true, receiver: true, verdict: 'passed' },
+  ])
+  expect(starts()[0]!.startMs).toBeLessThan(2000)
+  expect(starts()[0]!.startByMs).toBe(starts()[0]!.startMs)
+  const entries = told.findLast((r) => r.from === 'receiver')?.timeline?.entries
+  expect(entries?.filter((e) => e.type === 'started')).toHaveLength(2)
 })

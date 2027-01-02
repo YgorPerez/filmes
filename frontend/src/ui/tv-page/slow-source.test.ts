@@ -247,6 +247,7 @@ const answers: Record<string, (body: Body) => Answer> = {
           body: {
             ...found,
             url: found.fileId[0],
+            debridRef: 'fixture',
             sourceDetails: expectedFile ? (late ?? files) : files,
             more: !expectedFile && !!late,
             originalAudio: original,
@@ -448,6 +449,123 @@ test('says that the source was slow when the quality is the same', async () => {
   )
 })
 
+test('the copy that takes over is recorded as the one in use, at once', async () => {
+  const { on, runs } = await playing()
+  await runs(16)
+  expect(on()).toBe('b')
+  await viewing!.close()
+  const { entries } = [...started.values()].at(-1)!.timeline!
+  const types = entries.map(({ type }) => type)
+  expect(entries.filter(({ type }) => type === 'effective')).toMatchObject([
+    { file: 1 },
+    { file: 2 },
+  ])
+  expect(types.filter((type) => type === 'switch')).toHaveLength(1)
+  const [asks, enters] = ['requested', 'effective'].map(
+    (type) => entries[types.lastIndexOf(type as (typeof types)[number])]!.at,
+  )
+  expect(enters! - asks!).toBeLessThan(100)
+})
+
+/** Which file was asked for, which entered and which played, in order. */
+async function recorded(...types: string[]) {
+  await viewing!.close()
+  const { entries } = [...started.values()].at(-1)!.timeline!
+  return entries.flatMap((entry) =>
+    ['requested', 'switch', 'effective', ...types].includes(entry.type)
+      ? [`${entry.type} ${'file' in entry ? entry.file : ''}`.trim()]
+      : [],
+  )
+}
+
+const enters = (file: number) => [
+  `requested ${file}`,
+  'switch',
+  `effective ${file}`,
+]
+
+test.each([undefined, 'chromecast'] as const)(
+  'a rescue at the stop is recorded once (%s)',
+  async (client) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi', saveData: true },
+      deviceMemory: 4,
+    })
+    const film = await playing(20, client)
+    await film.runs(20)
+    await waitsForTheStop(film)
+    await film.runs(3)
+    expect(await recorded()).toEqual([
+      'requested 1',
+      'effective 1',
+      ...enters(2),
+    ])
+  },
+)
+
+test.each([1, 2])(
+  'a receiver with %i GiB records the file of a kept link once it enters',
+  async (deviceMemory) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' }, deviceMemory })
+    const film = await playing(20, 'chromecast')
+    await film.runs(20)
+    expect(reels.b).toBeUndefined()
+    film.reel().breaks()
+    await film.runs(6)
+    expect(film.on()).toBe('b')
+    expect(await recorded()).toEqual([
+      'requested 1',
+      'effective 1',
+      ...enters(2),
+    ])
+  },
+)
+
+test('a return to the better quality is recorded, and so is its undoing', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' }, deviceMemory: 4 })
+  files.splice(1, 1)
+  const film = await playing()
+  rates.a = 2
+  const plays = async (letter: string) => {
+    for (let i = 0; i < 600 && film.on() !== letter; i++) await film.runs(0.5)
+    expect(film.on()).toBe(letter)
+  }
+  await plays('c')
+  await plays('a')
+  await film.runs(10)
+  film.reel().rate = 0.5
+  await plays('c')
+  await film.runs(2)
+  expect(await recorded()).toEqual([
+    'requested 1',
+    'effective 1',
+    ...enters(2),
+    // The number is the file's: it keeps it when it comes back.
+    ...enters(1),
+    ...enters(2),
+  ])
+})
+
+test('a return trial that never took over is not recorded as used', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' }, deviceMemory: 4 })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  const first = reels.a
+  for (let i = 0; i < 200 && reels.a === first; i++) await film.runs(0.5)
+  expect(reels.a).not.toBe(first)
+  await film.runs(10)
+  expect(film.on()).toBe('c')
+  expect(await recorded('candidate')).toEqual([
+    'requested 1',
+    'effective 1',
+    'candidate 2',
+    ...enters(2),
+    'candidate 1',
+  ])
+})
+
 test('a recording never takes the place of the slow one (#4331)', async () => {
   const recordings = [file(2, 'b', 1080), file(3, 'c', 720)]
   files = [
@@ -537,7 +655,7 @@ test.each([
   async (language, expected) => {
     original = [language]
     rates.a = 2
-    const { on, runs, reel } = await playing()
+    const { on, runs, reel, viewing } = await playing()
     await runs(2)
     reel().breaks()
     await runs(4)
@@ -549,6 +667,11 @@ test.each([
     await runs(2)
     expect(on()).toBe(expected)
     expect(Object.keys(reels)).toEqual(expected === 'b' ? ['a', 'b'] : ['a'])
+    await viewing.close()
+    const entries = started.get('one')?.timeline?.entries
+    expect(entries?.filter((e) => e.type === 'candidate')).toMatchObject(
+      expected === 'b' ? [{ type: 'candidate', file: 2, route: 'debrid' }] : [],
+    )
   },
 )
 

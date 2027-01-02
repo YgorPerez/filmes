@@ -18,19 +18,24 @@ export type Got = { id: string; message: StartMessage }
 /** What measures the starts of one title, from when it opens to its end.
  * Without `got`, from a page of before, nobody knows when she asked for the
  * first film: its half goes alone, which is never judged. */
-export function receiverStarts(got: Got | undefined, send: SendStart) {
+export function receiverStarts(
+  got: Got | undefined,
+  send: SendStart,
+  advanced?: (code: string) => void,
+) {
   let first = true
   /** The starts that began here. */
   const own = new Set<string>()
 
   const half = (
-    { id, sample }: StartReport,
+    { id, sample, version }: StartReport,
     from: 'sender' | 'receiver',
     events: readonly StartEvent[],
     message: StartMessage,
   ): StartReport => ({
     id,
     sample,
+    ...(version && { version }),
     mode: 'cast',
     from,
     half: { events, got: [message] },
@@ -41,7 +46,10 @@ export function receiverStarts(got: Got | undefined, send: SendStart) {
       // A browser a test drives is no real start.
       const sample = navigator.webdriver ? 'controlled' : asked
       const id = (first && got?.id) || startId()
-      if (!first) own.add(id)
+      if (!first) {
+        own.add(id)
+        advanced?.(id)
+      }
       const messages = first && got ? { got: [got.message] } : {}
       first = false
       const mine = { events: [], ...messages }
@@ -53,8 +61,19 @@ export function receiverStarts(got: Got | undefined, send: SendStart) {
       if (!own.has(report.id) || !intent) return send(report)
       const here = { sent: intent.at, received: intent.at }
       const both = await Promise.all([
-        send(half(report, 'sender', [intent], here)),
-        send(half(report, 'receiver', events, here)),
+        send({
+          ...half(report, 'sender', [intent], here),
+          ...(report.timeline && {
+            timeline: {
+              day: report.timeline.day,
+              entries: [{ ...intent, at: 0, order: 1 }],
+            },
+          }),
+        }),
+        send({
+          ...half(report, 'receiver', events, here),
+          ...(report.timeline && { timeline: report.timeline }),
+        }),
       ])
       return !both.includes(false)
     },

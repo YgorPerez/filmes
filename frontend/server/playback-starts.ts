@@ -10,6 +10,7 @@
 // so a restart or the other container of a deploy goes on from it.
 import {
   closePlaybackStarts,
+  keepCutPlay,
   keepPlaybackStart,
   type ClosedStart,
   type Engine,
@@ -18,20 +19,24 @@ import {
 } from '@filmes/engine'
 import {
   castStartOutcome,
-  PLAYBACK_MODES,
   START_CONTROLS,
-  START_FAILURES,
-  START_SAMPLES,
-  START_STAGES,
-  START_TRIGGERS,
   startOutcome,
   type CastHalf,
   type CastStart,
   type CastStartOutcome,
+  type PlayOpening,
+  type PlayRoute,
   type StartEvent,
   type StartReport,
 } from '@filmes/finder/playback-start'
-import { MOST_TOLD } from '@filmes/finder/playback-start-report'
+import {
+  FURTHEST,
+  isCutBody,
+  isPlaybackCode,
+  isStartBody,
+} from '@filmes/finder/playback-start-report'
+
+export { isPlaybackCode }
 
 /** Longer than a TV takes to open its player, and than a debrid takes to
  * prepare a file. */
@@ -49,110 +54,10 @@ const MOST_OPEN = 1000
  * closes. */
 export const MOST_BYTES = 64 * 1024
 
-/** The latest moment a clock may say: past any date in milliseconds. */
-const FURTHEST = 1e15
 /** Times are kept in steps, rounded up so that 8,001 is not 8,000. */
 const STEP = 100
 /** Anything longer counts as this long. */
 const LONGEST = 3_600_000
-
-type Fields = Record<string, unknown>
-type Check = (value: unknown) => boolean
-
-const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const isTime: Check = (value) =>
-  typeof value === 'number' && Math.abs(value) <= FURTHEST
-const isFlag: Check = (value) => typeof value === 'boolean'
-const oneOf =
-  (list: readonly string[]): Check =>
-  (value) =>
-    typeof value === 'string' && list.includes(value)
-
-/** Whether `value` has all of `checks`, maybe some of `optional`, and nothing
- * else. */
-const has = (
-  value: unknown,
-  checks: Readonly<Record<string, Check>>,
-  optional: Readonly<Record<string, Check>> = {},
-): value is Fields =>
-  isFields(value) &&
-  Object.entries(checks).every(([name, check]) => check(value[name])) &&
-  Object.entries(value).every(([name, said]) =>
-    Object.hasOwn(checks, name)
-      ? true
-      : Object.hasOwn(optional, name) && optional[name]!(said),
-  )
-
-const listOf =
-  (check: Check): Check =>
-  (value) =>
-    Array.isArray(value) && value.length <= MOST_TOLD && value.every(check)
-
-/** What each event says besides its type and when. */
-const EVENTS: Readonly<
-  Record<StartEvent['type'], Readonly<Record<string, Check>>>
-> = {
-  started: { trigger: oneOf(START_TRIGGERS) },
-  stage: { stage: oneOf(START_STAGES), from: isTime },
-  firstByte: {},
-  decoderReady: {},
-  retry: {},
-  picture: { moving: isFlag },
-  sound: { state: oneOf(['playing', 'stopped', 'none', 'unknown']) },
-  pause: {},
-  seek: {},
-  change: {},
-  left: {},
-  ended: {},
-  failed: { why: oneOf(START_FAILURES) },
-  lost: {},
-  seen: {},
-}
-const isType = oneOf(Object.keys(EVENTS))
-const isEvent: Check = (value) =>
-  isFields(value) &&
-  isType(value.type) &&
-  has(value, {
-    type: isType,
-    at: isTime,
-    ...EVENTS[value.type as StartEvent['type']],
-  })
-
-const events = listOf(isEvent)
-const got = listOf((value) => has(value, { sent: isTime, received: isTime }))
-const doubtMs: Check = (value) =>
-  value === null || (isTime(value) && (value as number) >= 0)
-const HALVES: Readonly<Record<keyof CastStart, Check>> = {
-  sender: (value) => has(value, { events }, { got, doubtMs }),
-  receiver: (value) => has(value, { events }, { got }),
-}
-
-const HEAD = {
-  id: (value: unknown) =>
-    typeof value === 'string' && /^[\w-]{16,64}$/.test(value),
-  sample: oneOf(START_SAMPLES),
-}
-const isSide = oneOf(Object.keys(HALVES))
-const isWhole: Check = (value) =>
-  has(value, {
-    ...HEAD,
-    mode: (mode) => mode !== 'cast' && oneOf(PLAYBACK_MODES)(mode),
-    events,
-  })
-const isHalf: Check = (value) =>
-  isFields(value) &&
-  isSide(value.from) &&
-  has(value, {
-    ...HEAD,
-    mode: (mode) => mode === 'cast',
-    from: isSide,
-    half: HALVES[value.from as keyof CastStart],
-  })
-/** A report with every field it should have and no other: none could say who,
- * what or where. */
-const isReport = (value: unknown): value is StartReport =>
-  isWhole(value) || isHalf(value)
 
 const lastOf = ({ events, got = [] }: CastHalf) =>
   [...events.map(({ at }) => at), ...got.map((m) => m.received)].reduce(
@@ -160,17 +65,49 @@ const lastOf = ({ events, got = [] }: CastHalf) =>
     -FURTHEST,
   )
 
+const isStarted = (event: StartEvent) => event.type === 'started'
+const isSender = (report: StartReport) =>
+  report.mode === 'cast' && report.from === 'sender'
 const toldBy = (report: StartReport): CastHalf =>
   report.mode === 'cast' ? report.half : report
 
+/** What is kept of a report until its start closes. */
+type KeptReport = StartReport & { route?: PlayRoute }
+
+/** Where the film first played from, or where it was last asked for when it
+ * never did. */
+function routeOf({ timeline }: StartReport) {
+  const routes = (type: 'effective' | 'requested') =>
+    (timeline?.entries ?? []).flatMap((entry) =>
+      entry.type === type ? [entry.route] : [],
+    )
+  return routes('effective')[0] ?? routes('requested').at(-1)
+}
+
 function toldOf(report: StartReport): ToldStart {
   const told = toldBy(report)
+  const { timeline, ...legacy } = report
+  const control = report.sample !== 'real' && report.sample !== 'own-copy'
+  // A legacy Cast half can still identify a test. Keep the label alone
+  // (ordinal zero) so the other device cannot become a production play.
+  const labelOnly =
+    control && report.mode === 'cast' && isPlaybackCode(report.id)
   return {
     id: report.id,
     part: report.mode === 'cast' ? report.from : 'whole',
     events: told.events.length + (told.got?.length ?? 0),
     last: lastOf(told),
-    report: JSON.stringify(report),
+    report: JSON.stringify({ ...legacy, route: routeOf(report) }),
+    ...((timeline || labelOnly) && {
+      timeline: {
+        day: timeline?.day,
+        mode: report.mode,
+        sample: report.sample,
+        control,
+        ordinal: timeline?.entries.at(-1)?.order ?? 0,
+        entries: JSON.stringify(timeline?.entries ?? []),
+      },
+    }),
   }
 }
 
@@ -216,10 +153,26 @@ function sampleOf(reports: readonly StartReport[]) {
   return resumed ? 'resumed' : 'controlled'
 }
 
+/** How she opened it: what she did first, whatever she answered later. Of the
+ * two devices of a Cast only the sender knows. */
+function openingOf(reports: readonly StartReport[]): PlayOpening | null {
+  const asked = reports.find(
+    (report) => report.mode !== 'cast' || report.from === 'sender',
+  )
+  const intent = asked && toldBy(asked).events.find(isStarted)
+  if (!intent) return null
+  const { trigger } = intent
+  return trigger === 'resume' || trigger === 'reopen' ? trigger : 'start'
+}
+
 /** The row of a start, from the last report of each device that told it. A
  * test run on one of them is one on both. */
 function rowOf(told: readonly string[]): ClosedStart {
-  const reports = told.map((report) => JSON.parse(report) as StartReport)
+  const reports = told.map((report) => JSON.parse(report) as KeptReport)
+  // On a Cast, the TV is what plays.
+  const players = [...reports].sort(
+    (a, b) => Number(isSender(a)) - Number(isSender(b)),
+  )
   const { startMs, startByMs, cancelled, retries, stages, elapsed, ...judged } =
     outcomeOf(reports)
   // Nobody will tell the rest: what is not decided by now never is.
@@ -227,6 +180,9 @@ function rowOf(told: readonly string[]): ClosedStart {
     judged.verdict === 'undecided' ? UNMEASURED : judged
   return {
     mode: reports[0]!.mode,
+    version: players.find(({ version }) => version)?.version ?? null,
+    route: players.find(({ route }) => route)?.route ?? null,
+    opening: openingOf(reports),
     sample: sampleOf(reports),
     verdict,
     reason: reason ?? null,
@@ -263,13 +219,20 @@ function sourcesOf(engine: Engine, now: number) {
   }
   return sources
 }
-/** Whether `source` may tell of the start `id` now, this time counted. */
-function mayTell(engine: Engine, source: string, id: string, now: number) {
+/** Whether `source` may tell of the start `id` now, this time counted. None when
+ * it opens no start. */
+function mayTell(
+  engine: Engine,
+  source: string,
+  id: string | null,
+  now: number,
+) {
   const sources = sourcesOf(engine, now)
   const mine = sources.get(source) ?? { open: new Map(), told: 0, until: 0 }
   sources.set(source, mine)
   if (mine.until <= now) Object.assign(mine, { told: 0, until: now + MINUTE })
   if (++mine.told > MOST_TOLD_A_MINUTE) return false
+  if (id === null) return true
   if (!mine.open.has(id) && mine.open.size >= MOST_OPEN_EACH) return false
   mine.open.set(id, now + QUIET_MS)
   return true
@@ -284,14 +247,27 @@ export async function keepStart(
   source: string,
   now = Date.now(),
 ) {
-  if (!has(body, { start: isReport })) return 'invalid'
-  const told = toldOf(body.start as StartReport)
-  if (told.report.length > MOST_BYTES) return 'invalid'
+  if (!isStartBody(body)) return 'invalid'
+  const told = toldOf(body.start)
+  if (JSON.stringify(body).length > MOST_BYTES) return 'invalid'
   if (!mayTell(engine, source, told.id, now)) return 'busy'
   const kept = await engine.run(
-    keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN),
+    keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN, rowOf),
   )
+  if (kept.exitCode === 0 && kept.output === 'expired') return 'invalid'
   return kept.exitCode === 0 && !kept.output ? 'busy' : kept
+}
+
+/** Keeps that a play of `source` was cut off (#6308). Answers as `keepStart`. */
+export async function keepCut(
+  engine: Engine,
+  body: unknown,
+  source: string,
+  now = Date.now(),
+) {
+  if (!isCutBody(body)) return 'invalid'
+  if (!mayTell(engine, source, null, now)) return 'busy'
+  return engine.run(keepCutPlay(body.cut.id))
 }
 
 /** Lets whatever else the process was asked go first. */

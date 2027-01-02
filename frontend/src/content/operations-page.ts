@@ -1,5 +1,16 @@
-import type { Failure, KeptReport, PlatformOpens } from '@filmes/engine'
+import type {
+  CohortFilters,
+  Failure,
+  KeptReport,
+  PlatformOpens,
+  PlaybackCohort,
+} from '@filmes/engine'
 import { fixedInWords, LACK_WORDS } from '@filmes/engine/failure-words'
+import type {
+  PlaybackMode,
+  PlaybackTimeline,
+  StartSample,
+} from '@filmes/finder/playback-start'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
 import { ownerMiddleware, requireAdmin } from './owner'
@@ -97,6 +108,46 @@ export const readPageSpeeds = createServerFn({ method: 'GET' })
     requireAdmin(context.owner)
     const { appPageSpeeds } = await import('#/platform/operations')
     return appPageSpeeds()
+  })
+
+/** What the diagnostic asks: one play by its code, or the totals of many. */
+export type PlaybackQuestion = { controls: boolean } & (
+  | { code: string }
+  | { cohort: CohortFilters }
+)
+
+/** What one device told of a play: all of it, or its half of a Cast. */
+export type PlaybackPart = {
+  part: 'whole' | 'sender' | 'receiver'
+  mode: PlaybackMode
+  sample: StartSample
+  entries: PlaybackTimeline['entries']
+  gaps: readonly { from: number; to: number }[]
+  /** What nobody observed. It does not say that it did not happen. */
+  missing: readonly string[]
+  /** The app or the page closed with no end to tell. Without it, one with no
+   * end may still be open. */
+  cutOff: boolean
+  /** One with no end whose player stopped reporting, which proves no cut. */
+  silent: boolean
+}
+
+/** The restricted report's answer (`platform/playback-report.ts`). */
+export type PlaybackAnswer = {
+  status: number
+  parts?: readonly PlaybackPart[]
+  cohort?: PlaybackCohort
+  error?: string
+}
+
+/** Asks the restricted playback report (#6271). A POST, so the code is in no
+ * address; `playbackReport` decides who may ask and what is a question. */
+export const askPlaybackReport = createServerFn({ method: 'POST' })
+  .middleware([ownerMiddleware])
+  .validator((question: PlaybackQuestion) => question)
+  .handler(async ({ context, data }) => {
+    const { playbackAnswer } = await import('#/platform/playback-report')
+    return playbackAnswer(context.owner, data)
   })
 
 /** A number from an address; 0, which nothing has, for anything else. */
