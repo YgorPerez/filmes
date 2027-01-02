@@ -33,6 +33,14 @@ const dub = named('a', { speaks: 'en' })
 const dubLink = named('a', { speaks: 'en', link: true })
 const dead = named('e', { link: true, outcome: 'refused' })
 const lateHd = named('d', { heldBy: [1], takes: 1000 })
+/** The six that a play may try of those that name no language, and one more, which
+ * is in hers (#4864). */
+const untold = [
+  ...Array.from('ghijkl', (id) =>
+    named(id, { untold: true, heldBy: [], added: 'missing' }),
+  ),
+  named('m', { untold: true, heldBy: [], added: 'ready' }),
+]
 
 type Scene = Omit<Race, 'seed' | 'step' | 'accounts'>
 /** What plays, and by when. */
@@ -90,6 +98,22 @@ const SCENES: [string, Scene, Ends][] = [
     'a dubbed file plays at the end when an addon never answers',
     { prefers: true, addons: [{ at: 0, files: [dub, dead] }, { files: [] }] },
     { plays: 'a', by: SEARCH_MS },
+  ],
+  [
+    'after six files that name no language, a dubbed one plays before the seventh',
+    { prefers: true, addons: [{ at: 0, files: [...untold, dub] }] },
+    { plays: 'a', by: 9000 },
+  ],
+  [
+    'after those six, a file that names her language still plays before a dubbed one',
+    {
+      prefers: true,
+      addons: [
+        { at: 0, files: [...untold, dub] },
+        { at: 6000, files: [lateHd] },
+      ],
+    },
+    { plays: 'd', by: 7000 },
   ],
   [
     'a dubbed file that she picked plays before an original',

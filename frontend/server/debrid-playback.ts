@@ -3996,6 +3996,11 @@ async function resolveThrough(
     other ??= answer
     return true
   }
+  /** Whether the file may still play before one in another language: not one that the
+   * search for her language did not come to before its end (#4864). */
+  const mayBeHers = (file: Candidate) =>
+    isAsked(file, options) &&
+    !(other && new FileTrackChecks([file], options, search).missed(file))
   /** Nothing is added while a service downloads, nor once no account takes it. */
   const addsNone = () =>
     isDownloading ||
@@ -4090,7 +4095,7 @@ async function resolveThrough(
     for (const file of list.compatible)
       if (reserve?.isLate(list, file)) tried.delete(playbackFile(file))
       // One in another language is enough.
-      else if (other && !isAsked(file, options)) tried.add(playbackFile(file))
+      else if (other && !mayBeHers(file)) tried.add(playbackFile(file))
     const left = withoutTried(list, tried)
     const all = left && addsNone() ? readyOf(left, options, looks) : left
     if (!all) return undefined
@@ -4215,7 +4220,7 @@ async function resolveThrough(
   const reserve = serial
     ? new Reserve(
         time,
-        (file) => isAsked(file, options),
+        mayBeHers,
         ranked,
         openLow,
         // The play reads the whole list of the account before it adds there.
@@ -4380,8 +4385,7 @@ async function resolveThrough(
         // One in another language is not added in the place of hers.
         return (
           ready.length > 0 ||
-          (!isComing &&
-            left?.compatible.some((f) => isAsked(f, options)) === true)
+          (!isComing && left?.compatible.some(mayBeHers) === true)
         )
       }
       const open = (

@@ -44,6 +44,8 @@ export type RaceFile = {
   speaks: 'ja' | 'en' | 'none'
   /** The listing names its language, or the ranking assumed it. */
   assumed?: true
+  /** The listing says nothing of its language. */
+  untold?: true
   link?: true
   /** The accounts that have it. */
   heldBy: readonly number[]
@@ -101,7 +103,10 @@ export const filesOf = (race: Race): Found[] =>
 
 /** Whether the file plays for her, and every listing says so. */
 export const isGood = (file: RaceFile) =>
-  file.outcome === 'plays' && file.speaks === 'ja' && !file.assumed
+  file.outcome === 'plays' &&
+  file.speaks === 'ja' &&
+  !file.assumed &&
+  !file.untold
 
 /** A repeatable draw of numbers from 0 up to 1 (mulberry32). */
 function draws(seed: number) {
@@ -361,7 +366,7 @@ const streamOf = (
   hash: file.id.repeat(40),
   index: 0,
   filename: nameOf(file, race),
-  audio: [file.assumed ? 'ja' : file.speaks],
+  audio: file.untold ? [] : [file.assumed ? 'ja' : file.speaks],
   ...(file.assumed && { assumedAudio: true as const, ambiguousAudio: true }),
   resolution: file.height,
   seeds: 10,
