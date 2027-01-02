@@ -5738,7 +5738,8 @@ function useSource(
       before !== undefined && height !== undefined && height < before
         ? height
         : undefined
-    if (before && height && height > before) slow.current.restored(found.fileId)
+    if (before && height && height > before)
+      slow.current.restored(found.fileId, height)
     else slow.current.left(from.fileId!, lower, before)
     stopped.current = undefined
     change.current = NO_CHANGE

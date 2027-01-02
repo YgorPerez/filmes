@@ -10,10 +10,13 @@ import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import {
+  BufferSource,
   BufferTarget,
   EncodedAudioPacketSource,
   EncodedPacket,
   EncodedVideoPacketSource,
+  Input,
+  MATROSKA,
   MkvOutputFormat,
   Output,
 } from 'mediabunny'
@@ -1521,7 +1524,7 @@ function readsComparisons(connection: object) {
 
 /** A Matroska file with one picture and one voice, as most releases are:
  * without the edition, or without what says that the voice is the original. */
-async function untagged(lacks: 'edition' | 'original') {
+async function untagged(lacks: 'edition' | 'original', name?: string) {
   const target = new BufferTarget()
   const output = new Output({ format: new MkvOutputFormat(), target })
   const picture = new EncodedVideoPacketSource('vp8')
@@ -1529,6 +1532,7 @@ async function untagged(lacks: 'edition' | 'original') {
   output.addVideoTrack(picture)
   output.addAudioTrack(voice, {
     languageCode: 'por',
+    name,
     disposition: { original: lacks !== 'original' },
   })
   if (lacks !== 'edition') output.setMetadataTags({ raw: { EDITION: 'one' } })
@@ -1563,19 +1567,28 @@ function servesRanges(media: Uint8Array) {
 }
 
 /** The elements say what they read, as the real reader asks. */
-function addressed(reel: Reel, letter: string) {
+function addressed(reel: Reel, letter: string, host = 'https://link.example/') {
   const { video } = reel
   Object.defineProperty(video, 'currentSrc', {
-    value: 'https://link.example/' + letter,
+    value: host + letter,
   })
   reel.paused = letter !== 'a'
   video.play = async () => void (reel.paused = false)
   video.pause = () => void (reel.paused = true)
 }
 
+/** The element plays at `speed`. */
+function plays(reel: Reel, speed: number) {
+  reel.video.playbackRate = speed
+  reel.speed = speed
+}
+
 /** Plays until the film of a slow file gave way. Gives the seconds of film it
  * lost, and checks that only one of the two is ever heard. */
-async function untilItGivesWay(session: Awaited<ReturnType<typeof playing>>) {
+async function untilItGivesWay(
+  session: Awaited<ReturnType<typeof playing>>,
+  speed = 1,
+) {
   const first = session.reel()
   const began = first.at
   let looks = 0
@@ -1589,7 +1602,7 @@ async function untilItGivesWay(session: Awaited<ReturnType<typeof playing>>) {
     // One that opens is only paused: what compares it turns its sound off.
     expect(!copy || copy.paused || copy.video.muted).toBe(true)
   }
-  const stood = looks / 2 - (first.at - began)
+  const stood = looks / 2 - (first.at - began) / speed
   // The page shows the one that plays now.
   await session.runs(0.5)
   return { stood, copy: copy!, first }
@@ -1739,6 +1752,157 @@ it('a stop that leaves a sliver of film in the buffer is a stop', async () => {
   await session.runs(1.5)
   expect(session.file()).toBe('c')
 })
+
+it.each([
+  ['Comentário do diretor', 'commentary'],
+  ['Dual Audio', 'original'],
+])('a voice named %s is read as %s without an edition', async (name, role) => {
+  const { decodeWindow } = await import('./decode-alignment')
+  const media = await untagged('edition', name)
+  const input = new Input({
+    formats: [MATROSKA],
+    source: new BufferSource(media),
+  })
+  expect(await decodeWindow(input, 0)).toEqual({
+    edition: '',
+    language: 'pt',
+    role,
+    captions: null,
+    samples: [],
+  })
+})
+
+/** The production rule for what may be compared, with evidence that only the
+ * `film` or nobody gives when it is not complete. */
+function comparesWith(proves: 'both' | 'film' | 'none') {
+  const read = props.readAlignment!
+  const compare = vi
+    .spyOn(props, 'readAlignment')
+    .mockImplementation(async (video, at, signal) => {
+      if (proves === 'none' || (proves === 'film' && video.muted)) return null
+      return read(video, at, signal)
+    })
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({ type: 'wifi' })
+  return compare
+}
+
+/** As `addressed`, with a copy that plays from memory, as HLS does. */
+function fromMemory(reel: Reel, letter: string) {
+  addressed(reel, letter, letter === 'a' ? undefined : 'blob:https://finder/')
+}
+
+it.each([
+  ['a film with no evidence and a copy from memory', 'none', true, 1, 0.5],
+  ['a copy from memory', 'both', true, 1, 0.5],
+  ['a copy at one and a half times the speed', 'none', false, 1.5, 0.75],
+  ['evidence in the film alone', 'film', false, 1, 0.5],
+  ['evidence in the film alone, a little slow', 'film', false, 1, 0.9],
+] as const)(
+  'with %s the ready copy is there for the actual stop',
+  async (_, proves, memory, speed, rate) => {
+    comparesWith(proves)
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    const session = await playing(
+      rate,
+      rate === 0.9 ? 8 : 20 * speed,
+      false,
+      undefined,
+      memory ? fromMemory : addressed,
+    )
+    plays(session.reel(), speed)
+    const { stood } = await untilItGivesWay(session, speed)
+    expect(session.file()).toBe('c')
+    expect(stood).toBeLessThanOrEqual(0.5)
+    expect(expected()).toEqual(['c'])
+    expect(slowSteps()).not.toContain('kept')
+  },
+)
+
+it.each(['edition', 'commentary'])(
+  'comes back to the copy that proved nothing when the others are of another %s',
+  async (reason) => {
+    const read = props.readAlignment!
+    const compare = comparesWith('both')
+    compare.mockImplementation(async (video, at, signal) => {
+      const evidence = (await read(video, at, signal))!
+      if (!video.muted) return evidence
+      if (video.currentSrc.endsWith('b')) return null
+      if (reason === 'edition') evidence.edition += '-other'
+      else evidence.role = 'commentary'
+      return evidence
+    })
+    files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 720)]
+    const session = await playing(0.5, 30, false, undefined, addressed)
+    const { stood } = await untilItGivesWay(session)
+    expect(session.file()).toBe('b')
+    expect(expected().slice(0, 3)).toEqual(['b', 'c', 'b'])
+    expect(stood).toBeLessThanOrEqual(0.5)
+  },
+)
+
+it.each([10, 30, 60])(
+  'a return that holds for %i s and falls again is not repeated at once',
+  async (good) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    const session = await playing()
+    session.rates.a = 2
+    const changes: number[] = []
+    let on = 'a'
+    let since = 0
+    for (let look = 0; look < 1200; look++) {
+      await session.runs(0.5)
+      const now = session.file()!
+      if (now !== on) {
+        changes.push(look / 2)
+        on = now
+        since = look
+      }
+      // The link of 1080p falls again a while after it took over.
+      if (on === 'a' && changes.length && look - since >= good * 2)
+        session.reel().rate = 0.5
+    }
+    expect(changes.length).toBeGreaterThan(1)
+    expect(changes.length).toBeLessThanOrEqual(3)
+    expect(on).toBe('c')
+    // A long recovery still brings it back.
+    for (let i = 0; i < 1400 && session.file() === 'c'; i++)
+      await session.runs(0.5)
+    expect(session.file()).toBe('a')
+  },
+)
+
+it.each([
+  [1.2, 107],
+  [1.3, 156],
+])(
+  'a waiting copy leaves the network to a film that recovers at %d times its speed',
+  async (recovers, alone) => {
+    comparesWith('none')
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    const session = await playing(0.5, 20, false, undefined, addressed)
+    const film = session.reel()
+    const began = film.at
+    let waited = false
+    for (let look = 0; look < 1000; look++) {
+      const link = look < 36 ? 0.5 : recovers
+      const copy = session.candidate()
+      // Both read: the network halves, and 720p takes a quarter of the bytes.
+      const both = copy !== undefined && copy.video.preload !== 'metadata'
+      film.rate = both ? link / 2 : link
+      session.rates.c = link * 2
+      if (copy) copy.rate = both ? link * 2 : link * 4
+      waited ||= copy !== undefined
+      await session.runs(0.5)
+    }
+    expect(waited).toBe(true)
+    expect(session.file()).toBe('a')
+    expect(film.at - began).toBeCloseTo(500, 0)
+    expect(film.end - film.at).toBeGreaterThan(alone - 15)
+    expect(session.beside()).toBeUndefined()
+  },
+)
 
 it('retries the same descent on a second drain after Wi-Fi returns', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
@@ -1925,7 +2089,15 @@ it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
         if (reason === 'unknown') return null
         if (reason === 'edition') evidence.edition += '-other'
         if (reason === 'scene') evidence.samples[1]!.luma = 'ff'.repeat(48)
-        if (reason === 'speech') evidence.samples[1]!.pcm = 'ff'.repeat(64)
+        if (reason === 'speech') {
+          const wrong = 'ff'.repeat(64)
+          const [first, second] = evidence.samples
+          const offset = (second!.ms - first!.ms) * 8 * 4
+          const pcm = evidence.continuousPcm!
+          second!.pcm = wrong
+          evidence.continuousPcm =
+            pcm.slice(0, offset) + wrong + pcm.slice(offset + wrong.length)
+        }
         if (reason === 'commentary') evidence.role = 'commentary'
         if (reason === 'captions')
           evidence.captions = controls.captions.captions
@@ -1948,7 +2120,8 @@ it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
     expect(signals.every((signal) => signal.aborted)).toBe(true)
     expect(previews).toHaveLength(2)
     expect(previews.every((video) => video.muted)).toBe(true)
-    expect(session.beside()).toBeUndefined()
+    // One that only proved nothing is there for the actual stop.
+    expect(session.beside()).toBe(reason === 'unknown' ? 'c' : undefined)
     expect(session.reel().video).toBe(foreground)
     expect(foreground.muted).toBe(false)
     expect(session.reel().at).toBe(67)

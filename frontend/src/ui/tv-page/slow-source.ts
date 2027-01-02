@@ -327,7 +327,7 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = ready.file.detail.resolution ?? 0
     const lower = to > 0 && to < from
-    if (to > from) this._slow.restored(ready.detail.fileId)
+    if (to > from) this._slow.restored(ready.detail.fileId, to)
     else this.rescued(film, ready.file, voice, from)
     this._of.takes(
       ready,

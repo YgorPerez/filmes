@@ -9,7 +9,7 @@ import {
   type InputAudioTrack,
   type InputVideoTrack,
 } from 'mediabunny'
-import { audioRole } from '@filmes/finder/audio-role'
+import { audioRole, isAside } from '@filmes/finder/audio-role'
 import { languageBase } from '@filmes/finder/language-lists'
 import { isMetered, onWifi } from '@filmes/finder/playback-outcome'
 import type { PreviewEvidence } from '@filmes/finder/slow-file'
@@ -91,13 +91,14 @@ async function samplesOf(track: InputAudioTrack, start: number) {
   return points
 }
 
+/** What a file says of itself in the header is there even when its pictures
+ * and sound cannot be compared: `samples` is empty then. */
 export async function decodeWindow(
   input: Input,
   at: number,
 ): Promise<PreviewEvidence | null> {
   const tags = (await input.getMetadataTags()).raw
-  const edition = tags?.EDITION
-  if (typeof edition !== 'string' || !edition.trim()) return null
+  const edition = typeof tags?.EDITION === 'string' ? tags.EDITION.trim() : ''
   const tracks = await input.getAudioTracks()
   const videos = await input.getVideoTracks()
   const [audio] = tracks
@@ -113,17 +114,22 @@ export async function decodeWindow(
     (await input.getFormat()) === MP4
       ? tags?.AUDIO_ROLE === 'original'
       : disposition.original
-  if (!original || audioRole({ language, disposition, name }) !== 'main')
-    return null
+  const kind = audioRole({ language, disposition, name })
+  const said: PreviewEvidence = {
+    edition,
+    language,
+    role: isAside({ role: kind }) ? kind : original ? 'original' : '',
+    captions: null,
+    samples: [],
+  }
+  if (!edition || !original || kind !== 'main') return said
   const start = at / 1000
   const picturesAt = await pictures(video, start)
-  if (picturesAt.length < 3) return null
+  if (picturesAt.length < 3) return said
   const points = await samplesOf(audio, Math.max(0, start - 0.25))
-  if (!points) return null
+  if (!points) return said
   const decoded = decodedSamples(picturesAt, points)
-  return decoded
-    ? { edition, language, role: 'original', captions: null, ...decoded }
-    : null
+  return { ...said, ...decoded }
 }
 
 export function decodedSamples(

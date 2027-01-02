@@ -16,7 +16,6 @@ import {
   heldTo,
   holdReading,
   readingRests,
-  recoveryDelay,
 } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
 import { PICK_FILE_LIMIT_MS, PICK_SILENT_LIMIT_MS } from './player-pick.ts'
@@ -87,6 +86,10 @@ function constrainedDevice() {
 
 const comparisonsAllowed = () => onWifi() && !isMetered()
 
+/** A return that lasts this long ended the trouble. One that falls before it
+ * failed, and no other begins for as long. */
+const STEADY_MS = 600_000
+
 /** What a play knows of its slow files. */
 export class SlowFiles {
   readonly watch: SlowFileWatch
@@ -106,6 +109,22 @@ export class SlowFiles {
   readonly lastTrial = new Map<number, string>()
   private attemptedHeight = 0
   private afterFailure = 0
+  /** The last return to a higher quality, until it lasted or fell. */
+  private risen?: { at: number; height?: number }
+
+  /** One that fell counts as a failed trial, and as more than one: she saw
+   * both changes. */
+  private settle(now: number, fell: boolean) {
+    const { risen } = this
+    if (!risen) return
+    if (now - risen.at >= STEADY_MS) this.delay = 0
+    else if (!fell) return
+    else {
+      this.delay = Math.max(STEADY_MS, this.delay * 2)
+      this.retryAt = now + this.delay
+    }
+    this.risen = undefined
+  }
 
   restore(
     now: number,
@@ -114,6 +133,8 @@ export class SlowFiles {
     height?: number,
     eligible?: readonly SourceDetail[],
   ) {
+    // A film that stopped went down by the search, which says nothing here.
+    this.settle(now, Boolean(height && height < (this.risen?.height ?? 0)))
     const network =
       automatic && comparisonsAllowed() ? browserNetwork() : undefined
     if (!this.watch.headroom(now, film, network) || now < this.retryAt) return
@@ -131,15 +152,19 @@ export class SlowFiles {
 
   restoreFailed(now: number, exhausted = this.attemptedHeight) {
     this.afterFailure = exhausted
-    this.delay = recoveryDelay(this.delay)
+    this.delay = Math.min(
+      Math.max(STEADY_MS, this.delay),
+      this.delay ? this.delay * 2 : ENOUGH_MS,
+    )
     this.retryAt = now + WINDOW_MS * 2 + this.delay
     this.watch.again()
   }
 
-  restored(file?: string) {
+  /** The return took over. What failed before still counts until it lasts. */
+  restored(file?: string, height?: number, now = performance.now()) {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
-    this.delay = this.retryAt = 0
+    this.risen = { at: now, height }
     this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
@@ -149,6 +174,8 @@ export class SlowFiles {
   picked() {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
+    // What she picks next says nothing of the return.
+    this.risen = undefined
     this.kept = undefined
     this.previous = undefined
     this.watch.again()
@@ -165,6 +192,7 @@ export class SlowFiles {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
     this.delay = this.retryAt = 0
+    this.risen = undefined
     this.watch.clear()
     this.files.clear()
     this.kept = undefined
@@ -246,7 +274,13 @@ export class SlowFiles {
 
   /** The play goes on from another file, `lower` when it is of a quality
    * below. */
-  left(file: string | undefined, lower?: number, previous?: number) {
+  left(
+    file: string | undefined,
+    lower?: number,
+    previous?: number,
+    now = performance.now(),
+  ) {
+    this.settle(now, lower !== undefined)
     if (file) this.files.add(file)
     this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower
@@ -284,9 +318,10 @@ type Trial<F, S> = {
   /** It holds too little from where the film is. */
   lacks?: boolean
   /** It is ready and nothing can prove the same scene: silent and paused until
-   * the film really stops. `compared`: the film's own file gave no evidence,
-   * and would give none again. */
-  standby?: { compared: boolean; rests: boolean }
+   * the film really stops. `compared`: one of the two gave no evidence, and
+   * would give none again. `reads`: up to where, in ms, and since when; none
+   * while it rests and leaves the network to the film. */
+  standby?: { compared: boolean; reads?: { goal: number; since: number } }
 }
 
 export type SlowChangeOf<F extends SourceDetail, S> = {
@@ -368,6 +403,10 @@ export class SlowChange<F extends SourceDetail, S> {
   private tried = 0
   /** The quality below, once it has its turn: no other comes after it. */
   private down?: number
+  /** Ready and valid, but with nothing to prove the scene. It has the last turn
+   * if no other could be compared. */
+  private spare?: F
+  private last?: F
   private readonly mismatches = new Set<string | undefined>()
   /** A pending peer may still win. Expired links only return in a new comparison. */
   private readonly expired = new Set<string | undefined>()
@@ -574,7 +613,9 @@ export class SlowChange<F extends SourceDetail, S> {
   private next(height?: number) {
     if (this.refused) return
     const asked = [this.trial, ...this.links].map((each) => each?.file.fileId)
-    const files = ofQuality(this.of.files(), height, this.of.voice)
+    const files = ofQuality(this.of.files(), height, this.of.voice).filter(
+      ({ fileId }) => !this.last || fileId === this.last.fileId,
+    )
     const last =
       this.of.restoring && height ? this.of.lastTrial?.get(height) : undefined
     const start = last ? files.findIndex((file) => file.fileId === last) + 1 : 0
@@ -753,6 +794,19 @@ export class SlowChange<F extends SourceDetail, S> {
     return this.of.restoring ? this.end('alignment') : this.mismatch(trial)
   }
 
+  /** The film may be compared, and this file gives nothing to do it with: that
+   * tells nothing against it. While there is time another has its turn first. */
+  private unproven(trial: Trial<F, S>, video: HTMLVideoElement) {
+    if (this.of.restoring) return this.mismatch(trial)
+    const other =
+      this.turns > 0 &&
+      (this.line.length > 0 || this.next(this.height) !== undefined)
+    if (!this.time.fits() || !(other || this.mayGoDown))
+      return this.unprovable(trial, video, true)
+    this.spare ??= trial.file
+    this.mismatch(trial)
+  }
+
   /** The change cannot be proved with the film in play. An upgrade waits for a
    * later comparison. Below a slow film the ready file is its recovery. */
   private unprovable(
@@ -765,13 +819,21 @@ export class SlowChange<F extends SourceDetail, S> {
     trial.alignment = undefined
     trial.muted ??= video.muted
     video.muted = true
-    trial.standby ??= { compared, rests: false }
-    trial.standby.compared ||= compared
+    if (trial.standby) trial.standby.compared ||= compared
+    else {
+      trial.standby = { compared, reads: this.reading(this.film!) }
+      this.comparison.clear()
+    }
     this.dropLinks()
   }
 
-  /** The ready file keeps enough for when the film stops, and reads no more
-   * than that: the network is the film's. */
+  private reading({ at, held, speed }: FilmLook) {
+    return { goal: at + held + 2 * ENOUGH_MS * speed, since: this.now }
+  }
+
+  /** The ready file keeps enough for when the film stops. It reads up to a
+   * goal and rests: only then does the film show its own pace, and only a film
+   * that loses it again has the file read more. */
   private standBy(
     trial: Trial<F, S>,
     video: HTMLVideoElement,
@@ -779,16 +841,35 @@ export class SlowChange<F extends SourceDetail, S> {
     { film, dry, stalled }: { film: FilmLook; dry: boolean; stalled: boolean },
   ) {
     const { at, held, speed } = film
-    this.comparison.look(this.now, at + held)
+    const { comparison, now } = this
+    comparison.look(now, at + held)
+    const pace = comparison.rate(now)
+    const arrives =
+      pace === undefined
+        ? undefined
+        : Math.min(pace, comparison.rate(now, WINDOW_MS / 2)!) >= speed
     // Another would be there in time if the film were to fall behind again.
-    if (held >= OPENS_MS * speed && this.comparison.surplus(this.now, speed))
-      return this.end('recovered')
+    if (arrives && held >= OPENS_MS * speed) return this.end('recovered')
     if (video.seeking) return
     const until = heldTo(video)
-    const spare = until - (at + held)
-    standby.rests = spare >= (standby.rests ? 1 : 2) * ENOUGH_MS
-    const waits = standby.rests || this.first.waits
+    const { reads } = standby
+    if (reads) {
+      // A browser may hold no more than it has. One let go a moment ago takes a
+      // while to begin again.
+      const full = now - reads.since >= BEHIND_MS && readingRests(video)
+      if (until >= reads.goal || full) {
+        standby.reads = undefined
+        comparison.clear()
+      }
+    } else if (
+      (dry || arrives === false) &&
+      until - (at + held) < ENOUGH_MS * speed
+    )
+      standby.reads = this.reading(film)
+    const waits = !standby.reads || this.first.waits
     holdReading(video, waits)
+    // What it holds is behind a film that goes well: a seek would read again.
+    if (waits && !dry && until <= at) return
     const behind = at - video.currentTime * 1000
     // The film went past what it holds, or the browser reads no further from
     // where the file stands.
@@ -825,8 +906,14 @@ export class SlowChange<F extends SourceDetail, S> {
       if (
         !video.requestVideoFrameCallback ||
         source.read.allowed?.(video, at) === false
-      )
-        return this.mismatch(trial)
+      ) {
+        // One that only holds too little may be compared once it read more.
+        const short = heldTo(video) - at < ENOUGH_MS * (this.film?.speed ?? 1)
+        return short || trial.standby
+          ? this.unprovable(trial, video, false)
+          : this.unproven(trial, video)
+      }
+      if (trial.standby) holdReading(video, false)
       trial.standby = undefined
       trial.muted ??= video.muted
       if (!trial.alignment) {
@@ -857,6 +944,7 @@ export class SlowChange<F extends SourceDetail, S> {
       const aligned = trial.alignment.promote(source)
       if (aligned === undefined) return
       if (aligned === 'mismatch') return this.mismatch(trial)
+      if (aligned === 'unproven') return this.unproven(trial, video)
       if (!aligned) return this.unprovable(trial, video, true)
     }
     this.finish()
@@ -994,8 +1082,14 @@ export class SlowChange<F extends SourceDetail, S> {
   private goDown() {
     this.trial?.stop.abort()
     this.trial = undefined
-    const { lower } = this
+    const { spare } = this
+    const lower = this.lower ?? spare?.resolution
     if (lower === undefined) return this.end()
+    if (this.lower === undefined) {
+      this.last = spare
+      this.spare = undefined
+      this.mismatches.delete(spare?.fileId)
+    }
     this.dropLinks(({ file }) => file.resolution !== lower)
     this.ahead = undefined
     this.first.again()

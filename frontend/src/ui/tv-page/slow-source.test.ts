@@ -910,14 +910,40 @@ test('a quality that stays slow is tried again less and less often', async () =>
   expect(film.on()).toBe('c')
   const waits = opened.slice(1).map((at, i) => at - opened[i]!)
   expect(opened.length).toBeGreaterThan(1)
-  expect(opened.length).toBeLessThanOrEqual(7)
-  // The same steps as on the site, up to the longest one.
-  expect(waits[1]!).toBeGreaterThan(waits[0]!)
-  expect(waits.at(-1)!).toBeGreaterThanOrEqual(waits[1]!)
+  expect(opened.length).toBeLessThanOrEqual(6)
+  expect(waits).toEqual(waits.toSorted((a, b) => a - b))
+  expect(new Set(waits).size).toBe(waits.length)
   rates.a = 2
-  await film.runs(80)
+  await film.runs(200)
   expect(film.on()).toBe('a')
 })
+
+test.each([10, 30, 60])(
+  'a return that holds for %i s and falls again changes no more than before',
+  async (good) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files.splice(1, 1)
+    const film = await playing()
+    rates.a = 2
+    let changes = 0
+    let on = film.on()
+    let since = 0
+    for (let look = 0; look < 1200; look++) {
+      await film.runs(0.5)
+      if (film.on() !== on) {
+        changes++
+        on = film.on()
+        since = look
+      }
+      if (on === 'a' && changes && look - since >= good * 2)
+        film.reel().rate = 0.5
+    }
+    expect(changes).toBe(3)
+    expect(on).toBe('c')
+    for (let i = 0; i < 1400 && film.on() === 'c'; i++) await film.runs(0.5)
+    expect(film.on()).toBe('a')
+  },
+)
 
 test('a fixed TV quality never borrows a lower link', async () => {
   const film = {
