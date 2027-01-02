@@ -132,6 +132,10 @@ export class SlowFiles {
   private idle = { times: 0, until: 0 }
   /** How many times each file was opened beside the film. */
   private readonly opened = new Map<string, number>()
+  /** Those whose link expired as they waited, and may have another. */
+  private readonly renewed = new Set<string>()
+  /** The last look at the film. */
+  private film?: FilmLook
   /** The last return to a higher quality, until it lasted or fell. */
   private risen?: { at: number; height?: number }
 
@@ -209,18 +213,50 @@ export class SlowFiles {
 
   /** Whether the next search waits. Never for a film about to run out: another
    * has to be there by then. */
-  waits(now: number, { held, speed }: FilmLook) {
+  waits(now: number, film: FilmLook) {
+    return now < this.idle.until && !this.runsOut(film)
+  }
+
+  private runsOut({ held, speed }: FilmLook) {
     const loses = Math.max(0, speed - this.watch.rate)
-    return now < this.idle.until && held > loses * READY_MS
+    return held <= loses * READY_MS
+  }
+
+  sees(film: FilmLook) {
+    this.film = film
   }
 
   opens(file: string) {
     this.opened.set(file, (this.opened.get(file) ?? 0) + 1)
   }
 
-  /** On a network she pays for, a file opened twice in a play did not help. */
-  mayOpen(file: string) {
-    return !isMetered() || (this.opened.get(file) ?? 0) < METERED_OPENS
+  /** She paused or jumped as `file` opened, which says nothing of it: that one
+   * does not count. */
+  interrupts(file: string) {
+    this.opened.set(file, Math.max(0, (this.opened.get(file) ?? 0) - 1))
+  }
+
+  /** On a network she pays for, a file opened twice in a play did not help, and
+   * opens no more: unless no other is left for a film about to run out. */
+  openable<F extends SourceDetail>(files: F[]) {
+    if (!isMetered()) return files
+    const left = files.filter(
+      ({ fileId = '' }) => (this.opened.get(fileId) ?? 0) < METERED_OPENS,
+    )
+    const needs = !left.length && this.film && this.runsOut(this.film)
+    return needs ? files : left
+  }
+
+  /** The link of a file that waited expired. Whether another is asked for:
+   * once, after the files that did not lose theirs. */
+  renews(file: string) {
+    if (this.renewed.has(file)) return false
+    this.renewed.add(file)
+    return true
+  }
+
+  isRenewed(file?: string) {
+    return this.renewed.has(file ?? '')
   }
 
   restoreFailed(now: number, exhausted = this.attemptedHeight) {
@@ -269,6 +305,8 @@ export class SlowFiles {
     this.forgetRises()
     this.idle = { times: 0, until: 0 }
     this.opened.clear()
+    this.renewed.clear()
+    this.film = undefined
     this.risen = undefined
     this.watch.clear()
     this.files.clear()
@@ -366,8 +404,17 @@ export class SlowFiles {
 
 /** A decoder or network error after the preview had a picture. */
 export class PreviewError extends Error {
-  constructor(readonly code: number) {
+  /** `rested`: it was ready, and waited for the film to need it. */
+  constructor(
+    readonly code: number,
+    private readonly rested = false,
+  ) {
     super()
+  }
+  /** What had its picture and then waited lost its link, whether the browser
+   * calls it the network or a source that it cannot open. */
+  get isExpired() {
+    return this.rested && (this.code === 2 || this.code === 4)
   }
 }
 
@@ -559,6 +606,11 @@ export class SlowChange<F extends SourceDetail, S> {
   /** It is there, and the film does without it. */
   get parked() {
     return Boolean(this.trial?.standby?.parked)
+  }
+
+  /** The file that opens, and is not ready yet. */
+  get opening() {
+    return this.holds ? undefined : this.trial?.file
   }
 
   private finish() {
@@ -917,9 +969,9 @@ export class SlowChange<F extends SourceDetail, S> {
   }
 
   /** One that cannot play, as the browser said: no use as a reserve either. */
-  private broke({ element, alignment }: Trial<F, S>) {
+  private broke({ element, alignment, standby }: Trial<F, S>) {
     if (element?.error || alignment?.rejected)
-      return new PreviewError(element?.error?.code ?? 0)
+      return new PreviewError(element?.error?.code ?? 0, Boolean(standby))
   }
 
   private refusal(trial: Trial<F, S>, video: HTMLVideoElement, at: number) {
