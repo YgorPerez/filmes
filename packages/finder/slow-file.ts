@@ -111,7 +111,7 @@ export class KeptFile {
 
 /** How fast a film arrives, by where what is held of it ends: ms of film a
  * ms. */
-class FilmPace {
+export class FilmPace {
   private looks: { now: number; end: number }[] = []
 
   private readonly window: number
@@ -131,6 +131,13 @@ class FilmPace {
     if (last && end < last.end) looks.length = 0
     looks.push({ now, end })
     while (looks.length > 1 && looks[1]!.now <= now - this.window) looks.shift()
+  }
+
+  surplus(now: number, speed: number) {
+    return (
+      (this.rate(now) ?? 0) >= speed * 1.25 &&
+      (this.rate(now, this.window / 2) ?? 0) >= speed * 1.25
+    )
   }
 
   /** Since `ago`, or none before the whole window was seen. */
@@ -160,23 +167,21 @@ export class SlowFileWatch {
   private warned = false
   private ready = READY_MS
   private readonly constrained: boolean
-  private since?: number
+  private since?: { network: string; at: number }
 
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
-  headroom(now: number, { held, left, speed }: FilmLook) {
-    const rate = this.pace.rate(now)
+  headroom(now: number, { held, left, speed }: FilmLook, network?: string) {
     if (
-      rate === undefined ||
-      rate < speed * 1.25 ||
-      this.pace.rate(now, WINDOW_MS / 2)! < speed * 1.25 ||
+      !network ||
+      !this.pace.surplus(now, speed) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined
       return false
     }
-    this.since ??= now
-    return now - this.since >= WINDOW_MS && held >= READY_MS * speed
+    if (this.since?.network !== network) this.since = { network, at: now }
+    return now - this.since.at >= WINDOW_MS && held >= READY_MS * speed
   }
 
   /** The pace the file had when it was last found slow. */
@@ -201,10 +206,10 @@ export class SlowFileWatch {
     this.rate = 0
   }
 
-  again() {
+  again(waitForRecovery = false) {
     this.since = undefined
     this.last = undefined
-    this.warned = false
+    this.warned = waitForRecovery
     this.pace.clear()
   }
 
@@ -271,6 +276,11 @@ export class FilmTime {
       this.rate = Math.max(whole, this.pace.rate(now, WINDOW_MS / 2)!)
   }
 
+  /** What was seen says nothing of how it arrives now. */
+  again() {
+    this.pace.clear()
+  }
+
   /** It stopped while others were tried: the quality below has its turn. One
    * that stood from the start still has a first try at its own. */
   get stopped() {
@@ -316,6 +326,8 @@ export type PreviewEvidence = {
     language: string
     cues: { start: number; end: number; text: string }[]
   } | null
+  /** Browser PCM from the first picture through the last 4 ms probe. */
+  continuousPcm?: string
   samples: { ms: number; luma: string; audioMs: number | null; pcm: string }[]
 }
 
@@ -338,6 +350,15 @@ function compareMedia(
   const frames = film.samples
   if (!frames?.length || frames.length !== candidate.samples?.length)
     return 'scene'
+  if (film.continuousPcm !== candidate.continuousPcm) return 'audio'
+  if (film.continuousPcm !== undefined) {
+    const length = (frames[frames.length - 1].ms - frames[0].ms) * 8 + 32
+    if (
+      film.continuousPcm.length !== length * 4 ||
+      !/^[a-f0-9]+$/.test(film.continuousPcm)
+    )
+      return 'audio'
+  }
   // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
   const at = frames.findIndex((frame) => frame.ms === place.atMs)
   const before = frames[at - 1]
@@ -361,7 +382,10 @@ function compareMedia(
       frame.ms !== other.ms
     )
       return 'scene'
+    const offset = (frame.ms - frames[0].ms) * 8 * 4
     if (
+      (film.continuousPcm !== undefined &&
+        film.continuousPcm.slice(offset, offset + 128) !== frame.pcm) ||
       frame.audioMs !== frame.ms ||
       other.audioMs !== other.ms ||
       !/^[a-f0-9]{128}$/.test(frame.pcm) ||
@@ -373,7 +397,7 @@ function compareMedia(
   return compareCaptions(place.atMs, film.captions, candidate.captions)
 }
 
-function compareCaptions(
+export function compareCaptions(
   atMs: number,
   active: PreviewEvidence['captions'],
   next: PreviewEvidence['captions'],

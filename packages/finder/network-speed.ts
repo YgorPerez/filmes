@@ -145,7 +145,7 @@ export class NetworkSpeeds {
 
 /** All that a page may know of its network: Wi-Fi, mobile data or a cable,
  * where the browser tells them apart. */
-const browserNetwork = () =>
+export const browserNetwork = () =>
   (navigator as Navigator & { connection?: { type?: string } }).connection
     ?.type ?? 'unknown'
 

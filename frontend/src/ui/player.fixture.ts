@@ -48,6 +48,8 @@ export const storyPlayer = {
   },
   awaiting: false,
   cancelRescue: idle,
+  holdRescue: idle,
+  dropRescue: idle,
   vlc: undefined,
   supply: idle,
   aired: idle,

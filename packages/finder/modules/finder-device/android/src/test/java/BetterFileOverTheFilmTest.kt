@@ -83,13 +83,21 @@ class BetterFileOverTheFilmTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    // The throughput trials need a UHD output for both 2160p alternatives to be eligible.
+    class UhdViewing : PickOverTheFilmTest.Searching() {
+        var pending: String? = null
+        internal override fun renderedChange(ready: FileTrial.Ready) = pending?.also { pending = null } ?: SimulatedWindow().check(true)
+        override fun outputSize() = 3840 to 2160
+    }
+
     private fun watching(): PickOverTheFilmTest.Searching {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
-        val viewing = screens.open(PickOverTheFilmTest.Searching::class.java, Intent().putExtra("viewing", """{"film":"tt9054420",
+        val viewing = screens.open(UhdViewing::class.java, Intent().putExtra("viewing", """{"film":"tt9054420",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
+        assertEquals(2160, viewing.asked.first().getInt("outputResolution"))
         PacedPlayer.rates[playing.url] = 4.0
         viewing.answer(source(playing))
         pass(2_000)
@@ -118,6 +126,7 @@ class BetterFileOverTheFilmTest {
         assertEquals("The film never stands", 0, PacedPlayer.stood)
         val now = viewing.player().currentPosition
         assertTrue("From the same point: $now after $before", now in before + 9_000..before + 15_000)
+        assertEquals("One progress clock", 1, PacedPlayer.concurrent)
         assertEquals(listOf("better_picture"), said())
     }
 
@@ -129,6 +138,43 @@ class BetterFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         assertEquals(0, PacedPlayer.stood)
         assertEquals(listOf("slow"), said())
+    }
+
+    @Test fun aLateCacheWriteDoesNotBlacklistTheBetterFile() {
+        PacedPlayer.rates[fourK.url] = 4.0
+        val viewing = watching() as UhdViewing
+        viewing.pending = "unknown"
+        repeat(48) { if (said().isEmpty()) viewing.goesOn(500) }
+        assertEquals(listOf("unknown"), said())
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
+        viewing.goesOn(35_000)
+        assertEquals(listOf("unknown", "better_picture"), said())
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
+    @Test fun aDifferentEditionIsStillRefusedAfterRecovery() {
+        PacedPlayer.rates[fourK.url] = 4.0
+        val viewing = watching() as UhdViewing
+        viewing.pending = "edition"
+        viewing.goesOn(55_000)
+        assertEquals(listOf("edition"), said())
+        assertEquals(playing.url, viewing.player().url)
+    }
+
+    @Test fun aSlowUpgradeCanReturnOnlyAfterSustainedRecovery() {
+        PacedPlayer.rates[fourK.url] = .5
+        val viewing = watching()
+        viewing.goesOn(15_000)
+        repeat(24) { if (said().isEmpty()) viewing.goesOn(500) }
+        assertEquals(listOf("slow"), said())
+        PacedPlayer.rates[fourK.url] = 4.0
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
+        viewing.goesOn(35_000)
+        assertEquals(fourK.url, viewing.player().url)
+        assertEquals(listOf("slow", "better_picture"), said())
+        assertEquals(1, PacedPlayer.concurrent)
     }
 
     @Test fun oneThatNeverAnswersIsNeverNoticed() {

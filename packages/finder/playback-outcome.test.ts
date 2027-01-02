@@ -7,6 +7,7 @@ import {
   playTimer,
   SLOW_START_MS,
   slowStartMs,
+  watchConnection,
 } from './playback-outcome.ts'
 
 void test('the device says only a coarse class and network type', () => {
@@ -51,6 +52,32 @@ void test('only a network known to be counted, or data saving, holds back what s
   assert.equal(says({ type: 'wifi' }), false)
   // An iPhone has no `connection`.
   assert.equal(says(), false)
+})
+
+void test('a new estimate of the same network is no change of the connection (#6251)', (t) => {
+  const connection = Object.assign(new EventTarget(), {
+    type: 'wifi',
+    saveData: false,
+    downlink: 10,
+  })
+  t.mock.getter(
+    globalThis,
+    'navigator',
+    () => ({ connection }) as unknown as Navigator,
+  )
+  let changes = 0
+  const stop = watchConnection(() => changes++)
+  const says = (now: object) => {
+    Object.assign(connection, now)
+    connection.dispatchEvent(new Event('change'))
+    return changes
+  }
+  assert.equal(says({ downlink: 2 }), 0)
+  assert.equal(says({ type: 'ethernet' }), 1)
+  assert.equal(says({ downlink: 9 }), 1)
+  assert.equal(says({ saveData: true }), 2)
+  stop()
+  assert.equal(says({ type: 'cellular' }), 2)
 })
 
 const details = [

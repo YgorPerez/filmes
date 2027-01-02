@@ -108,6 +108,11 @@ function copyHeight(alternative: string, next: number) {
   return 1080
 }
 
+function copyId(alternative: string, next: number) {
+  if (alternative === 'same-file') return 'a'.repeat(64)
+  return alternative === 'stops-link' ? String(next).repeat(64) : undefined
+}
+
 function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
@@ -121,7 +126,7 @@ function listedCopies(alternative: string) {
     next,
     resolution: copyHeight(alternative, next),
     ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
-    fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
+    fileId: copyId(alternative, next),
     codec: 'H.264',
     audio: audio(next),
     camera: (next === 2 && alternative === 'camera') || undefined,
@@ -175,6 +180,7 @@ function copyResolver(
     return Response.json({
       url: 'https://private.example/direct.mp4',
       next: copies,
+      fileId: copyId(alternative, copies),
       ...(alternative.startsWith('stops') && { originalAudio: ['en'] }),
       ...(silent && copies === 1 && { download: 'private', remux: true }),
       sourceDetails: listedCopies(alternative),
@@ -346,7 +352,12 @@ function mediaCalls(element: HTMLVideoElement) {
   return { play: vi.spyOn(element, 'play'), load: vi.spyOn(element, 'load') }
 }
 
-async function baseline(silent = false, alternative = 'direct') {
+async function baseline(
+  silent = false,
+  alternative = 'direct',
+  deviceMemory = 4,
+) {
+  vi.stubGlobal('navigator', { deviceMemory, hardwareConcurrency: 4 })
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
   const pieces: AbortSignal[] = []
@@ -656,15 +667,71 @@ test('the receiver counts every wait without rounding to the next sample', async
   expect(resolving).toHaveLength(2)
 })
 
-test('short stops on the receiver promote one prepared original at the saved position', async () => {
-  const { video, probes, link, resolving } = await baseline(false, 'stops')
-  await advance(1500)
+/** Short stops, and the copy opened for them is there only as the film moves. */
+async function stopsBeforeTheCopy() {
+  const started = await baseline(false, 'stops')
+  const stands = (is: boolean) =>
+    Object.defineProperty(started.video, 'readyState', { value: is ? 2 : 4 })
+  await advance(1460)
+  // A picture that never moved is left as one without a first frame (#5770).
+  started.frame(60)
+  await advance(40)
+  started.frame(60.04)
   for (let i = 0; i < 4; i++) {
-    Object.defineProperty(video, 'readyState', { value: 2 })
+    stands(true)
     await advance(2000)
-    Object.defineProperty(video, 'readyState', { value: 4 })
+    stands(false)
     await advance(1000)
   }
+  expect(started.probes).toHaveLength(1)
+  expect(started.link.state().frame).toMatchObject({
+    source: 1,
+    playing: true,
+  })
+  expect(started.resolving).toHaveLength(2)
+  return { ...started, stands }
+}
+
+test('a copy for short stops waits for the next one, with the link it has', async () => {
+  const { probes, link, resolving, stands } = await stopsBeforeTheCopy()
+  expect(probes[0]!.hasAttribute('src')).toBe(true)
+  stands(true)
+  await advance(1000)
+  expect(link.state().frame).toMatchObject({ source: 2, playing: true })
+  expect(resolving).toHaveLength(2)
+})
+
+test('a receiver with room for one film asks for the next link as it stands, and then plays it', async () => {
+  const { video, probes, link, resolving } = await baseline(
+    false,
+    'stops-link',
+    2,
+  )
+  await advance(1500)
+  Object.defineProperty(video, 'readyState', { value: 2 })
+  await advance(12_000)
+  Object.defineProperty(video, 'readyState', { value: 4 })
+  await advance(2000)
+  expect(probes).toHaveLength(0)
+  expect(resolving).toHaveLength(2)
+  expect(link.state().frame).toMatchObject({ source: 2, position: 60_000 })
+})
+
+test('a copy for short stops closes when the film stands no more', async () => {
+  const { probes, link, frame } = await stopsBeforeTheCopy()
+  for (let second = 1; second <= 31; second++) {
+    frame(60 + second)
+    await advance(1000)
+  }
+  expect(probes[0]!.hasAttribute('src')).toBe(false)
+  expect(link.state().frame).toMatchObject({ source: 1, playing: true })
+})
+
+test('a receiver still stalled when the original is ready resumes at the saved position', async () => {
+  const { video, probes, link, resolving } = await baseline(false, 'stops')
+  await advance(1500)
+  Object.defineProperty(video, 'readyState', { value: 2 })
+  await advance(9000)
   expect(probes).toHaveLength(1)
   expect(link.state().frame).toMatchObject({
     source: 2,

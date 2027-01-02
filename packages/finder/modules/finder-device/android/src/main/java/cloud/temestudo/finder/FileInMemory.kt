@@ -65,6 +65,7 @@ internal class FileInMemory(
     private val file = checkNotNull(if (kept != null) kept.backstage.file else playback.file)
     /** The two files stay within half of the app's memory. */
     private val most = maxOf(LEAST_BYTES, memoryAhead(view.context) / 2)
+    private val limitUs = (slow?.mostMs ?: TRIAL_BUFFER_MS) * 1000L
     private val share = Share(file.control.allocator)
     private val bytes get() = if (kept != null) file.control.allocator.totalBytesAllocated else share.bytes
     @Volatile private var taken = false
@@ -286,7 +287,7 @@ internal class FileInMemory(
         val period = period ?: return
         if (from < 0) return
         val held = period.end() - maxOf(from, filmAt)
-        if (full || held >= HELD_US || slow?.waits == true) return
+        if (full || held >= limitUs || slow?.waits == true) return
         period.continueLoading(LoadingInfo.Builder().setPlaybackPositionUs(from).build())
     }
 
@@ -309,7 +310,7 @@ internal class FileInMemory(
         read()
         val end = period.end()
         // The time cap in read() also stops loading deliberately.
-        held = Held(from, end, full || end - maxOf(from, at) >= HELD_US)
+        held = Held(from, end, full || end - maxOf(from, at) >= limitUs)
         if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
@@ -473,9 +474,8 @@ internal class FileInMemory(
     private companion object {
         const val TAG = "FinderChange"
         const val LEAST_BYTES = 16 * 1024 * 1024
-        /** What it holds ahead of the film before it takes over, and at most. */
+        /** What it holds ahead of the film before it takes over. */
         const val READY_US = SWITCH_BUFFER_MS * 1000L
-        const val HELD_US = TRIAL_BUFFER_MS * 1000L
         const val MOST_US = 60_000_000L
         /** With no room for more, this is enough: Media3 starts with no less. */
         const val LEAST_US = 2_500_000L
