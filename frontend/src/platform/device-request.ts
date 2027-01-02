@@ -25,7 +25,8 @@ import {
 } from '#/content/request-form'
 import { SESSION_PARAMS } from '#/content/gallery-search'
 import { invalid, reply } from './app-reply'
-import { object, strings } from './is-object'
+import { object } from './is-object'
+import { strings } from './is-strings'
 import { withCovers } from './people'
 import { titleCards } from './title-cards'
 

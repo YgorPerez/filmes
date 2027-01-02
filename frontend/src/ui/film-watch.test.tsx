@@ -2544,6 +2544,18 @@ it.each(['download', 'empty', 'renderer', 'missing'])(
   },
 )
 
+/** The `file`th file the server gives, with another after the first if there are
+ * `two`. */
+const nextFile = (file: number, two: boolean) =>
+  Response.json({
+    url: 'https://fixture.test/movie-' + file + '.mp4',
+    fileId: (file === 1 ? 'b' : 'c').repeat(64),
+    fileLines: 'e'.repeat(32),
+    next: file,
+    sources: two ? [1, 2] : [1],
+    remaining: two && file === 1 ? 1 : 0,
+  })
+
 /** A film whose subtitle search answers as `search` says, and the video of
  * each time it is put on screen. */
 async function searchedFilm(
@@ -2557,15 +2569,7 @@ async function searchedFilm(
   let searches = 0
   let file = 0
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path.endsWith('resolver'))
-      return Response.json({
-        url: 'https://fixture.test/movie-' + ++file + '.mp4',
-        fileId: (file === 1 ? 'b' : 'c').repeat(64),
-        fileLines: 'e'.repeat(32),
-        next: file,
-        sources: align ? [1, 2] : [1],
-        remaining: align && file === 1 ? 1 : 0,
-      })
+    if (path.endsWith('resolver')) return nextFile(++file, Boolean(align))
     if (path.endsWith('legendas')) {
       if (typeof init?.body !== 'string') throw new Error('Expected JSON')
       const body = JSON.parse(init.body) as {

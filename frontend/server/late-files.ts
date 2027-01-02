@@ -6,6 +6,42 @@
 /** One of them: what opens it, and what lets go of it. */
 type Late<F, A> = { file: F; opens: Promise<A>; stop: () => void }
 
+/** The files worth a wait, and the first instant at which one of them is not. */
+function stillMatter<F, A>(
+  files: Late<F, A>[],
+  matter: (file: F) => boolean | number,
+) {
+  let until = Infinity
+  const left = files.filter(({ file }) => {
+    const wait = matter(file)
+    if (typeof wait === 'boolean') return wait
+    if (wait <= Date.now()) return false
+    until = Math.min(until, wait)
+    return true
+  })
+  return { left, until }
+}
+
+/** Waits until one of these settles, or until the instant `until`. */
+async function firstSettled(files: Late<unknown, unknown>[], until: number) {
+  // A rejection was already recorded as a stall. Only completion matters here.
+  const pending: Promise<unknown>[] = files.map(({ opens }) =>
+    opens.catch(() => {}),
+  )
+  let timer: ReturnType<typeof setTimeout> | undefined
+  if (Number.isFinite(until))
+    pending.push(
+      new Promise<void>((done) => {
+        timer = setTimeout(done, Math.max(0, until - Date.now()))
+      }),
+    )
+  try {
+    await Promise.race(pending)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function lateFiles<F, A>() {
   const going = new Set<Late<F, A>>()
   const over = new AbortController()
@@ -15,31 +51,9 @@ export function lateFiles<F, A>() {
    * supplies an absolute deadline, unchanged by another file settling. */
   async function rest(matter: (file: F) => boolean | number) {
     for (;;) {
-      let until = Infinity
-      const left = [...going].filter(({ file }) => {
-        const wait = matter(file)
-        if (typeof wait === 'boolean') return wait
-        if (wait <= Date.now()) return false
-        until = Math.min(until, wait)
-        return true
-      })
+      const { left, until } = stillMatter([...going], matter)
       if (first !== undefined || !left.length) return first
-      // A rejection was already recorded as a stall. Only completion matters here.
-      const pending: Promise<unknown>[] = left.map(({ opens }) =>
-        opens.catch(() => {}),
-      )
-      let timer: ReturnType<typeof setTimeout> | undefined
-      if (Number.isFinite(until))
-        pending.push(
-          new Promise<void>((done) => {
-            timer = setTimeout(done, Math.max(0, until - Date.now()))
-          }),
-        )
-      try {
-        await Promise.race(pending)
-      } finally {
-        clearTimeout(timer)
-      }
+      await firstSettled(left, until)
     }
   }
   return {

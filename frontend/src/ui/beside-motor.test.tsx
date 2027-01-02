@@ -71,6 +71,19 @@ async function motorSays(path: string) {
   })
 }
 
+/** The next file that did not fail. */
+function serverGives(failed: string[]) {
+  const next = third && failed.includes(B) ? 3 : failed.includes(A) ? 2 : 1
+  return Response.json({
+    next,
+    fileId: [A, B, 'c'.repeat(64)][next - 1],
+    url: `https://link.example/${next}.mkv`,
+    audio: ['pt-BR'],
+    sources: third ? [1, 2, 3] : [1, 2],
+    ...(next === 1 ? answer : next === 2 ? second : { selfSufficient: true }),
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('finder-motor-remux', '1')
@@ -96,16 +109,7 @@ beforeEach(() => {
           ? subtitles
           : { position: 90_000, revisions: [1] },
       )
-    const failed = body.failedFiles as string[]
-    const next = third && failed.includes(B) ? 3 : failed.includes(A) ? 2 : 1
-    return Response.json({
-      next,
-      fileId: [A, B, 'c'.repeat(64)][next - 1],
-      url: `https://link.example/${next}.mkv`,
-      audio: ['pt-BR'],
-      sources: third ? [1, 2, 3] : [1, 2],
-      ...(next === 1 ? answer : next === 2 ? second : { selfSufficient: true }),
-    })
+    return serverGives(body.failedFiles as string[])
   })
 })
 afterEach(() => {
@@ -157,6 +161,48 @@ it.each(['error', 'silent', 'stalled'] as const)(
   },
 )
 
+const IDS = [A, B, 'c'.repeat(64)]
+/** The server has a file in each of these voices, of a title made in Japanese. */
+function offersVoices(voices: string[][]) {
+  const sourceDetails = voices.map((audio, at) => ({
+    next: at + 1,
+    fileId: IDS[at]!,
+    resolution: 1080,
+    audio,
+  }))
+  const before = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('resolver')) return before(url, init)
+    const body = JSON.parse(init!.body as string) as {
+      failedFiles: string[]
+      requestedAudio?: string
+      expectedFile?: string
+    }
+    const found = sourceDetails.find(
+      ({ fileId, audio }) =>
+        (body.expectedFile ?? fileId) === fileId &&
+        !body.failedFiles.includes(fileId) &&
+        (!body.requestedAudio || audio.includes(body.requestedAudio)),
+    )
+    if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...found,
+      url: `https://link.example/${found.next}.mkv`,
+      sources: [1, 2, 3],
+      sourceDetails,
+      originalAudio: ['ja'],
+      ...(found.next === 1 ? answer : { remux: true }),
+    })
+  })
+}
+
+/** Another file in the voice heard, and before it the original. */
+const besideOriginal = (reader?: string) => [
+  reader ? ['de', 'en'] : ['de'],
+  ['ja'],
+  [reader ?? 'de'],
+]
+
 it.each([
   { reader: 'en', remembered: true },
   { reader: undefined, remembered: true },
@@ -172,42 +218,7 @@ it.each([
           JSON.stringify([film.household, film.person, film.film]),
         '1080',
       )
-    // Another file in the voice heard, and before it the original.
-    const heard = reader ?? 'de'
-    const voices = exhausted
-      ? [['de'], ['ko'], ['ko']]
-      : [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
-    const ids = [A, B, 'c'.repeat(64)]
-    const sourceDetails = voices.map((audio, at) => ({
-      next: at + 1,
-      fileId: ids[at]!,
-      resolution: 1080,
-      audio,
-    }))
-    const before = fetch
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (!url.endsWith('resolver')) return before(url, init)
-      const body = JSON.parse(init!.body as string) as {
-        failedFiles: string[]
-        requestedAudio?: string
-        expectedFile?: string
-      }
-      const found = sourceDetails.find(
-        ({ fileId, audio }) =>
-          (body.expectedFile ?? fileId) === fileId &&
-          !body.failedFiles.includes(fileId) &&
-          (!body.requestedAudio || audio.includes(body.requestedAudio)),
-      )
-      if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
-      return Response.json({
-        ...found,
-        url: `https://link.example/${found.next}.mkv`,
-        sources: [1, 2, 3],
-        sourceDetails,
-        originalAudio: ['ja'],
-        ...(found.next === 1 ? answer : { remux: true }),
-      })
-    })
+    offersVoices(exhausted ? [['de'], ['ko'], ['ko']] : besideOriginal(reader))
     const props = {
       ...film,
       profile: { ...film.profile, preferredAudioLanguage: 'de' },
@@ -250,7 +261,7 @@ it.each([
     }
     if (exhausted) return expectResumedFilm()
     await waitFor(() =>
-      expect(player.current.source?.fileId).toBe(remembered ? ids[2] : B),
+      expect(player.current.source?.fileId).toBe(remembered ? IDS[2] : B),
     )
     expect(player.current.source?.missed).toBeUndefined()
   },
