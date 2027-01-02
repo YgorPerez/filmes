@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AccountPage } from './administration'
+import { backStep } from './back.ts'
 import { discoveryViewers } from './client.ts'
 import { viewingSelection } from './handoff.ts'
 import type { ProfilesHome } from './app-screens.ts'
@@ -231,6 +232,24 @@ void test('a page is the same whatever is under it and however often she came (#
   assert.equal(sameView(page, { ...page, back: {}, visit: 2 }), true)
   assert.equal(sameView(page, { ...page, kind: 'sessions' }), false)
   assert.equal(sameView(page, { ...page, film: 'a' }), false)
+})
+
+void test('Back from a title shows Explorar as it was, before drawing it again (#4872)', () => {
+  const explore = results(['a'], { query: '', focusSearch: false })
+  const { search } = explore
+  // The title opened from a card, as Explorar's `openResult` leaves it.
+  const title = {
+    ...explore,
+    film: { id: 'a' },
+    search: { ...search, returned: undefined },
+  }
+  const step = backStep(title, true)
+  assert.ok(step.step === 'show')
+  assert.equal(sameView(explore, step.to), true)
+  // Results that changed meanwhile are drawn at once.
+  const changed = { ...search, films: ['b'] }
+  assert.equal(sameView(explore, { ...step.to, search: changed }), false)
+  assert.equal(sameView(explore, { ...step.to, search: undefined }), false)
 })
 
 void test('Explorar is dropped on another profile, Casa or Conta (#3416)', () => {
