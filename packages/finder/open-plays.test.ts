@@ -14,10 +14,13 @@ import type { StartReport } from './playback-start.ts'
 import { sendWebStart, startId, startOutbox } from './playback-start-report.ts'
 
 type Told = { url: string; body: string; headers: Headers }
-const settled = () => new Promise((done) => setTimeout(done, 5))
+const settled = () => new Promise((done) => setImmediate(done))
 
 /** One browser, with Vera's profile open. */
 function browser(t: TestContext) {
+  // A refused report waits a minute for its next try, which no test is for.
+  t.mock.timers.reset()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const stored = new Map<string, string>()
   const storage = {
     get length() {

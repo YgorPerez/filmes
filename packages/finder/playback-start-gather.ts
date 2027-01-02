@@ -42,6 +42,10 @@ export type Intent = {
   sample?: StartSample
 }
 
+/** As often as a paused film is summed up, and well within the five minutes
+ * after which the server calls a play silent. */
+const ASKED_MS = 60_000
+
 const isOver = (teller: StartTeller) => {
   const { verdict, waiting, observingLateStart } = teller.outcome()
   return verdict !== 'undecided' && !waiting && !observingLateStart
@@ -61,9 +65,12 @@ export function playbackStarts(
         asked?: boolean
       }
     | undefined
+  /** Runs while her answer is awaited: no `<video>` is there to report. */
+  let asking: ReturnType<typeof setInterval> | undefined
   function exit() {
     const current = play
     play = undefined
+    clearInterval(asking)
     try {
       current?.follow.detach()
       current?.teller.flush()
@@ -276,6 +283,7 @@ export function playbackStarts(
         if (play?.asked) {
           // Retain the file references, clock and code, including the sender's Cast code.
           play = { ...play, asked: false }
+          clearInterval(asking)
           play.teller.answered(sample)
           measureStart(play.teller, sample, at)
         } else begins(sample, at)
@@ -331,7 +339,13 @@ export function playbackStarts(
       play.follow.detach()
       play.teller.record({ type: 'question', at: startClock() })
       now('lost')
-      play.teller.flush()
+      const { teller } = play
+      teller.flush()
+      // The same report again: nothing happened but that the page is there.
+      asking = setInterval(
+        guarded(() => teller.flush(true)),
+        ASKED_MS,
+      )
       stop()
     }),
     fails: guarded((why: StartFailure) => {

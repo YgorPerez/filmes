@@ -649,6 +649,20 @@ test('a play that went quiet is told apart from one that still reports, and goes
   expect(await read()).toMatchObject({ silent: false, cutOff: true })
 })
 
+test('the same report again is news of the play, and judges nothing twice', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const read = async () => (await fixture.ok(playbackTimelineByCode(ID)))[0]
+  await it.tell(played([OPEN]))
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  expect(await read()).toMatchObject({ silent: true })
+  const judged = await fixture.ok(playbackStarts)
+  await it.tell(played([OPEN]))
+  expect(await read()).toMatchObject({ silent: false, entries: [OPEN] })
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  expect(await fixture.ok(playbackStarts)).toEqual(judged)
+})
+
 test('a play that ended is not silent, however long ago', async () => {
   const fixture = useFixture()
   const it = telling(fixture)
