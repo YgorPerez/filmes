@@ -1,0 +1,435 @@
+{
+  "needed": [
+    {
+      "name": "nobody asked for more",
+      "needs": 1080
+    },
+    {
+      "name": "a 4K screen",
+      "limits": [2160],
+      "needs": 1080
+    },
+    {
+      "name": "a limit below it",
+      "limits": [2160, 720],
+      "needs": 720
+    },
+    {
+      "name": "the height that played last was lower",
+      "limits": [2160, 720],
+      "needs": 720
+    },
+    {
+      "name": "the height that played last was higher",
+      "limits": [2160, 2160],
+      "needs": 1080
+    },
+    {
+      "name": "she picked 4K",
+      "picked": 2160,
+      "limits": [2160],
+      "needs": 2160
+    },
+    {
+      "name": "she picked 480p",
+      "picked": 480,
+      "limits": [2160],
+      "needs": 480
+    },
+    {
+      "name": "no limit said",
+      "limits": [0],
+      "needs": 1080
+    }
+  ],
+  "cases": [
+    {
+      "name": "1080p ready, 4K still coming",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "the better of two that are ready",
+      "files": [
+        {
+          "state": "ready",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 0
+    },
+    {
+      "name": "the ranking chooses among the ready ones",
+      "files": [
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 2160,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 0
+    },
+    {
+      "name": "720p ready, 1080p may still open",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 1,
+      "starts": null
+    },
+    {
+      "name": "720p ready, 4K may still open",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 1,
+      "starts": null
+    },
+    {
+      "name": "720p ready, the deadline is over",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 0,
+      "starts": 1
+    },
+    {
+      "name": "720p ready, the 1080p failed",
+      "files": [
+        {
+          "state": "failed",
+          "height": 1080,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "a better 720p does not hold the ready one",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 720,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "1080p goes before a 720p ranked above it",
+      "files": [
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "the 1080p on its way is in another language",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": false
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "the 1080p on its way is too heavy for the network",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": true,
+          "heavy": true
+        },
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "the ready 1080p is in another language",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": false
+        }
+      ],
+      "needed": 1080,
+      "left": 0,
+      "starts": null
+    },
+    {
+      "name": "the ready 1080p is too heavy",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true,
+          "heavy": true
+        }
+      ],
+      "needed": 1080,
+      "left": 0,
+      "starts": null
+    },
+    {
+      "name": "a ready dub goes after the original",
+      "files": [
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": false
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 1
+    },
+    {
+      "name": "she picked 4K, and 1080p is ready",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 2160,
+      "left": 1,
+      "starts": null
+    },
+    {
+      "name": "she picked 4K, and it does not come in time",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 2160,
+      "left": 0,
+      "starts": 1
+    },
+    {
+      "name": "the limit is 720p",
+      "files": [
+        {
+          "state": "ready",
+          "height": 720,
+          "hers": true
+        }
+      ],
+      "needed": 720,
+      "left": 8000,
+      "starts": 0
+    },
+    {
+      "name": "the limit is 720p, and 480p is ready",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 720,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 480,
+          "hers": true
+        }
+      ],
+      "needed": 720,
+      "left": 1,
+      "starts": null
+    },
+    {
+      "name": "a height nobody knows waits for 1080p",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": true
+        },
+        {
+          "state": "ready",
+          "height": 0,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 1,
+      "starts": null
+    },
+    {
+      "name": "a height nobody knows is all there is",
+      "files": [
+        {
+          "state": "ready",
+          "height": 0,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": 0
+    },
+    {
+      "name": "nothing is ready",
+      "files": [
+        {
+          "state": "waiting",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "waiting",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 0,
+      "starts": null
+    },
+    {
+      "name": "everything failed",
+      "files": [
+        {
+          "state": "failed",
+          "height": 2160,
+          "hers": true
+        },
+        {
+          "state": "failed",
+          "height": 1080,
+          "hers": true
+        }
+      ],
+      "needed": 1080,
+      "left": 8000,
+      "starts": null
+    }
+  ]
+}
