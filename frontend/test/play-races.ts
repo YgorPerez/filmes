@@ -71,6 +71,9 @@ export type Race = {
   picked?: string
   /** Her language is only what she prefers: another one may play last (#2703). */
   prefers?: true
+  /** She accepts other languages too, and the play is at this one of them: what the
+   * listing says of it will do. With none of these, only the original will. */
+  accepts?: true
   /** An episode of a series, or one whose addons number it in two ways. */
   episode?: 'plain' | 'mapped'
   /** When each account says what it has, from when TorBox is asked; `shared` is a
@@ -219,7 +222,42 @@ export type Draw = {
   /** The second addon of a long play answers after a language is searched for, or
    * never. */
   late?: true
+  /** Some of the listings name no language, and some of those files are dubbed. */
+  untold?: true
+  /** Half of the titles were last watched at some height. */
+  watched?: true
+  prefers?: true
+  /** Only for `drawListed`: some files are links, and the accounts take long. */
+  links?: true
+  slowAccounts?: true
 }
+
+/** The play with what `more` says of any of them, from draws of its own. */
+function withMore(race: Race, { untold, watched, prefers }: Draw): Race {
+  const draw = draws(race.seed + 0x0a11_0000)
+  const quiet = (file: RaceFile): RaceFile =>
+    file.assumed || draw() >= 0.35
+      ? file
+      : {
+          ...file,
+          untold: true,
+          ...(draw() < 0.3 && { speaks: 'en' as const }),
+        }
+  const heights = [720, 1080, 2160] as const
+  return {
+    ...race,
+    ...(prefers && { prefers }),
+    ...(untold && {
+      addons: race.addons.map((addon) => ({
+        ...addon,
+        files: addon.files.map(quiet),
+      })),
+    }),
+    ...(watched &&
+      draw() < 0.5 && { lastHeight: heights[Math.floor(draw() * 3)]! }),
+  }
+}
+
 /** The play of `drawRace` with more of what the services do, from draws of its own:
  * the rest of it stays as it was. */
 export function drawPlay(seed: number, more: Draw = {}): Race {
@@ -252,7 +290,7 @@ export function drawPlay(seed: number, more: Draw = {}): Race {
       ...(episode === 'mapped' && draw() < 0.5 && { season: 2 }),
     }
   }
-  return {
+  const drawn: Race = {
     ...race,
     accounts,
     ...(episode && { episode }),
@@ -261,6 +299,7 @@ export function drawPlay(seed: number, more: Draw = {}): Race {
       files: addon.files.map(again),
     })),
   }
+  return withMore(drawn, more)
 }
 
 /** A play with up to twelve files, most of them to download, from addons that take
@@ -302,7 +341,7 @@ export function drawLong(seed: number, more: Draw = {}): Race {
   const first = one(1, 0.8, 0.5)
   const files = Array.from({ length: many }, file)
   const split = Math.ceil(many * first)
-  return {
+  const drawn: Race = {
     seed,
     step: draw() < 0.5,
     ...(episode && { episode }),
@@ -322,6 +361,93 @@ export function drawLong(seed: number, more: Draw = {}): Race {
             )
           : one<number | undefined>(0, 600, 3000, 5000, 8000, undefined),
         files: files.slice(split),
+      },
+    ],
+  }
+  return withMore(drawn, more)
+}
+
+const ACCOUNTS = [100, 200, 300, 400, 700, 1000] as const
+const SLOW_ACCOUNTS = [...ACCOUNTS, 1600, 2500, 5000] as const
+/** An ordinary play: a list of up to thirteen files, some of them cached, some with no
+ * language in the listing, and an account and an addon that take a little. Each of
+ * its numbers is that of the review of #6258. */
+export function drawListed(seed: number, more: Draw = {}): Race {
+  let state = (seed * 2654435761 + 777) >>> 0 || 1
+  const draw = () => {
+    state ^= state << 13
+    state >>>= 0
+    state ^= state >>> 17
+    state ^= state << 5
+    state >>>= 0
+    return state / 2 ** 32
+  }
+  for (let i = 0; i < 6; i++) draw()
+  const one = <A>(...of: readonly A[]) => of[Math.floor(draw() * of.length)]!
+  const { services = ['torbox' as const] } = more
+  const accounts = services.map((service) => ({
+    service,
+    at: one(...(more.slowAccounts ? SLOW_ACCOUNTS : ACCOUNTS)),
+    ...(more.shared && { shared: true as const }),
+  }))
+  const many = 2 + Math.floor(draw() * 12)
+  const cached = draw() * 0.8
+  const letters = '0123456789abcdef'.split('')
+  const episode = more.episodes && (draw() < 0.6 ? 'plain' : 'mapped')
+  const dubbed = draw() < 0.4 ? 0.5 : 0.15
+  const file = (): RaceFile => {
+    const usenet = more.usenet && draw() < 0.3
+    const link = more.links && draw() < 0.2
+    const ready = draw() < cached
+    const bad = draw()
+    const says = draw()
+    const speaks =
+      draw() < dubbed ? one<RaceFile['speaks']>('en', 'en', 'en', 'none') : 'ja'
+    const isUntold = says < 0.3 || (speaks === 'none' && says < 0.8)
+    const isAssumed = !isUntold && (says < 0.4 || speaks === 'none')
+    const isHeld = (service: string) =>
+      service === 'torbox' ? ready : !usenet && ready && draw() < 0.15
+    const good = bad < 0.12 ? ('silent open' as const) : ('plays' as const)
+    const known = bad < 0.1 ? ('missing' as const) : good
+    return {
+      id: letters.shift()!,
+      height: one(480, 720, 720, 1080, 1080, 1080, 2160, 2160),
+      speaks,
+      ...(isUntold && { untold: true as const }),
+      ...(isAssumed && { assumed: true as const }),
+      ...(link && { link: true as const }),
+      heldBy: link
+        ? []
+        : services.flatMap((service, account) =>
+            isHeld(service) ? [account] : [],
+          ),
+      outcome: bad < 0.06 ? 'refused' : known,
+      takes: one(100, 200, 300, 600),
+      opens: one(0, 100, 300),
+      adds: one(150, 250, 400),
+      added: ready ? 'ready' : 'downloads',
+      ...(usenet && { usenet }),
+      ...(episode === 'mapped' && draw() < 0.4 && { season: 2 }),
+    }
+  }
+  const files = Array.from({ length: many }, file)
+  const cut = Math.ceil(many * one(1, 0.7, 0.5, 0.3))
+  return {
+    seed,
+    step: draw() < 0.5,
+    ...(episode && { episode }),
+    ...(more.prefers && { prefers: true }),
+    ...(draw() < 0.15 && { lastHeight: one(720 as const, 1080, 2160) }),
+    accounts,
+    addons: [
+      { at: one(200, 500, 900, 1500), files: files.slice(0, cut) },
+      {
+        at: one<number | undefined>(
+          ...(more.late
+            ? [8300, 8700, 9000, 9300, 9600, 12_000, undefined]
+            : [400, 800, 1500, 3000, 6000, 9000, undefined]),
+        ),
+        files: files.slice(cut),
       },
     ],
   }
@@ -386,9 +512,9 @@ const headerOf = (language: string) =>
     audioTrack({ codec: 'A_AAC', language }),
   ])
 
-/** What a play asked for, and when. */
+/** What a play asked for, and when. A `read` is of the tracks of a file. */
 type Work = {
-  kind: 'inventory' | 'list' | 'link' | 'entry' | 'open' | 'add'
+  kind: 'inventory' | 'list' | 'link' | 'entry' | 'open' | 'read' | 'add'
   file?: string
   service?: string
   /** Which of the accounts. */
@@ -672,9 +798,13 @@ async function raced(
         init.method === 'HEAD' ? null : headerOf(TAGS[file.speaks]),
         { headers: { 'content-type': 'video/x-matroska' } },
       )
-    if (!url.startsWith(ADDRESS)) return reply()
+    const { signal } = init
+    if (!url.startsWith(ADDRESS))
+      return working({ kind: 'read', file: file.id, signal }, async () =>
+        reply(),
+      )
     return working(
-      { kind: 'link', file: file.id, signal: init.signal },
+      { kind: init.method === 'HEAD' ? 'link' : 'read', file: file.id, signal },
       async () => {
         const answers = !file.outcome.startsWith('silent')
         await after(answers ? file.takes : undefined)
@@ -716,8 +846,13 @@ async function raced(
       const options: SourceOptions = {
         language: 'ja',
         original: ['ja'],
-        ...(!race.prefers && { requestedAudio: 'ja' }),
-        ...(race.episode && { verifyOriginal: true }),
+        // As `sourceOptions`, for a film too. A mapped episode asks for the proof in
+        // the resolver, whatever she prefers.
+        ...(!race.prefers && {
+          requestedAudio: 'ja',
+          onlyAudio: true,
+          verifyOriginal: !race.accepts,
+        }),
         play,
         step: race.step || undefined,
         failedFiles: race.step ? new Set(failedFiles) : undefined,
@@ -778,4 +913,82 @@ async function raced(
     downloads: [...new Set(downloads.values())],
     longest,
   }
+}
+
+/** When an account says that it has the file, or an addon that the link is there;
+ * never when none does. */
+export const toldAt = (
+  { accounts }: Race,
+  { heldBy, link, listed }: Found,
+): number =>
+  link
+    ? listed
+    : Math.max(
+        listed,
+        Math.min(
+          ...heldBy.map((account) => {
+            const { service, at = Infinity } = accounts[account]!
+            // TorBox is asked of every list, and only for so long.
+            if (service !== 'torbox') return at
+            return at > CACHE_MS ? Infinity : listed + at
+          }),
+        ),
+      )
+
+/** When an unstated file is opened no more (#4864), and when TorBox may be asked for
+ * a download although something did not answer. */
+const SEARCHED_MS = 9000
+const LAST_CALL_MS = 13_000
+
+/** A download that TorBox was asked for while a file that was ready played later, or
+ * was left untried. */
+export type EarlyDownload = {
+  file: string
+  at: number
+  ready: string
+  why: 'plays' | 'left'
+}
+/** The downloads that a play began too early (#6242). There is none in the play of a
+ * file that she picked, and one of the last call is none when what is ready did not
+ * answer before it. */
+export function earlyDownloads(
+  race: Race,
+  { work, file: played }: Pick<Outcomes, 'work' | 'file'>,
+): EarlyDownload[] {
+  if (race.picked) return []
+  const files = filesOf(race)
+  // Only what the tracks say will do: with the original alone, and in an episode with
+  // two numberings.
+  const needsProof = !race.prefers || race.episode === 'mapped'
+  return work.flatMap(({ kind, service, file, from: at }) => {
+    if (kind !== 'add' || service !== 'torbox') return []
+    const before = work.filter((its) => its.file && its.from <= at)
+    const hasSearched = before.some(({ kind }) => kind !== 'add')
+    return files.flatMap((one): EarlyDownload[] => {
+      const { id, untold, assumed, speaks, link } = one
+      const told = toldAt(race, one)
+      if (id === file || told > at) return []
+      const tries = before.filter((its) => its.file === id)
+      const isSilent = tries.some(({ to = Infinity }) => to >= at)
+      if (at >= LAST_CALL_MS && (told >= LAST_CALL_MS || isSilent)) return []
+      // A dubbed one has its turn only once no original opens (#2703).
+      const isRead = before.some(
+        (its) => its.kind === 'read' && its.file === id && its.to! <= at,
+      )
+      const isDub =
+        speaks !== 'ja' && (isRead || (speaks === 'en' && !untold && !assumed))
+      if (id === played?.id)
+        return isDub ? [] : [{ file: file!, at, ready: id, why: 'plays' }]
+      const isOver =
+        needsProof &&
+        at >= SEARCHED_MS &&
+        (!link || ((untold || assumed) && hasSearched))
+      return one.outcome === 'plays' &&
+        speaks === 'ja' &&
+        !tries.length &&
+        !isOver
+        ? [{ file: file!, at, ready: id, why: 'left' }]
+        : []
+    })
+  })
 }

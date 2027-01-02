@@ -1613,6 +1613,8 @@ async function readied(
     signal: work,
     request: opening.signal,
   })
+  // It was read already, and opened again beside the others.
+  if (languages.leftOut(selected)) throw languages.leavesOut(selected)
   if (languages.gives(selected))
     throw new ReconsiderFile<Candidate>(FOUND_BESIDE)
   if (options.capabilities?.skipUnplayable)
@@ -1734,7 +1736,9 @@ async function openAnew(
       },
       opening,
       (way, signal) => {
-        // Every download begins here, whatever brought the play to the file.
+        // Every download begins here, whatever brought the play to the file: none once
+        // another one plays.
+        signal.throwIfAborted()
         if (way.fetches && !way.going && opening.isEarly?.(selected, true))
           throw new TooEarly()
         observeCandidate(selected, 'attempted')
@@ -4001,6 +4005,47 @@ async function resolveThrough(
   const mayBeHers = (file: Candidate) =>
     isAsked(file, options) &&
     !(other && new FileTrackChecks([file], options, search).missed(file))
+  /** The files of a list that need no download and that the play may still open. The
+   * turn of a file and the start of a download both ask here (#6242). */
+  const readyLeft = (list: RankedCandidates) => {
+    const tried = triedOf(list)
+    return list.compatible.filter(
+      (file) =>
+        !tried.has(playbackFile(file)) &&
+        isReadyIn(list, file) &&
+        mayBeHers(file) &&
+        !new FileTrackChecks(
+          [file],
+          options,
+          search,
+          undefined,
+          () => viaDebrid(file) && mustFetch(list.waysOf(file)),
+        ).tooLate(file),
+    )
+  }
+  /** What is ready was set aside for a file that only waits to be downloaded: it goes
+   * alone. Not one that was read and has not her language: it is the last (#2703). */
+  let isReadyAlone = false
+  const isHeard = (file: Candidate) =>
+    !isDirect(file) &&
+    (search.unread.has(playbackFile(file)) || tracksByFile([file]).has(file))
+  /** A list with what is ready before the files that wait to be downloaded: they hold
+   * no turn. */
+  const readyFirst = (list: RankedCandidates) => {
+    const waits = (file: Candidate) =>
+      viaDebrid(file) && mustFetch(list.waysOf(file))
+    const [lead] = list.leads
+    if (!lead || !(waits(lead) || isReadyAlone)) return list
+    const ready = list.leadsOf(readyLeft(list))
+    if (!ready.some((file) => isHighIn(list, file) || !reserve?.opened))
+      return list
+    const rest = isReadyAlone ? [] : list.compatible.filter(waits)
+    const compatible = [
+      ...list.compatible.filter((file) => !waits(file)),
+      ...rest,
+    ]
+    return { ...list, compatible, leads: list.leadsOf(compatible) }
+  }
   /** Nothing is added while a service downloads, nor once no account takes it. */
   const addsNone = () =>
     isDownloading ||
@@ -4065,16 +4110,9 @@ async function resolveThrough(
     // Nothing is downloaded while what is ready may still play.
     if (fetches) {
       if (reserve?.opened || other) return true
-      const tried = triedOf(list)
-      const isLeft = list.compatible.some(
-        (file) =>
-          !tried.has(playbackFile(file)) &&
-          isAsked(file, options) &&
-          isReadyIn(list, file),
-      )
+      if (readyLeft(list).length) return true
       const isOpening = reserve?.isOpening || late.pending()
-      if (!isQuiet && (hasMore || isLeft || isOpening))
-        return !time.fetches.aborted
+      if (!isQuiet && (hasMore || isOpening)) return !time.fetches.aborted
     }
     return (hasMore || list.account() !== undefined) && !time.adds.aborted
   }
@@ -4097,8 +4135,9 @@ async function resolveThrough(
       // One in another language is enough.
       else if (other && !mayBeHers(file)) tried.add(playbackFile(file))
     const left = withoutTried(list, tried)
-    const all = left && addsNone() ? readyOf(left, options, looks) : left
-    if (!all) return undefined
+    const open = left && addsNone() ? readyOf(left, options, looks) : left
+    if (!open) return undefined
+    const all = readyFirst(open)
     const isHigh = (file: Candidate) => isHighIn(list, file)
     const isHighOnly = late.has(opensBetter) || reserve?.opensHigh
     const leads = isHighOnly ? all.leads.filter(isHigh) : all.leads
@@ -4468,13 +4507,14 @@ async function resolveThrough(
         const isDownload = end.why === 'preparing'
         // A stepped player asks for the next file itself. What it stops on, a
         // download or an exhausted advance, first finishes this search: another
-        // numbering, or a file that is ready.
+        // numbering, or a file that is ready. So does one that went alone: the list
+        // that it came from has more.
         const goesOn =
           !options.manual &&
           !options.expectedFile &&
           (options.preparationWidth
             ? !isDownload && (!end.advanced || !later.waiting)
-            : isDownload || addsNone()
+            : isDownload || addsNone() || isReadyAlone
               ? serial
               : !end.advanced)
         // One that is slow may still play here. The next request would open again
@@ -4505,12 +4545,15 @@ async function resolveThrough(
       more = isAnew ? undefined : later.resume
       if (isAnew) heard = undefined
       // Every round leaves one file fewer, so that none goes on for ever.
-      if (tries() === before) {
+      if (tries() > before) isReadyAlone = false
+      else {
         const kept = new Set([...triedOf(candidates), ...early])
         const again = candidates.leads.find(
           (file) => !kept.has(playbackFile(file)),
         )
-        if (again) lacking.add(playbackFile(again))
+        const isAside = again && early.size > 0 && !isHeard(again)
+        if (isAside && !isReadyAlone) isReadyAlone = true
+        else if (again) lacking.add(playbackFile(again))
         else if (++repeats > found.compatible.length) return await finish()
       }
       const isOver = time.signal.aborted

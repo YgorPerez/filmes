@@ -37,6 +37,11 @@ const RATE_MS = 7000
 /** What an account has to say of a list that just came. */
 const GRACE_MS = 1500
 
+/** Most of these files only say their language: it will do where she accepts more than
+ * the original. */
+const runAccepted = (race: Race, mode: Mode) =>
+  runRace({ ...race, accepts: true }, mode)
+
 let restore = () => {}
 beforeAll(() => {
   for (const level of ['info', 'warn', 'error'] as const)
@@ -235,7 +240,7 @@ test.each(WHAT)(
     const wrong: string[] = []
     for (let seed = 1; seed <= SEEDS; seed++) {
       const race = drawRace(seed)
-      const found = broken(race, mode, await runRace(race, mode))
+      const found = broken(race, mode, await runAccepted(race, mode))
       wrong.push(...found.map((what) => `seed ${String(seed)}: ${what}`))
     }
     expect(wrong).toEqual([])
@@ -248,7 +253,7 @@ test.each(WHAT)(
     const wrong: string[] = []
     for (let seed = 1; seed <= SLOW_SEEDS; seed++) {
       const race = drawRace(seed, true)
-      const found = unruly(race, mode, await runRace(race, mode))
+      const found = unruly(race, mode, await runAccepted(race, mode))
       wrong.push(...found.map((what) => `seed ${String(seed)}: ${what}`))
     }
     expect(wrong).toEqual([])
@@ -476,7 +481,7 @@ test.each(Object.keys(SCENES))('%s', async (name) => {
   for (const step of [false, true])
     for (const [index, mode] of modes.entries()) {
       const race = { seed: 0, step, accounts, ...scene }
-      const played = await runRace(race, mode)
+      const played = await runAccepted(race, mode)
       const what = { mode, step, file: played.file?.id, at: played.at }
       expect(what).toEqual({ mode, step, file: plays, at: expect.any(Number) })
       expect(played.at).toBeLessThanOrEqual(by[index]!)
@@ -530,7 +535,7 @@ test.each(LOST)(
     const lost: string[] = []
     for (const seed of seeds)
       for (const mode of modes) {
-        const { file, error } = await runRace(drawRace(seed, isSlow), mode)
+        const { file, error } = await runAccepted(drawRace(seed, isSlow), mode)
         if (!file)
           lost.push(`${String(mode)}, seed ${String(seed)}: ${String(error)}`)
       }

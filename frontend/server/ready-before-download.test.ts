@@ -121,6 +121,9 @@ for (const at of [4000, 6000, 9000, undefined]) {
     WAITED.push([
       `a cached HD of an addon that answers at ${String(at)} plays, and nothing is downloaded`,
       {
+        // Where only the original will do, one that comes after the time to read a
+        // language is opened no more (#4864).
+        accepts: true,
         addons: [
           { at: 600, files: [uhd] },
           { at, files: [named('b', {})] },
@@ -368,7 +371,11 @@ test.each([
     for (let seed = 1; seed <= 500; seed++) {
       const race = drawLong(seed, { services: ['real-debrid'], ...more })
       if (!hasHighToLook(race)) continue
-      const { file } = await runRace(race, 'serial')
+      // Of a film, what the listing says will do where she accepts more languages.
+      const { file } = await runRace(
+        race.episode ? race : { ...race, accepts: true },
+        'serial',
+      )
       if (!file) lost.push(`seed ${String(seed)}`)
     }
     expect(lost).toEqual([])

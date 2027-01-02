@@ -3,6 +3,7 @@
 // her language is only what she prefers, it plays once nothing in it is left (#2703).
 import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 import {
+  drawListed,
   drawLong,
   drawPlay,
   named,
@@ -156,3 +157,23 @@ const DRAWN: [string, Race, string][] = [
 test.each(DRAWN)('the original of draw %s plays', async (_, race, plays) => {
   expect((await runRace(race, 'serial')).file?.id).toBe(plays)
 })
+
+// A file of an earlier list that is read only after the next one came is still dubbed.
+const quiet: Draw = { untold: true, watched: true }
+const all: Draw = { ...quiet, episodes: true }
+const film: Draw = { ...quiet, links: true, slowAccounts: true }
+const one: Draw = { services: ['real-debrid'] }
+const ONLY_ORIGINAL: [string, Race][] = [
+  ['304', drawLong(304, { ...one, ...all })],
+  ['775', drawLong(775, { ...one, ...all })],
+  ['49', drawListed(49, { ...both, ...film })],
+  ['775 of a list', drawListed(775, { ...both, ...film })],
+  ['878 of a list', drawListed(878, { ...one, ...film, episodes: true })],
+]
+test.each(ONLY_ORIGINAL)(
+  'where only the original will do, draw %s plays no other',
+  async (_, race) => {
+    const { file } = await runRace(race, 'serial')
+    expect(file?.speaks ?? 'ja').toBe('ja')
+  },
+)
