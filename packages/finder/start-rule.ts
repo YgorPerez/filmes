@@ -21,7 +21,7 @@ export type StartFile = {
 }
 
 /** The height a play needs: the one she `picked`, or what is enough within its
- * `limits` (the device's, the profile's, the one that played last). */
+ * `limits` (the device's, the profile's). The height that played last is none. */
 export const neededHeight = (
   picked: number | undefined,
   ...limits: (number | undefined)[]

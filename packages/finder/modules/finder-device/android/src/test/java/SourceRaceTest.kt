@@ -144,7 +144,7 @@ class SourceRaceTest {
             val sources = Preparing(listOf(de("first"), de("other")))
             val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
                 clock = { clock.now }, openingTap = 0L, height = { if (it.name == "first") first else second }, needed = 1080,
-                wanted = { true }, metered = true)
+                wanted = { true }, metered = { true })
             race.start(sources.candidates.first())
             clock.advance(20_000)
             assertEquals(listOf("first"), sources.started)
@@ -257,7 +257,7 @@ class SourceRaceTest {
             val clock = Clock()
             val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
             val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
-                clock = { clock.now }, openingTap = 0L, challengesAfter = 8000, afterFailure = 3, wanted = { true })
+                clock = { clock.now }, openingTap = 0L, challengesAfter = { 8000 }, afterFailure = 3, wanted = { true })
             race.start()
             clock.advance(7999)
             assertEquals(listOf("A"), sources.started)
@@ -410,14 +410,15 @@ class SourceRaceTest {
         assertEquals(listOf("HD"), checks)
     }
 
-    @Test fun growingBufferCannotKeepTheDecoderPastTheDeadlineOfTheTap() {
+    /** The data that comes keeps the decoder past the deadline of the tap, for eight seconds of its own, and the file comes back. */
+    @Test fun growingBufferKeepsTheDecoderForEightSeconds() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD")))
         val play = Play(clock)
         val watch = StallWatch()
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
             finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
-            height = ::heightOf, needed = 1080, wanted = { true })
+            height = ::heightOf, needed = 1080, wanted = { true }, served = { true })
         race.start()
         clock.advance(7000)
         sources.ready("UHD")
@@ -428,12 +429,63 @@ class SourceRaceTest {
             watch.stalled(clock.now, 0L, buffer, waiting = true, others = race.ready)
             return race.mayReplaceOpening(watch.still(clock.now))
         }
-        // It just got the decoder: it has three seconds to move, and a growing buffer gives it no more.
-        assertFalse(tick(1000, 500))
-        assertFalse(tick(1999, 900))
-        assertTrue(tick(1, 1000))
-        race.lost(Exception("stalled"))
+        var buffer = 0L
+        repeat(7) { assertFalse(tick(1000, ++buffer)) }
+        assertFalse(tick(999, ++buffer))
+        assertTrue(tick(1, ++buffer))
+        race.lost(Exception("stalled"), mayReturn = true)
         assertEquals("url:HD", play.winner)
+        assertTrue(sources.aborted.isEmpty())
+        // The other sends nothing: the first comes back without another request, and nothing takes its place while data comes.
+        assertFalse(tick(2999, 0))
+        assertTrue(tick(1, 0))
+        race.lost(Exception("stalled"))
+        assertEquals("url:UHD", play.winner)
+        assertEquals(listOf("UHD", "HD"), sources.started)
+        assertEquals(listOf("HD"), sources.aborted)
+        repeat(20) { assertFalse(tick(1000, ++buffer)) }
+    }
+
+    /** One that came back and stands still again failed: two that stop do not take turns for ever. */
+    @Test fun aFileComesBackOnce() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = { 1080 }, needed = 1080, wanted = { true }, served = { true })
+        race.start()
+        sources.ready("A")
+        clock.advance(3000)
+        sources.ready("B")
+        for (next in listOf("B", "A", "B")) {
+            assertTrue(race.mayReplaceOpening(3000))
+            race.lost(Exception("stalled"), mayReturn = true)
+            assertEquals("url:$next", play.winner)
+            clock.advance(3000)
+        }
+        race.lost(Exception("stalled"), mayReturn = true)
+        assertFalse(race.playing)
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
+    /** The network begins to count: what is beside and higher closes, and the file that plays keeps its own. */
+    @Test fun aNetworkThatBeginsToCountClosesWhatIsHigher() {
+        var metered = false
+        val clock = Clock()
+        val sources = Preparing(listOf(de("HD"), de("UHD"), de("SD")))
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = Play(clock).finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = { if (it.name == "SD") 720 else heightOf(it) }, needed = 1080, wanted = { true }, metered = { metered },
+            challengesAfter = { if (metered) 8000 else 3000 })
+        race.start()
+        sources.ready("HD")
+        clock.advance(3000)
+        assertEquals(listOf("HD", "UHD"), sources.started)
+        metered = true
+        race.networkChanged()
+        assertEquals(listOf("UHD"), sources.aborted)
+        assertEquals(listOf("HD", "UHD", "SD"), sources.started)
     }
 
     @Test fun cancellingAnOpeningEpisodeClosesItsPendingCheckAndIgnoresTheAnswer() {

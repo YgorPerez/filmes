@@ -15,16 +15,6 @@
       "needs": 720
     },
     {
-      "name": "the height that played last was lower",
-      "limits": [2160, 720],
-      "needs": 720
-    },
-    {
-      "name": "the height that played last was higher",
-      "limits": [2160, 2160],
-      "needs": 1080
-    },
-    {
       "name": "she picked 4K",
       "picked": 2160,
       "limits": [2160],
