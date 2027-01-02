@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { useNavigationContainerRef, useRouter } from 'expo-router'
-import { routeMove, samePath, tabMove, tabState } from './routes'
+import { routeMove, samePath, tabMove, tabState, titlePush } from './routes'
 
 type Container = ReturnType<typeof useNavigationContainerRef>
 
@@ -35,8 +35,14 @@ export function useFollowPage({
     )
     history.current = stack
     written.current = path
-    if (move === 'push') router.push(path)
-    else if (move === 'pop') router.dismissTo(path)
+    if (move === 'push') {
+      // Waiting in the queue drew the page she is leaving once more before
+      // the title (#4871). Behind another move it still waits its turn.
+      const title =
+        !television && !navigating && titlePush(container.getRootState(), path)
+      if (title) container.dispatchSync(title)
+      else router.push(path)
+    } else if (move === 'pop') router.dismissTo(path)
     else if (move === 'reset') router.replace(path)
     else if (move === 'tab') {
       const state = container.getRootState()

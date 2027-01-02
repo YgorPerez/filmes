@@ -4,7 +4,7 @@ import { useArrived, useFollowPage } from './follow-page'
 import { PhonePage, Routes } from './phone-page'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
-import { framed, phone } from './story-rooms'
+import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { StackedPages } from './stacked-pages'
 import { storySessions } from './story-sessions'
@@ -217,35 +217,45 @@ export const AnotherConta = dropped('Outra Conta')
 /** A router as Expo Router's: `push` and `dispatch` wait in a queue that is
  * emptied once a drawing is on the screen, `dispatchSync` does not. */
 function useQueuedRouter() {
-  const [state, setState] = useState(ROUTER)
-  const later = (next: typeof ROUTER) => void setTimeout(() => setState(next))
-  const over = (path: string) => () => later({ ...state, over: path })
-  const reset = (action: object) => {
-    const { payload } = action as { payload: typeof ROUTER }
-    return { ...payload, over: undefined }
-  }
-  const { name } = state.routes[state.index]!
+  const [state, setState] = useState(routerAt('index'))
+  const later = (next: typeof state) => void setTimeout(() => setState(next))
+  const title = () => later(routerAt(state.at, '/filme/tt1'))
+  const after = (action: { type: string; payload: object }) =>
+    action.type === 'PUSH'
+      ? routerAt(state.at, '/filme/tt1')
+      : routerAt(tabOf(action.payload as typeof state))
   return {
-    pathname: state.over ?? (name === 'index' ? '/' : `/${name}`),
-    router: {
-      push: over('/filme/tt1'),
-      dismissTo: over('/filme/tt1'),
-      replace: over('/filme/tt1'),
-    },
+    pathname: state.over ?? (state.at === 'index' ? '/' : `/${state.at}`),
+    router: { push: title, dismissTo: title, replace: title },
     container: {
       getRootState: () => state,
-      dispatch: (action: object) => later(reset(action)),
-      dispatchSync: (action: object) => setState(reset(action)),
+      dispatch: (action: Parameters<typeof after>[0]) => later(after(action)),
+      dispatchSync: (action: Parameters<typeof after>[0]) =>
+        setState(after(action)),
     } as unknown as Parameters<typeof useFollowPage>[0]['container'],
   }
 }
 
-const ROUTER = {
-  type: 'tab',
-  key: 'tabs',
-  index: 0,
-  routes: [{ key: 'i', name: 'index' }],
-  over: undefined as string | undefined,
+/** The router's state on a tab, with the title `over` it. */
+function routerAt(at: string, over?: string) {
+  const tabs = { type: 'tab', key: 'tabs', index: 0, routes: [{ name: at }] }
+  const pages = [
+    { name: '(raiz)', state: tabs },
+    ...(over ? [{ name: 'filme/[id]', state: undefined }] : []),
+  ]
+  const shell = {
+    type: 'stack',
+    key: 'pages',
+    index: pages.length - 1,
+    routes: pages,
+  }
+  const routes = [{ name: '(abas)', state: shell }]
+  return { type: 'stack', key: 'outer', index: 0, routes, at, over }
+}
+
+const tabOf = (state: ReturnType<typeof routerAt>) => {
+  const tabs = state.routes[0]!.state.routes[0]!.state!
+  return tabs.routes[tabs.index]!.name
 }
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -254,16 +264,16 @@ const NAMES: Readonly<Record<string, string>> = {
   '/filme/tt1': 'Título',
 }
 
-function Following() {
+function Following({ television = false }) {
   const [asked, ask] = useState('/')
   const { pathname, router, container } = useQueuedRouter()
-  const seen = useArrived(asked, Object.is, asked, pathname, false)
+  const seen = useArrived(asked, Object.is, asked, pathname, television)
   useFollowPage({
     path: asked,
     pathname,
     router,
     container,
-    television: false,
+    television,
     navigating: false,
   })
   return (
@@ -277,6 +287,9 @@ function Following() {
           go={() => void setTimeout(() => ask(path))}
         />
       ))}
+      <Text testID="asked" className="text-body text-fg">
+        {NAMES[asked]}
+      </Text>
       <Text testID="lit" className="text-body text-fg">
         {NAMES[seen]}
       </Text>
@@ -316,6 +329,37 @@ export const OneDrawing = {
     if (mixed.length) throw Error(`Drawn together: ${mixed.join(', ')}`)
   },
 }
+
+/** What is drawn from the tap on a title to its page: the page asked for and
+ * the one the router has. */
+const opensTitle = (television: boolean, expected: string) => ({
+  ...(television ? tv : phone),
+  render: () => <Following television={television} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const read = (id: string) =>
+      document.querySelector(`[data-testid=${id}]`)?.textContent
+    const button = await canvas.findByLabelText('Ir para Título')
+    const drawn: string[] = []
+    const observer = new MutationObserver(() =>
+      drawn.push(`${read('asked')} > ${read('page')}`),
+    )
+    observer.observe(document.body, { subtree: true, characterData: true })
+    await userEvent.click(button)
+    for (let i = 0; i < 50 && read('page') !== 'Título'; i++)
+      await new Promise(requestAnimationFrame)
+    observer.disconnect()
+    if (drawn.join(', ') !== expected) throw Error(`Drawn: ${drawn.join(', ')}`)
+  },
+})
+
+/** The title is there in the drawing that asks for it (#4871): through the
+ * router's queue, the page she was leaving was drawn once more first. */
+export const TitleInOneDrawing = opensTitle(false, 'Título > Título')
+/** The TV's router only keeps her path, and goes after the page (#3327). */
+export const TVTitleBeforeItsPath = opensTitle(
+  true,
+  'Título > Início, Título > Título',
+)
 
 const TITLE = 'filme/[id]'
 const YOU = 'voce/[secao]'

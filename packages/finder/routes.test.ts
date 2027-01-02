@@ -10,6 +10,7 @@ import {
   TAB_ROUTE_NAMES,
   tabMove,
   tabState,
+  titlePush,
   placePath,
   routePlace,
   screenPath,
@@ -574,9 +575,9 @@ const router = (module: string) =>
       .replace('package.json', 'build/' + module),
   )
 
-/** The keys and params of her stack after the router takes `path` over
- * Início, film A and film B. */
-function routerTakes(path: string) {
+/** Her pages as the router has them, over Início, film A and film B: its
+ * state, what it does with `path`, and what an action does to the stack. */
+function routerPages() {
   const files = readdirSync(new URL('app', import.meta.url), {
     recursive: true,
   })
@@ -594,7 +595,8 @@ function routerTakes(path: string) {
   type Node = { route: string; children: Node[] }
   const names = (node: Node) => node.children.map((child) => child.route)
   const shell = root.children.find((node: Node) => node.route === '(abas)')
-  const stack = (key: string, routeNames: string[], routes: object[]) => ({
+  type Route = { key?: string; name: string; params?: object; state?: object }
+  const stack = (key: string, routeNames: string[], routes: Route[]) => ({
     stale: false,
     type: 'stack',
     key,
@@ -624,31 +626,79 @@ function routerTakes(path: string) {
     ['outer', entry(names(root))],
     ['pages', entry(names(shell))],
   ])
-  const action = router(
-    'global-state/resolveNavigationDestination',
-  ).resolveNavigationDestination({
-    targetState: router('fork/getStateFromPath').getStateFromPath(
-      path,
-      router('getReactNavigationConfig').getReactNavigationConfig(root, true),
-      [],
-    ),
-    navigationState: outer,
-    routeNode: root,
-    registry,
-    // As Expo Router's useLinking sends a link.
-    action: { type: 'NAVIGATE', payload: { pop: true } },
-  })
-  assert.equal(action.target, 'pages')
-  return registry
-    .get('pages')!
-    .reduce(pages, action)
-    .state.routes.map(
-      ({ key, params }: { key: string; params: { id?: string } }) => [
-        key,
-        params.id,
-      ],
-    )
+  const resolve = (path: string, action: object) =>
+    router(
+      'global-state/resolveNavigationDestination',
+    ).resolveNavigationDestination({
+      targetState: router('fork/getStateFromPath').getStateFromPath(
+        path,
+        router('getReactNavigationConfig').getReactNavigationConfig(root, true),
+        [],
+      ),
+      navigationState: outer,
+      routeNode: root,
+      registry,
+      action,
+    })
+  const reduce = (action: object) =>
+    registry.get('pages')!.reduce(pages, action).state.routes as {
+      key: string
+      name: string
+      params: { id?: string }
+    }[]
+  return { state: outer, resolve, reduce }
 }
+
+/** The keys and params of her stack after the router takes `path`. */
+function routerTakes(path: string) {
+  const { resolve, reduce } = routerPages()
+  // As Expo Router's useLinking sends a link.
+  const action = resolve(path, { type: 'NAVIGATE', payload: { pop: true } })
+  assert.equal(action.target, 'pages')
+  return reduce(action).map(({ key, params }) => [key, params.id])
+}
+
+void test('a title goes on top of her pages as `router.push` would put it (#4871)', () => {
+  const { state, resolve, reduce } = routerPages()
+  const top = (action: object) => {
+    const routes = reduce(action)
+    const { name, params } = routes.at(-1)!
+    return { under: routes.slice(0, -1).map(({ key }) => key), name, params }
+  }
+  for (const path of ['/filme/tt0000003', '/serie/tt0000004']) {
+    const action = titlePush(state, path)
+    assert.ok(action, path)
+    assert.equal(action.target, 'pages')
+    assert.deepEqual(
+      top(action),
+      top(resolve(path, { type: 'PUSH', payload: {} })),
+    )
+  }
+  assert.deepEqual(top(titlePush(state, '/filme/tt0000003')!), {
+    under: ['inicio', 'a', 'b'],
+    name: 'filme/[id]',
+    params: { id: 'tt0000003' },
+  })
+})
+
+void test('only a title over her shell skips the queue of the router (#4871)', () => {
+  const { state } = routerPages()
+  for (const path of ['/voce/ajustes', '/nome/nm1', '/filme/%zz', '/filme/a?b'])
+    assert.equal(titlePush(state, path), undefined, path)
+  const filters = { key: 'x', name: 'explorar/filtros/index' }
+  assert.equal(
+    titlePush(
+      { ...state, index: 1, routes: [...state.routes, filters] },
+      '/filme/tt1',
+    ),
+    undefined,
+  )
+  // Her shell before its pages are there.
+  assert.equal(
+    titlePush({ ...state, routes: [{ name: '(abas)' }] }, '/filme/tt1'),
+    undefined,
+  )
+})
 
 void test('a link to a film she came through goes back to it, which the router alone does not do (#2868)', () => {
   // The router rewrites the route of film B to A, and the page drawn on it
