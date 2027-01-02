@@ -1318,6 +1318,135 @@ it('on mobile data nothing above the silent file is opened beside it', async () 
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
 })
 
+it('on mobile data a height nobody knows opens no 4K beside it', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+  const unknown = { resolution: undefined as unknown as number }
+  files = [file(1, 'a'), file(2, 'b'), file(3, 'c'), file(4, 'd')]
+  Object.assign(files[0]!, unknown)
+  files[1]!.resolution = 2160
+  Object.assign(files[2]!, unknown)
+  files[3]!.resolution = 720
+  const { files: shown } = await open(episode)
+  await pass(3000)
+  expect(shown()).toEqual([A, files[3]!.fileId])
+  expect(resolved).toHaveLength(2)
+})
+
+/** Torrents of this browser side by side, each with its first bytes `opens` ms
+ * after it was asked for. Gives the file on the screen, and what was asked. */
+async function torrentRace(
+  props: FilmPlayerProps,
+  opens: Record<string, number>,
+) {
+  const offer = ({ next, fileId }: ReturnType<typeof file>) => ({
+    next,
+    fileId,
+    torrent: { infoHash: fileId.slice(0, 40), webTrackers: [] },
+  })
+  vi.spyOn(server, 'resolver').mockImplementation((body) => {
+    resolved.push(body)
+    const chosen = wantedFile(body)!
+    return Response.json({
+      ...chosen,
+      ...listing(files),
+      ...offer(chosen),
+      beside: body.manual ? [] : files.slice(1).map(offer),
+    })
+  })
+  vi.spyOn(motor, 'findLocalService').mockResolvedValue(null)
+  vi.spyOn(torrents, 'browserTorrents').mockReturnValue(true)
+  const asked: string[] = []
+  vi.spyOn(torrents, 'openBrowserTorrent').mockImplementation(
+    async ({ infoHash }) => {
+      const id = infoHash[0]!
+      asked.push(id)
+      await new Promise((done) => setTimeout(done, opens[id]))
+      return {
+        url: '/stream/' + id,
+        seen: () => ({ peers: 1, throughput: 100 }),
+        close: () => {},
+      }
+    },
+  )
+  const { files: shown } = await open(props)
+  return { shown: () => shown()[0], asked }
+}
+
+const inLanguage = (language: string) => ({
+  ...episode.profile,
+  preferredAudioLanguage: language,
+})
+
+it.each([
+  ['1080p', 1080, 1500],
+  ['4K', 2160, 2000],
+])(
+  'the original in %s, ready after an English dub, still plays without "Só estes"',
+  async (_, resolution, opens) => {
+    files = [file(1, 'a', ['ja']), file(2, 'b', ['en'])]
+    files[0]!.resolution = resolution
+    for (const row of files) Object.assign(row, { originalAudio: ['ja'] })
+    const race = await torrentRace(
+      { ...film, profile: inLanguage('original') },
+      { a: opens, b: 1000 },
+    )
+    await pass(1900)
+    await pass(opens)
+    expect(race.shown()).toBe(A)
+  },
+)
+
+it('an episode plays the 720p in her language, and not the English 1080p behind it', async () => {
+  files = [file(1, 'a', ['ja']), file(2, 'b', ['en'])]
+  files[0]!.resolution = 720
+  const race = await torrentRace(
+    { ...episode, profile: inLanguage('ja') },
+    { a: 1000, b: 1000 },
+  )
+  await pass(1000)
+  expect(race.shown()).toBe(A)
+  expect(race.asked).toEqual(['a'])
+})
+
+it('with no file left in her language, the one ranked first still has its five seconds', async () => {
+  files = [file(1, 'a', ['ja']), file(2, 'b', ['fr']), file(3, 'c', ['en'])]
+  const held = Promise.withResolvers<void>()
+  holds.set(B!, held.promise)
+  const play = await open({ ...film, profile: inLanguage('ja') })
+  await act(async () => void play.player().play(1, true))
+  await pass(4000)
+  held.resolve()
+  await pass()
+  // She is asked before a file in none of hers plays.
+  await act(async () => play.player().askedFirst!.choose('another'))
+  await pass()
+  expect(play.files()[0]).toBe(B)
+})
+
+it('with "Só estes", a ready 1080p in her second language does not wait for its 4K', async () => {
+  files = [file(1, 'a', ['ja']), file(2, 'b', ['en']), file(3, 'c', ['en'])]
+  files[1]!.resolution = 2160
+  const held = Promise.withResolvers<void>()
+  holds.set(B!, held.promise)
+  const play = await open({
+    ...film,
+    profile: {
+      ...inLanguage('ja'),
+      audioLanguages: ['ja', 'en'],
+      onlyAudioLanguages: true,
+    },
+  })
+  await act(async () => void play.player().play(1, true))
+  await pass()
+  // The race is over: hers are looked for once more before another plays.
+  expect(resolved.at(-1)).toMatchObject({ requestedAudio: 'ja' })
+  held.resolve()
+  await pass()
+  await act(async () => play.player().askedFirst?.choose('another'))
+  await pass()
+  expect(play.files()[0]).toBe(C)
+})
+
 it('a file she picked stays alone, however long it takes', async () => {
   files[1]!.resolution = 2160
   const { player, files: shown, besideReady } = await open(episode)

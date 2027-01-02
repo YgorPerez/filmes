@@ -2,7 +2,8 @@
 // (#2575, map #2567): up to three at once, best first, a failed one replaced by
 // the next. A ready source as high as the play needs starts at once, by
 // `start-rule.ts`. A lower one waits at most GRACE_MS for one that high, and
-// starts sooner if that one fails. What lost is cancelled, and a late answer
+// starts sooner if that one fails. That is among the files in her language: one
+// in another waits for hers, and for the one ranked above it. What lost is cancelled, and a late answer
 // changes nothing. The app replays these timelines in Kotlin (SourceRaceTest),
 // where a source in the language the play wants does not wait (#3243).
 
@@ -27,7 +28,8 @@ export type SourceRace<C, T> = {
   height: (candidate: C) => number | undefined
   /** The height that is enough for the play (`neededHeight`). */
   needed?: number
-  /** Whether it speaks the language the play looks for. */
+  /** Whether it is known to speak the language the play looks for. Where that
+   * is none of them, or nobody knows it, the ranking says which is better. */
   hers: (candidate: C) => boolean
   /** An episode prepares one source, and a second one later. */
   episode?: { elapsed: () => number }
@@ -65,6 +67,8 @@ type State<T> =
   | { status: 'idle' | 'failed' }
   | { status: 'preparing'; stop: AbortController; answer: Promise<T> }
   | { status: 'ready'; stop: AbortController; value: T }
+
+const isPreparing = ({ status }: State<unknown>) => status === 'preparing'
 
 export const browserTimers: Timers = {
   setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
@@ -151,22 +155,24 @@ export function raceSources<C, T>({
   const beside = new Set(
     candidates.flatMap((c, i) => (i >= atOnce && underWay(c) ? [i] : [])),
   )
-  /** The next one of an episode. A 1080p has a place beside a 4K at once: it
+  /** The next one of an episode: those in hers, a high one first, and then the
+   * others as they rank. A 1080p in hers has a place beside a 4K at once: it
    * would wait behind one that says nothing. */
   function nextOfEpisode(isFull: boolean) {
-    const idle = (is: (height: number) => boolean) =>
-      states.findIndex(
-        (s, i) => s.status === 'idle' && is(height(candidates[i]) ?? 0),
-      )
-    const isSharp = (height: number) => height >= UHD && height > needed
+    const idle = (is: (c: C) => boolean) =>
+      states.findIndex((s, i) => s.status === 'idle' && is(candidates[i]))
+    const isHigh = (c: C) => (height(c) ?? 0) >= needed
+    const isSharp = (c: C) => isHigh(c) && height(c)! >= UHD && UHD > needed
     const active = candidates.filter((_, i) => 'stop' in states[i])
-    if (active.length && active.every((c) => isSharp(height(c) ?? 0))) {
-      const beside = idle((height) => height >= needed && !isSharp(height))
+    if (active.length && active.every(isSharp)) {
+      const beside = idle((c) => hers(c) && isHigh(c) && !isSharp(c))
       if (beside >= 0) return beside
     }
     if (isFull) return -1
-    const high = idle((height) => height >= needed)
-    return high >= 0 ? high : idle(() => true)
+    const high = idle((c) => hers(c) && isHigh(c))
+    if (high >= 0) return high
+    const own = idle(hers)
+    return own >= 0 ? own : idle(() => true)
   }
   function launch() {
     if (episode) {
@@ -207,17 +213,29 @@ export function raceSources<C, T>({
     const own = startsNow(files, needed, left())
     if (own !== undefined) return own
     if (files.some((file) => file.hers && file.state === 'ready')) return
-    // Only another language is ready. A better one in hers that is on its way
-    // has as long as it takes, or what is left of an episode's start.
-    const isHeld = states
-      .slice(0, ready)
-      .some(({ status }, i) => status === 'preparing' && files[i].hers)
-    if (isHeld && (!episode || left() > 0)) return
-    return startsNow(
-      files.map((file) => ({ ...file, hers: true })),
-      needed,
-      left(),
-    )
+    return isHeld(ready) ? undefined : ready
+  }
+  /** Whether the one that is `ready`, in no language that the play knows for
+   * hers, still waits. One in hers that may open has as long as it takes, or
+   * what is left of an episode's start. With none, the one ranked above it may
+   * be in a better language: a film gives it the grace, whatever its height,
+   * and an episode only waits for a higher one. */
+  function isHeld(ready: number) {
+    const mayOpen = (i: number) =>
+      states[i].status === 'preparing' || states[i].status === 'idle'
+    const isHers = (c: C, i: number) => mayOpen(i) && hers(c)
+    const ahead = candidates.slice(0, ready)
+    if (!episode)
+      return (
+        ahead.some(isHers) ||
+        (!graceOver && states.slice(0, ready).some(isPreparing))
+      )
+    const most = height(candidates[ready]) ?? 0
+    const isHigher = (c: C, i: number) => {
+      const own = height(c) ?? 0
+      return mayOpen(i) && own >= needed && own > most
+    }
+    return left() > 0 && (candidates.some(isHers) || ahead.some(isHigher))
   }
   function decide() {
     const ready = states.findIndex((s) => s.status === 'ready')

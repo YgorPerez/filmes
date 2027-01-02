@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { playbackAttempt } from './playback-attempt.ts'
 
-type File = { name: string; height: number }
+type File = { name: string; height: number; hers?: boolean }
 const UHD = { name: 'UHD', height: 2160 }
 const HD = { name: 'HD', height: 1080 }
 const SD = { name: 'SD', height: 720 }
@@ -25,6 +25,7 @@ function episode(first: File, others: File[]) {
       elapsed: () => now,
       foreground: first.height,
       height: (file) => file.height,
+      hers: ({ hers = true }) => hers,
       needed: 1080,
     },
     next: () => others,
@@ -117,4 +118,10 @@ void test('a 720p waits for the 4K until eight seconds from the tap', async () =
   assert.deepEqual(play.won, [])
   await play.advance(1)
   assert.deepEqual(play.won, ['SD'])
+})
+
+void test('a 720p in hers is opened beside before a 1080p in another language', async () => {
+  const play = episode({ ...UHD, hers: false }, [{ ...HD, hers: false }, SD])
+  await play.advance(3000)
+  assert.deepEqual(play.asked, ['SD'])
 })

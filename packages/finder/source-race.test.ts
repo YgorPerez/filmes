@@ -144,8 +144,10 @@ void test('a ready 1080p in another language still waits for a better one in her
       episode: episode ? { elapsed: clock.now } : undefined,
     })
     await settle()
+    // One in another language has no place of its own beside hers.
+    if (episode) await clock.advance(3000)
     await sources.ready('HD')
-    await clock.advance(7000)
+    await clock.advance(4900)
     assert.equal(play.result().winner, undefined)
     await sources.fail('UHD')
     await play.done
@@ -374,4 +376,160 @@ void test('one that turns up late takes the next place, and what is preparing go
   // Too late now: nothing starts.
   join([de('E')])
   assert.deepEqual(sources.started, ['A', 'B', 'C', 'D'])
+})
+
+void test('where no file is known for hers, a film waits for the one ranked above as before', async () => {
+  for (const names of [
+    ['A', 'C'],
+    ['UHD', 'HD'],
+  ]) {
+    const clock = fakeClock()
+    const sources = preparing(names.map(de))
+    const play = race(sources, clock, { hers: () => false })
+    await clock.advance(1000)
+    await sources.ready(names[1]!)
+    await clock.advance(4999)
+    assert.equal(play.result().winner, undefined)
+    await sources.ready(names[0]!)
+    assert.equal(play.result().winner, 'url:' + names[0])
+  }
+})
+
+void test('an episode asks for a 720p in hers before a 1080p in another language', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('SD'), { name: 'HD', language: 'en' }])
+  const play = race(sources, clock, { episode: { elapsed: clock.now } })
+  assert.deepEqual(sources.started, ['SD'])
+  await clock.advance(3000)
+  assert.deepEqual(sources.started, ['SD', 'HD'])
+  await sources.ready('HD')
+  await clock.advance(1000)
+  assert.equal(play.result().winner, undefined)
+  await sources.ready('SD')
+  assert.equal(play.result().winner, 'url:SD')
+})
+
+void test('an episode plays another language once eight seconds went by without hers', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('SD'), { name: 'HD', language: 'en' }])
+  const play = race(sources, clock, { episode: { elapsed: clock.now } })
+  await clock.advance(3000)
+  await sources.ready('HD')
+  await clock.advance(4999)
+  assert.equal(play.result().winner, undefined)
+  await clock.advance(1)
+  assert.equal(play.result().winner, 'url:HD')
+})
+
+type Drawn = { language: string; height: number; opens: number }
+
+/** What started before the rule of #6248, with each file opening `opens` ms
+ * after it was asked for. */
+function startedBefore(files: Drawn[], isEpisode: boolean) {
+  const asked = files.map(() => -1)
+  const isUhd = (i: number) => files[i]!.height === 2160
+  const all = files.map((_, i) => i)
+  if (!isEpisode) all.slice(0, 3).forEach((i) => (asked[i] = 0))
+  let graceFrom = Infinity
+  for (let now = 0; now <= 60_000; now += 100) {
+    if (isEpisode)
+      for (let n = all.filter((i) => asked[i]! >= 0).length; ; n++) {
+        const idle = all.filter((i) => asked[i]! < 0)
+        if (!idle.length || n >= (now < 3000 ? 1 : 2)) break
+        asked[idle.find(isUhd) ?? idle[0]!] = now
+      }
+    const isReady = (i: number) =>
+      asked[i]! >= 0 && now - asked[i]! >= files[i]!.opens
+    const ready = all.find(isReady)
+    if (ready === undefined) continue
+    if (isEpisode) {
+      const uhd = all.find((i) => isReady(i) && isUhd(i))
+      if (uhd !== undefined) return uhd
+      if (now >= 8000 || !all.some(isUhd)) return ready
+      continue
+    }
+    graceFrom = Math.min(graceFrom, now)
+    const isHers = (i: number) => files[i]!.language === 'ja'
+    const isHeld = all.some(
+      (i) =>
+        i < ready &&
+        asked[i]! >= 0 &&
+        (now - graceFrom < 5000 || isHers(i) !== isHers(ready)),
+    )
+    if (!isHeld) return ready
+  }
+  throw new Error('nothing started')
+}
+
+/** What starts now, in the same lists. */
+async function startedNow(
+  files: Drawn[],
+  isEpisode: boolean,
+  hers: (file: Drawn) => boolean,
+) {
+  const clock = fakeClock()
+  let won = -1
+  let at = Infinity
+  void raceSources<Drawn, null>({
+    candidates: files,
+    height: (file) => file.height,
+    hers,
+    episode: isEpisode ? { elapsed: clock.now } : undefined,
+    timers: clock.timers,
+    prepare: ({ opens }) =>
+      new Promise((resolve) => {
+        clock.timers.setTimeout(() => resolve(null), opens)
+      }),
+  }).then(({ candidate }) => {
+    won = files.indexOf(candidate)
+    at = clock.now()
+  })
+  await settle()
+  await clock.advance(60_000)
+  return { won, at }
+}
+
+/** Lists of two or three files, in any language, height and opening order. */
+function drawn(seed: number): Drawn[] {
+  let state = seed * 2654435761
+  const one = <V>(values: readonly V[]) => {
+    state = (Math.imul(state ^ (state >>> 15), 2246822519) + 1) >>> 0
+    return values[(state >>> 8) % values.length]!
+  }
+  return Array.from({ length: one([2, 3]) }, () => ({
+    language: one(['ja', 'en', 'unstated']),
+    height: one([720, 1080, 2160]),
+    opens: one([500, 1000, 1500, 2000, 4000, 7000, 9000, 20_000]),
+  }))
+}
+
+const isHers = ({ language }: Drawn) => language === 'ja'
+
+void test('in any drawn list, hers is never lost to another language for what starts sooner', async () => {
+  let gained = 0
+  for (let seed = 1; seed <= 1500; seed++)
+    for (const isEpisode of [false, true]) {
+      const files = drawn(seed)
+      const before = startedBefore(files, isEpisode)
+      const { won, at } = await startedNow(files, isEpisode, isHers)
+      const told = JSON.stringify({ isEpisode, files, before, won })
+      // At eight seconds an episode goes on with what is ready.
+      const isLate = isEpisode && at >= 8000
+      if (isHers(files[before]!)) assert.ok(isHers(files[won]!) || isLate, told)
+      else gained += Number(isHers(files[won]!))
+    }
+  assert.ok(gained > 0)
+})
+
+void test('in any drawn list where nobody knows which is hers, no file ranked below the one of before starts', async () => {
+  for (let seed = 1; seed <= 1500; seed++)
+    for (const isEpisode of [false, true]) {
+      const files = drawn(seed).map((file) => ({ ...file, language: 'en' }))
+      const before = startedBefore(files, isEpisode)
+      const { won, at } = await startedNow(files, isEpisode, () => false)
+      const told = JSON.stringify({ isEpisode, files, before, won })
+      if (!isEpisode) assert.equal(won, before, told)
+      // At eight seconds an episode goes on with what is ready.
+      else assert.ok(won <= before || at >= 8000, told)
+    }
 })

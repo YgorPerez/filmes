@@ -262,6 +262,7 @@ import {
   type DeliveryResult,
   onWifi,
   isMetered,
+  mayOpenBeside,
   outcomeAttempt,
   playTimer,
   slowStartMs,
@@ -4853,11 +4854,10 @@ function useSource(
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
     const wanted = avoided.current ? undefined : languageNow()
-    // On a network that she pays for, nothing above it is opened beside it.
-    const most = isMetered() ? heightOf(first) : undefined
+    const enough = neededHeight(undefined, capOf(maxResolution))
     const files = besideFiles(first, first.sourceDetails, wanted)
       .filter((detail) => !episodeFiles.current.has(detail.fileId!))
-      .filter(({ resolution = 0 }) => !most || resolution <= most)
+      .filter((d) => mayOpenBeside(d.resolution, heightOf(first), enough))
       .map((detail) => ({ first, detail, wanted }))
     if (retained.current) {
       const open = files.find(
@@ -5089,6 +5089,8 @@ function useSource(
               elapsed: () => startClock() - tap,
               foreground: heightOf(source),
               height: ({ detail }) => detail.resolution,
+              hers: ({ detail, wanted }) =>
+                !wanted || speaks(detail.audio, wanted),
               needed: neededHeight(undefined, capOf(maxResolution)),
             }
           : undefined,
@@ -7518,11 +7520,13 @@ function useSource(
      * at most five seconds for it, and losers are cancelled. Undefined when
      * fewer than `least` remain or none opened: the server's own step goes on.
      * In a language she chose, only files in it take part, and each failed
-     * one is told to `failedOne` (#2567). */
+     * one is told to `failedOne` (#2567). `all`: the language all of them
+     * speak, where it is not the first of the play. */
     async function prepareAlternatives(
       files: SourceDetail[],
       failedOne?: (d: SourceDetail, error: unknown) => void,
       least = 2,
+      all?: string,
     ) {
       // A manual open bypasses the resolver's track check. Keep automatic
       // replacements on its verified path, even for a named release.
@@ -7542,9 +7546,10 @@ function useSource(
       if (files.length < least || !source || source.local || source.supplied)
         return
       const wanted =
+        all ??
         requestedAudio ??
-        preferredLanguage() ??
-        props.profile.preferredAudioLanguage
+        takesOver.voice ??
+        (avoided.current ? undefined : languageNow())
       try {
         const { value } = await raceSources<SourceDetail, Source>({
           candidates: files,
@@ -7554,7 +7559,7 @@ function useSource(
               : { elapsed: () => startClock() - recovery.episodeTap! },
           height: (d) => d.resolution,
           needed: neededHeight(exact.current?.height, capOf(maxResolution)),
-          hers: (d) => speaks(d.audio, wanted),
+          hers: (d) => wanted !== undefined && speaks(d.audio, wanted),
           retain: (detail, answer, stop) => {
             retained.current = new GoingLink(
               detail.fileId!,
@@ -7901,7 +7906,7 @@ function useSource(
           return prepareAlternatives(automaticFiles())
         for (const code of audioOrder(hers, listed.current.originalAudio)) {
           const files = automaticFiles().filter((d) => speaks(d.audio, code))
-          const prepared = await prepareAlternatives(files, undefined, 1)
+          const prepared = await prepareAlternatives(files, undefined, 1, code)
           if (prepared || isLeft(files)) return prepared
         }
       }
@@ -10602,8 +10607,10 @@ function useLocalEngine(
     const file = chosen.fileId
     const known = recovery.failedFiles.length
     const wanted =
-      recovery.requestedAudio ?? props.profile.preferredAudioLanguage
+      recovery.requestedAudio ??
+      (recovery.avoidAudio ? undefined : automaticLanguage(props, chosen))
     const inWanted = (next: number) =>
+      wanted !== undefined &&
       speaks(chosen.sourceDetails?.find((d) => d.next === next)?.audio, wanted)
     async function playable(
       offer: Offered,

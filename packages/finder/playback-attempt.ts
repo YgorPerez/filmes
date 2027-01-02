@@ -15,6 +15,8 @@ type Attempt<C, T, F> = {
     /** The height of the file in the foreground. */
     foreground: number | undefined
     height: (file: C) => number | undefined
+    /** Whether it speaks the language of the play: those go first. */
+    hers?: (file: C) => boolean
     /** The height that is enough for the play (`neededHeight`). */
     needed: number
   }
@@ -124,11 +126,12 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     }
     // One at a time: a 4K would hold up a 1080p that starts sooner.
     if (episode && episode.elapsed() < SLOW_START_MS) {
-      const isFirst = (file: C) => {
+      const placeOf = (file: C) => {
         const height = episode.height(file) ?? 0
-        return Number(height >= episode.needed && height < 2160)
+        const isFirst = height >= episode.needed && height < 2160
+        return 2 * Number(episode.hers?.(file) ?? true) + Number(isFirst)
       }
-      queue.sort((a, b) => isFirst(b) - isFirst(a))
+      queue.sort((a, b) => placeOf(b) - placeOf(a))
     }
     return queue.shift()
   }

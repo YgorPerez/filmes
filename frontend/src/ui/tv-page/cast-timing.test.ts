@@ -102,6 +102,8 @@ function controlledVideo(
 
 function copyHeight(alternative: string, next: number) {
   if (alternative === 'uhd' && next === 1) return 2160
+  if (alternative === 'rises') return next === 1 ? 1080 : 2160
+  if (alternative === 'rises-unknown') return next === 1 ? undefined : 2160
   if (alternative === 'limited') return 720
   if (alternative === 'limited-over' && next === 1) return 720
   if (alternative === 'lower' && next === 2) return 720
@@ -146,7 +148,7 @@ function grant(alternative: string, place?: object) {
           preferredAudioLanguage: 'original',
           fallbackAudioLanguage: 'en',
           maxResolution:
-            alternative === 'uhd'
+            alternative === 'uhd' || alternative.startsWith('rises')
               ? 2160
               : alternative.startsWith('limited')
                 ? 720
@@ -1306,6 +1308,23 @@ test('a 4K that opened on the TV has one second to move before the ready 1080p',
   keys.to(undefined)
   await stage.close()
 })
+
+test.each(['rises', 'rises-unknown'])(
+  'on mobile data the TV opens no 4K beside a silent file: %s',
+  async (alternative) => {
+    vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+    const { stage, keys, video, screen, probes } = browserStage(
+      60,
+      true,
+      alternative,
+    )
+    await advance(7000)
+    expect(probes).toHaveLength(0)
+    expect(screen.firstChild).toBe(video)
+    keys.to(undefined)
+    await stage.close()
+  },
+)
 
 test('with the 4K and the 1080p both slow to move, the TV changes once, keeps the place and plays one sound', async () => {
   const { stage, keys, video, screen, probes, resolving, frame } =

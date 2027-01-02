@@ -150,6 +150,15 @@ export const isMetered = () =>
   connected()?.saveData === true ||
   NETWORKS[connected()?.type ?? ''] === 'cellular'
 
+/** Whether a file of `height` may open beside one of `first`. On a network that
+ * she pays for, nothing goes up: one whose height nobody knows stays out, and
+ * beside one of those only what is `enough` for the play opens. */
+export const mayOpenBeside = (
+  height: number | undefined,
+  first: number | undefined,
+  enough: number,
+) => !isMetered() || (!!height && height <= (first || enough))
+
 /** Seconds of film the page holds ahead of what plays, where it is the page
  * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and
  * fewer on mobile data. A computer that does not say counts as on a cable, a
