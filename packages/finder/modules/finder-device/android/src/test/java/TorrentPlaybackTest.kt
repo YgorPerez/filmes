@@ -82,7 +82,8 @@ class TorrentPlaybackTest {
                 return done(ready[file] ?: JSONObject().put("error", "no_source"))
             }
             alternatives += file
-            done(torrents.getValue(file))
+            // One that the test gives no answer for is still on its way.
+            torrents[file]?.let(done)
         }
     }
 

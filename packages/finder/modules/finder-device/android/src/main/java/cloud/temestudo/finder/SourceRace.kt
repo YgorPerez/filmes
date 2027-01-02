@@ -70,6 +70,8 @@ internal class SourceRace<C, T>(
     private val afterFailure: Int = 1,
     /** The network counts what it brings. */
     private val metered: Boolean = false,
+    /** The first was on its way before the race (#6338): another is asked for, and takes its place, only once it stands still. */
+    val patient: Boolean = false,
     /** Sample the current decoder before handing a stalled opening to a ready alternative. */
     private val checkOpening: (() -> Unit)? = null,
     /** More than the network carries: ready, it gives [GRACE_MS] to a better one that is not and is getting ready (#5593). */
@@ -148,22 +150,22 @@ internal class SourceRace<C, T>(
     /** How long until the deadline of the tap; none left once a play has no tap to count from. */
     private val beforeDeadline get() = tap?.let { it + SlowStartWatch.SLOW_START_MS - clock() } ?: 0L
 
-    private fun gotDecoder() {
-        playingSince = clock()
+    private fun gotDecoder(at: Long = clock()) {
+        playingSince = at
         frozenSince = null
     }
 
-    /** A confirmed replay already owns the decoder and must not call finished a second time. */
-    fun adopt(candidate: C, value: T) {
+    /** A confirmed replay already owns the decoder, [since] then, and must not call finished a second time. */
+    fun adopt(candidate: C, value: T, since: Long = clock()) {
         states[candidates.indexOf(candidate)] = State.Playing(RaceCancel(), value)
-        gotDecoder()
+        gotDecoder(since)
         start()
     }
 
     /** [resolved]: the resolver already opened it. It plays as soon as it is ready when [leads], for the server did the waiting. */
     fun start(resolved: C? = null, leads: Boolean = false) {
         if (leads) leader = candidates.indexOf(resolved)
-        if (openingTap != null && candidates.isNotEmpty()) {
+        if (openingTap != null && !patient && candidates.isNotEmpty()) {
             val remaining = openingTap + challengesAfter - clock()
             if (remaining <= 0) slots = 2
             else challenger = timers.schedule(remaining) {
@@ -271,6 +273,9 @@ internal class SourceRace<C, T>(
         return active && readyFrame
     }
 
+    /** How long it has shown its frame without moving. */
+    val frozen get() = frozenSince?.let { clock() - it } ?: 0
+
     /**
      * Whether the one that opens gives its place to a ready one. Each has [StallWatch.TROUBLE_MS] with the decoder, and
      * after the deadline of the tap any that shows no motion gives way. Before it, one that stood [still], or as long
@@ -279,10 +284,10 @@ internal class SourceRace<C, T>(
      */
     fun mayReplaceOpening(still: Long): Boolean {
         if (openingTap == null || !playing || !ready || clock() - playingSince < StallWatch.TROUBLE_MS) return false
+        if (patient && !switched && maxOf(still, frozen) < StallWatch.TROUBLE_MS) return false
         if (beforeDeadline <= 0) return true
         val open = states.indexOfFirst { it is State.Playing }
         val highest = states.indices.filter { states[it] is State.Ready }.maxOf { height(candidates[it]) }
-        val frozen = frozenSince?.let { clock() - it } ?: 0
         if (maxOf(still, frozen) < StallWatch.TROUBLE_MS) return !switched && highest >= height(candidates[open])
         if (highest < needed && height(candidates[open]) > ENOUGH_HEIGHT) return false
         val others = states.indices.map { if (it == open) startFile(it).copy(state = StartFile.State.FAILED) else startFile(it) }

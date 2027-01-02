@@ -4585,7 +4585,9 @@ open class ViewingActivity : Activity() {
         val carries = source.torrent != null && torrentPace.carries
         val stood = stallWatch.still(now)
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived, carries)
-        val openingReady = opening && race?.mayReplaceOpening(stallWatch.still(now)) == true
+        // What arrives counts for the file the device kept, before the player can use it (#6338).
+        val still = race?.takeIf { it.patient }?.let { minOf(stallWatch.still(now), now - (media?.arrivals?.at ?: 0)) } ?: stallWatch.still(now)
+        val openingReady = opening && race?.mayReplaceOpening(still) == true
         val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
@@ -4608,7 +4610,7 @@ open class ViewingActivity : Activity() {
         val stopped = stuck || stutters || openingReady
         if (!stopped) {
             // A search may have begun in this very look.
-            if (picking?.slow == null && (repeated || (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS))) race?.takeIf { it.playing }?.let {
+            if (picking?.slow == null && (repeated || waiting && still >= StallWatch.TROUBLE_MS || (race?.frozen ?: 0) >= StallWatch.TROUBLE_MS)) race?.takeIf { it.playing }?.let {
                 stopImproving()
                 raceRequest = resolution
                 it.hurry()
@@ -6545,6 +6547,7 @@ open class ViewingActivity : Activity() {
         val waiting = mutableListOf<(String) -> Unit>()
         var confirmed = false
         var ticks = 0
+        val since = SystemClock.elapsedRealtime()
         /** Half seconds it has waited, before the first frame, for a byte the device lacks. */
         var waits = 0
         /** The player went back to the whole frame before the saved place. */
@@ -6760,13 +6763,16 @@ open class ViewingActivity : Activity() {
                     keepReplay(source)
                     refreshSubtitles(self.key, source, body)
                     // The saved link is already in Media3. Adopt it only after the server confirms the file.
-                    if (episode != null && self.address == null && automaticDirect(body) && startTap != null &&
-                        (controls.prepared?.currentPosition ?: openingPosition) <= openingPosition) {
+                    // A film that has its picture keeps it. The answer may bring another link of a file she picked.
+                    val picked = isPicked(source) || isByHand(source)
+                    if (!picked && self.address == null && automaticDirect(body) && startTap != null &&
+                        (if (episode == null) controls.prepared == null
+                            else (controls.prepared?.currentPosition ?: openingPosition) <= openingPosition)) {
                         self.settle()
                         // While buffering, show() has not asked for the remaining files yet.
                         if (controls.prepared == null && fresh.optBoolean("more")) lateFiles.ask(id)
                         raceFiles(id, fresh, null, { resolve(id, source.next) }, {}, first = fresh.getString("fileId"),
-                            direct = DirectOpening.Playing(source))
+                            direct = DirectOpening.Playing(source, self.since))
                     }
                 }
             // The server would play another file now: the next play asks it first.
@@ -7827,7 +7833,7 @@ open class ViewingActivity : Activity() {
 
     private sealed interface DirectOpening {
         class Fresh(val body: JSONObject, val accept: (JSONObject, VideoCache.Phone?) -> Unit) : DirectOpening
-        class Playing(val source: Source) : DirectOpening
+        class Playing(val source: Source, val since: Long) : DirectOpening
     }
 
     /**
@@ -7855,7 +7861,12 @@ open class ViewingActivity : Activity() {
         val tiersTap = tap?.takeIf { episode != null }
         // A film opens like an episode once its first file has a link. Its torrents are many, and have a race of their own.
         val linksOnly = episode == null && direct != null
-        val files = firstTier(every, tiersTap).filterNot { it.optBoolean(TO_FETCH) || linksOnly && it.has("torrent") }
+        // A film kept on the device has its file already: the others only count if they may take its place (#6338).
+        val kept = if (episode == null && direct is DirectOpening.Playing) every.find { it.optString("fileId") == first } ?: return else null
+        val allowed = { file: JSONObject ->
+            !file.optBoolean(TO_FETCH) && !(linksOnly && file.has("torrent")) && (kept == null || file === kept || mayFollow(kept, file))
+        }
+        val files = firstTier(every, tiersTap).filter(allowed)
         if (controls.prepared != null && pickBeside(id, files, step)) return
         val candidates = if (data.optBoolean(READY_DEBRID)) withDebrid(files, DEBRID_ASKED) else files
         // The resolver already opened this route. Give it one slot without asking for it again.
@@ -7962,6 +7973,7 @@ open class ViewingActivity : Activity() {
             // Off Wi-Fi and cable a film asks for a second file only once the first is in trouble, or late.
             challengesAfter = if (episode != null || onWifi()) StallWatch.TROUBLE_MS else SlowStartWatch.SLOW_START_MS,
             metered = !onWifi(),
+            patient = kept != null,
             afterFailure = if (linksOnly) SourceRace.PREPARED_AT_ONCE else 1,
             checkOpening = ::checkStall,
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
@@ -7982,20 +7994,34 @@ open class ViewingActivity : Activity() {
             clock = SystemClock::elapsedRealtime,
         )
         race = self
-        racesLinks = linksOnly
-        if (direct is DirectOpening.Playing) self.adopt(requireNotNull(leader), data to direct.source.video)
+        mayRace = allowed
+        if (direct is DirectOpening.Playing) self.adopt(requireNotNull(leader), data to direct.source.video, if (kept == null) SystemClock.elapsedRealtime() else direct.since)
         else self.start(leader, leads = exact == null)
     }
 
     /** The files the race began with, and the late ones that joined it. */
     private var racing = emptyList<JSONObject>()
-    /** The race opens a film by its links: the torrents that turn up have their turn after them. */
-    private var racesLinks = false
+    /** Which of the files that turn up take part: a film opens by its links, and the torrents have their turn after them. */
+    private var mayRace: (JSONObject) -> Boolean = { true }
+
+    /**
+     * Whether [file] may take the place of [kept], which the device had: in the same voice, and not below what is enough
+     * in the place of a 4K.
+     */
+    private fun mayFollow(kept: JSONObject, file: JSONObject): Boolean {
+        val wanted = requestedAudio ?: wantedAudio
+        val audio = file.optJSONArray("audio")
+        val speaks = wanted != null && speaksLanguage(audio, wanted) ||
+            (wanted == null || !speaksLanguage(kept.optJSONArray("audio"), wanted)) &&
+            kept.optJSONArray("audio").strings().any { speaksLanguage(audio, it) }
+        val needed = neededHeight(exact?.height, ceiling, lastHeight)
+        return speaks && (file.optInt("resolution") >= needed || kept.optInt("resolution") <= ENOUGH_HEIGHT)
+    }
 
     /** Apply the same quality rules as the initial list, even if Media3 reached READY before [late] arrived. */
     private fun joining(late: List<JSONObject>, tap: Long?): List<JSONObject> {
         val tier = firstTier(racing + late.filter(::mayStart), tap)
-        return late.filter { it in tier && !it.optBoolean(TO_FETCH) && !(racesLinks && it.has("torrent")) }.also { racing = racing + it }
+        return late.filter { it in tier && mayRace(it) }.also { racing = racing + it }
     }
 
     /** Failed files a later round may open: nobody shared them, or Real-Debrid was still getting them. */
