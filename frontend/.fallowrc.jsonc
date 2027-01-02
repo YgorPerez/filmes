@@ -4,9 +4,7 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "entry": [
-    // Standalone playback probes and the page bundled by motor-pilot.ts.
-    "scripts/motor-pilot.ts",
-    "scripts/motor-page.ts",
+    // Standalone playback probes.
     "scripts/motor-capture.ts",
     "scripts/playback-pattern.ts",
     // Standalone Node commands for the two opt-in playback experiments.
