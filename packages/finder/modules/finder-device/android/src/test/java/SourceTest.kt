@@ -656,7 +656,7 @@ class SourceTest {
             var winner = ""
             val race = SourceRace<String, String>(listOf("UHD", "refused", "HD"), { file, _, done -> pending[file] = done },
                 { _, _ -> true }, clock, finished = { winner = it.getOrThrow().first },
-                clock = { clock.now }, episodeTap = 0L, keepsOthers = true, uhd = { it == "UHD" })
+                clock = { clock.now }, openingTap = 0L, keepsOthers = true, wanted = { true }, height = { if (it == "UHD") 2160 else 1080 }, needed = 1080)
             race.start()
             clock.advance(1000)
             pending.getValue("UHD")(Result.success("UHD"))
