@@ -150,11 +150,10 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
         profiles: back.profiles.map(update),
       }
     },
-    /** The `home` she left, with what she changed. Undefined where the
-     * profiles are to be read again: nobody has a PIN to lose, or she sent
-     * another one for hers, and the one she had typed opens nothing now. */
+    /** The `home` she left, with what she changed. Undefined once she sent
+     * another PIN for hers: the one she had typed opens nothing now. */
     home: <H extends EditedHome>(home: H): H | undefined => {
-      if (pin || !hasPin(home)) return undefined
+      if (pin) return undefined
       return page ? withProfile(home, page) : home
     },
   }
@@ -162,12 +161,29 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
 export type ProfileVisit = ReturnType<typeof profileVisit>
 
 /** Whether a page that comes back shows what it showed: only where she came
- * from and her visit to it may differ. */
+ * from and her visit to it may differ. Opening a title from Explorar copies
+ * its search, so the search is the same by what it holds (#4872). */
 export function sameView(before: object, after: object) {
+  return sameFields(
+    before,
+    after,
+    (key, a, b) =>
+      key === 'back' ||
+      key === 'visit' ||
+      (key === 'search' && !!a && !!b && sameFields(a, b)),
+  )
+}
+
+/** Whether two objects hold the very same values, or those `alike` accepts. */
+function sameFields(
+  before: object,
+  after: object,
+  alike?: (key: string, a: unknown, b: unknown) => boolean,
+) {
   const a = before as Record<string, unknown>
   const b = after as Record<string, unknown>
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
-    (key) => key === 'back' || key === 'visit' || Object.is(a[key], b[key]),
+    (key) => Object.is(a[key], b[key]) || alike?.(key, a[key], b[key]),
   )
 }
 
@@ -181,5 +197,7 @@ export function profileReturn(
   const focus = menu?.focus ?? section
   const label = inSettings(focus) ? 'Ajustes' : 'Você'
   const back = menu?.back && visit ? visit.shelf(menu.back) : menu?.back
-  return { focus, label, back, kept: menu && visit?.home(menu.home) }
+  const kept = menu && visit?.home(menu.home)
+  // Nobody has a PIN to lose: the profiles are to be read again.
+  return { focus, label, back, kept, stale: !!kept && !hasPin(kept) }
 }

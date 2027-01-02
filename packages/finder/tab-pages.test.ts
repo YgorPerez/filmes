@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AccountPage } from './administration'
+import { backStep } from './back.ts'
 import { discoveryViewers } from './client.ts'
 import { viewingSelection } from './handoff.ts'
 import type { ProfilesHome } from './app-screens.ts'
@@ -168,9 +169,23 @@ void test('the way back from Editar perfil closes no PIN: nothing is read again 
     const { visit, home } = editing(who)
     assert.deepEqual(visit.home(home), home)
   }
-  // With nobody's PIN to lose, the profiles are read again.
-  const { visit, home } = editing({ teo: false })
-  assert.equal(visit.home(home), undefined)
+})
+
+void test("with nobody's PIN to lose, the page she left shows at once and is read again behind (#4871)", () => {
+  const at = ({ pin = false, teo = false }) => {
+    const { visit, home } = editing({ pin, teo })
+    const { kept, stale } = profileReturn(
+      { kind: 'menu', home },
+      'playback',
+      visit,
+    )
+    return { kept: kept?.profiles, stale, home: home.profiles }
+  }
+  const open = at({})
+  assert.deepEqual(open.kept, open.home)
+  assert.equal(open.stale, true)
+  assert.equal(at({ pin: true }).stale, false)
+  assert.equal(at({ teo: true }).stale, false)
 })
 
 void test('and Você has the Avatar, the name and the Reprodução she has just changed (#3686)', () => {
@@ -219,6 +234,24 @@ void test('a page is the same whatever is under it and however often she came (#
   assert.equal(sameView(page, { ...page, film: 'a' }), false)
 })
 
+void test('Back from a title shows Explorar as it was, before drawing it again (#4872)', () => {
+  const explore = results(['a'], { query: '', focusSearch: false })
+  const { search } = explore
+  // The title opened from a card, as Explorar's `openResult` leaves it.
+  const title = {
+    ...explore,
+    film: { id: 'a' },
+    search: { ...search, returned: undefined },
+  }
+  const step = backStep(title, true)
+  assert.ok(step.step === 'show')
+  assert.equal(sameView(explore, step.to), true)
+  // Results that changed meanwhile are drawn at once.
+  const changed = { ...search, films: ['b'] }
+  assert.equal(sameView(explore, { ...step.to, search: changed }), false)
+  assert.equal(sameView(explore, { ...step.to, search: undefined }), false)
+})
+
 void test('Explorar is dropped on another profile, Casa or Conta (#3416)', () => {
   const ana = pageOwner('casa', 'ana', 'ana')
   const left = results(['a'])
@@ -247,11 +280,12 @@ void test('Conta keeps focus on cancel and save, even when the profiles need ano
     } as const
     const canceled = profileReturn(menu, 'profile', visit)
     assert.equal(canceled.focus, 'account')
-    assert.deepEqual(canceled.kept, pin ? home : undefined)
+    assert.deepEqual(canceled.kept, home)
+    assert.equal(canceled.stale, !pin)
     visit.answered({ ...page, name: 'Bia' })
     const saved = profileReturn(menu, 'profile', visit)
     assert.equal(saved.focus, 'account')
-    assert.equal(saved.kept?.profiles[0]?.name, pin ? 'Bia' : undefined)
+    assert.equal(saved.kept?.profiles[0]?.name, 'Bia')
   }
 })
 
