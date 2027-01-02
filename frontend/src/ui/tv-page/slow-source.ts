@@ -950,8 +950,10 @@ export class SlowSource {
       this._failed.has(detail.fileId!) ||
       this._of.blocked.excludes(detail) ||
       (fixed && detail.resolution !== fixed)
-    )
-      return void link.leave()
+    ) {
+      link.leave()
+      return undefined
+    }
     const leave = () => link.leave()
     cancel.signal.addEventListener('abort', leave, { once: true })
     try {

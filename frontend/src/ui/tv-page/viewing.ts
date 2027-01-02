@@ -532,7 +532,7 @@ export class Viewing {
   private _holdsTwo() {
     if (!this._casting) return true
     const { deviceMemory = 0, hardwareConcurrency = 2 } =
-      navigator as Navigator & { deviceMemory?: number }
+      navigator as Partial<Navigator> & { deviceMemory?: number }
     return deviceMemory >= 4 && hardwareConcurrency >= 2
   }
 

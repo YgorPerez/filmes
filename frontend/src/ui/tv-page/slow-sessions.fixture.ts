@@ -412,7 +412,7 @@ export async function plays(given: Session, device: Device): Promise<Result> {
       } else if (act === 'ahead') viewing.seek(at + 90_000)
       else if (act === 'back') viewing.seek(Math.max(0, at - 30_000))
       else if (act === 'source' && viewing.view().at === 'playing')
-        viewing.select('source', 2)
+        void viewing.select('source', 2)
       else if (act === 'return') {
         await viewing.close()
         viewing = starts()
