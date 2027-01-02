@@ -481,7 +481,8 @@ type Answer = {
   streams: Stream[]
   waiting: number
   useListing?: ReturnType<typeof observeListing>
-  next?: () => Promise<Answer>
+  /** `until` ends the wait of who asked, and of nobody else. */
+  next?: (until?: AbortSignal) => Promise<Answer>
 }
 type Listing = Answer & {
   remaining?: () => Promise<Listing>
@@ -508,6 +509,9 @@ export const aborted = (signal: AbortSignal) =>
     if (signal.aborted) end()
     else signal.addEventListener('abort', end, { once: true })
   })
+
+const anyOf = (one?: AbortSignal, other?: AbortSignal) =>
+  one && other ? AbortSignal.any([one, other]) : (one ?? other)
 
 /** A failed probe must not release a lower file while another addon or
  * episode numbering can still supply HD. Partial listings keep every reply
@@ -754,12 +758,15 @@ async function discoverListing(
   function snapshot(streams: Stream[], left: number): Answer {
     rememberListing(media.film, streams)
     if (!left || !enough) return { streams, waiting: left, useListing }
-    // The release gives what is here once. After it, only a new file counts.
-    let released = release?.aborted !== false
-    const next = async (): Promise<Answer> => {
+    // The release gives what is here once to each who waits. After it, only a
+    // new file counts.
+    const isReleased = release?.aborted !== false
+    const next = async (until?: AbortSignal): Promise<Answer> => {
+      let released = isReleased
+      const ends = anyOf(cancelled, until)
       const seen = new Set(streams.map(listedFile))
       while (true) {
-        cancelled?.throwIfAborted()
+        ends?.throwIfAborted()
         const count = waiting()
         if (!count) return snapshot((await every).streams, 0)
         if (!released && release?.aborted) {
@@ -775,7 +782,7 @@ async function discoverListing(
           release && !released
             ? Promise.race([changed.promise, aborted(release)])
             : changed.promise
-        await (cancelled ? addonUntil(reply, cancelled) : reply)
+        await (ends ? addonUntil(reply, ends) : reply)
       }
     }
     return { streams, waiting: left, useListing, next }
@@ -823,6 +830,8 @@ export type Ranking = {
   outputResolution?: number
   /** What asks, when it says (#2594). */
   device?: PlaybackContext['device']
+  /** The play goes back to a file she picked by hand. */
+  pickedFile?: boolean
   /** She picked a quality above 1080p in the player for this play: the
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
@@ -1698,11 +1707,12 @@ const needOf = (s: Ranked, asked: Ranking) =>
     : converterNeed(s, throughKey(s, asked), 'debrid')
 
 /** A compatible link can be probed as soon as it arrives, even in a Casa
- * with debrid. Only the probe can release it to the player (#6242). */
+ * with debrid. Only the probe can release it to the player (#6242). None goes
+ * ahead of a file she picked, which an addon may still list. */
 const playsWithout = (s: Ranked, ranking: Ranking) =>
   !lacksDecoder(s, ranking.capabilities) &&
   (isDirect(s)
-    ? takesLink(s, ranking)
+    ? !(ranking.debrid && ranking.pickedFile) && takesLink(s, ranking)
     : !refusedByAll(s, ranking) &&
       (s.selfSufficient === true || playsHere(s, ranking)))
 
@@ -1710,7 +1720,7 @@ const playsWithout = (s: Ranked, ranking: Ranking) =>
  * keep the quality floor while a better file may still arrive (#6242).
  * An older client can pick an exact quality in any language. */
 export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { exactQuality, anyAudio, marksAudio } = ranking
+  const { exactQuality, anyAudio, marksAudio, pickedFile } = ranking
   if (exactQuality !== undefined && anyAudio && !marksAudio)
     return (
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
@@ -1723,7 +1733,8 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
       carried: undefined,
       titleLength: undefined,
     },
-    limit,
+    // Nothing is held back from a play that goes back to her own file.
+    pickedFile && !ranking.pickedQuality ? Math.min(720, limit) : limit,
   )
 }
 

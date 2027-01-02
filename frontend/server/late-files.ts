@@ -6,7 +6,9 @@
 /** One of them: what opens it, and what lets go of it. */
 type Late<F, A> = { file: F; opens: Promise<A>; stop: () => void }
 
-export function lateFiles<F, A>() {
+/** `most` is how many go on at once: the oldest lets go for a new one, which
+ * `keeps` hears of. */
+export function lateFiles<F, A>(most = Infinity, keeps?: () => void) {
   const going = new Set<Late<F, A>>()
   const over = new AbortController()
   const opened = Promise.withResolvers<A>()
@@ -50,6 +52,7 @@ export function lateFiles<F, A>() {
     /** Ends what goes on once the request has its answer. */
     over: over.signal,
     pending: () => going.size > 0,
+    count: () => going.size,
     /** Resolves with the first that opens, whichever list it came from. */
     came: opened.promise,
     isHere: () => first !== undefined,
@@ -59,6 +62,12 @@ export function lateFiles<F, A>() {
     /** `opens` goes on. One that fails says no more than that it was slow. */
     keep(late: Late<F, A>) {
       going.add(late)
+      const [oldest] = going
+      if (going.size > most && oldest) {
+        going.delete(oldest)
+        oldest.stop()
+      }
+      keeps?.()
       late.opens
         .then(
           (it) => {

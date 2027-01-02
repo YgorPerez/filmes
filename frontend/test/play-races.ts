@@ -20,6 +20,10 @@ export const MODES: readonly Mode[] = ['serial', 1, 2, 3]
 /** `refused` and `missing` are the service's word on the file, or a 404 of a
  * link. The other two never answer. */
 type Outcome = 'plays' | 'refused' | 'missing' | 'silent entry' | 'silent open'
+/** What a service says when it is asked to add the file: that it downloads it, that
+ * it has none, that the account has no free slot, asks for fewer requests or is
+ * refused, or nothing. */
+type Added = 'downloads' | 'missing' | 'full' | 'limited' | 'denied' | 'silent'
 export type RaceFile = {
   id: string
   height: 480 | 720 | 1080 | 2160
@@ -32,11 +36,15 @@ export type RaceFile = {
   heldBy: readonly number[]
   outcome: Outcome
   takes: number
+  /** A download when nothing else is said. */
+  added?: Added
 }
 export type Race = {
   seed: number
   step: boolean
   lastHeight?: 720 | 1080 | 2160
+  /** The file that she picked. */
+  picked?: string
   /** When each account says what it has. */
   accounts: readonly { service: DebridClient['service']; at?: number }[]
   /** When each addon answers; never without `at`. */
@@ -84,25 +92,59 @@ export function drawRace(seed: number): Race {
       ...(link && { link: true as const }),
       heldBy: link ? [] : [...accounts.keys()].filter(() => draw() < 0.6),
       outcome,
-      takes: one(0, 0, 100, 400),
+      takes: one(0, 0, 100, 400, 1000),
+      added: one<Added>(
+        'downloads',
+        'downloads',
+        'downloads',
+        'downloads',
+        'missing',
+        'missing',
+        'full',
+        'limited',
+        'denied',
+        'silent',
+      ),
     }
   }
   const addons = Array.from({ length: one(1, 2, 2, 3) }, (_, index) => ({
     at:
       index === 0
         ? one(0, 0, 300)
-        : one<number | undefined>(0, 300, 1500, 4000, 9000, undefined),
+        : one<number | undefined>(
+            0,
+            300,
+            600,
+            1500,
+            4000,
+            9000,
+            undefined,
+            undefined,
+          ),
     ...(index > 0 && draw() < 0.1 && { fails: true as const }),
     files: Array.from({ length: one(1, 1, 2, 2, 3) }, file),
   }))
+  const files = addons.flatMap((addon) => addon.files)
   return {
     seed,
     step: draw() < 0.5,
+    ...(draw() < 0.1 && { picked: one(...files).id }),
     ...(draw() < 0.2 && { lastHeight: one(720 as const, 1080, 2160) }),
     accounts,
     addons,
   }
 }
+
+/** What an add takes. */
+export const ADD_MS = 200
+const ADDED = {
+  downloads: 'file_not_ready',
+  missing: 'file_not_found',
+  full: 'account_full',
+  limited: 'account_limited',
+  denied: 'account_refused',
+  silent: 'account_down',
+} as const
 
 const ADDRESS = 'https://93.184.215.14/'
 const CDN = 'https://cdn.example/'
@@ -132,6 +174,8 @@ type Work = {
   kind: 'inventory' | 'link' | 'entry' | 'open' | 'add'
   file?: string
   service?: string
+  /** Which of the accounts. */
+  account?: number
   from: number
   to?: number
   signal?: AbortSignal | null
@@ -145,6 +189,8 @@ export type Outcomes = {
   preparing?: true
   rejected: string[]
   work: Work[]
+  /** What the longest of its requests took. */
+  longest: number
 }
 
 /** Until `ms` of the clock of the test, or never. */
@@ -236,25 +282,32 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
     }
     async function read(id: string, signal: AbortSignal) {
       const file = files.get(id)!
-      return working({ kind: 'entry', file: id, service, signal }, async () => {
-        await after(file.outcome === 'silent entry' ? undefined : file.takes)
-        if (file.outcome === 'refused' || file.outcome === 'missing')
-          throw refusal(file)
-        return entryOf(id)
-      })
+      return working(
+        { kind: 'entry', file: id, service, account, signal },
+        async () => {
+          await after(file.outcome === 'silent entry' ? undefined : file.takes)
+          if (file.outcome === 'refused' || file.outcome === 'missing')
+            throw refusal(file)
+          return entryOf(id)
+        },
+      )
     }
     const fetched = (source: { hash: string }, signal: AbortSignal) =>
-      working({ kind: 'add', file: source.hash[0]!, signal }, async () => {
-        await after(200)
-        throw new DebridFailure('file_not_ready')
-      })
+      working(
+        { kind: 'add', file: source.hash[0]!, account, signal },
+        async () => {
+          const { added = 'downloads' } = files.get(source.hash[0]!)!
+          await after(added === 'silent' ? undefined : ADD_MS)
+          throw new DebridFailure(ADDED[added])
+        },
+      )
     const client: DebridClient = {
       service,
       account: play + '-' + String(account),
       kinds: ['torrent'],
       checksCache: service === 'torbox',
       held: (signal) =>
-        working({ kind: 'inventory', service, signal }, async () => {
+        working({ kind: 'inventory', service, account, signal }, async () => {
           await said.get(account)
           return new Map(
             [...files.values()]
@@ -273,7 +326,7 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
       open: (opened, signal) => {
         const id = opened.link!.slice(-5, -4)
         return working(
-          { kind: 'open', file: id, service, signal },
+          { kind: 'open', file: id, service, account, signal },
           async () => {
             await after(
               files.get(id)!.outcome === 'silent open' ? undefined : 0,
@@ -295,11 +348,13 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
     answer.catch(() => undefined)
     return { name: 'addon-' + String(index), streams: () => answer }
   })
+  const picked = race.picked && files.get(race.picked)
   const failedFiles = new Set<string>()
   const links: string[] = []
   const rejected = new Set<string>()
+  let longest = 0
   async function playing(): Promise<
-    Omit<Outcomes, 'at' | 'rejected' | 'work'>
+    Pick<Outcomes, 'file' | 'error' | 'preparing'>
   > {
     for (let next = 0; ;) {
       const options: SourceOptions = {
@@ -311,8 +366,10 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
         failedFiles: race.step ? new Set(failedFiles) : undefined,
         links: [...links],
         lastHeight: race.lastHeight,
+        ...(picked && { pickedFile: true, preferredFile: raceId(picked) }),
         ...(mode !== 'serial' && { preparationWidth: mode }),
       }
+      const asked = now()
       const found = await resolveAddon(
         { film: 'tt0063350', from: next },
         clients,
@@ -320,6 +377,7 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
         async () => null,
         from,
       )
+      longest = Math.max(longest, now() - asked)
       if (found instanceof Response) throw new Error('refused')
       for (const id of found.rejectedFiles ?? []) rejected.add(id)
       const url = found.url ?? found.link?.url
@@ -340,7 +398,7 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
       next = advance.next
     }
   }
-  let over: Omit<Outcomes, 'rejected' | 'work'> | undefined
+  let over: Omit<Outcomes, 'rejected' | 'work' | 'longest'> | undefined
   const end = playing().then(
     (answer) => (over = { ...answer, at: now() }),
     (error: unknown) => (over = { error: 'threw ' + String(error), at: now() }),
@@ -356,5 +414,5 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
   for (let i = 0; i < 3; i++) await new Promise(setImmediate)
   void end
   closeFileTracks()
-  return { ...over, rejected: [...rejected], work }
+  return { ...over, rejected: [...rejected], work, longest }
 }

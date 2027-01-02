@@ -8,6 +8,9 @@ import type { PreparationSample, PreparationWidth } from './ranked-recovery'
 
 /** How many reads of one service go side by side (#2499). */
 const MOST_READS = 2
+/** How long a lower file has before it gives its place: it opens between the high
+ * ones, for when none of those does. */
+const LOW_MS = 2500
 
 /** One way to get a file, as things are now. */
 export type Offer<C> = {
@@ -60,11 +63,16 @@ export type Race<C, T> = {
   observe?: (sample: PreparationSample) => void
 }
 
+/** How long an offer has before it gives its place. */
+const shareOf = ({ high }: { high: boolean }) => (high ? SILENCE_MS : LOW_MS)
+
 class Preparations<C, T> {
   readonly #active = new Map<string, Attempt<C, T>>()
   readonly #done = new Set<string>()
   /** Had their time and gave their place: they come after what was not tried. */
   readonly #later = new Set<string>()
+  /** The files of those, whichever account they went through. */
+  readonly #silent = new Set<string>()
   readonly #stop = new AbortController()
   #reserve: { file: C; result: T } | undefined
   /** When the last high file answered, or the race began. */
@@ -75,10 +83,17 @@ class Preparations<C, T> {
   constructor(private readonly race: Race<C, T>) {}
 
   #isStalled = ({ offer, since }: Attempt<C, T>) =>
-    this.#later.has(offer.key) || Date.now() - since >= SILENCE_MS
+    this.#later.has(offer.key) || Date.now() - since >= shareOf(offer)
 
-  /** What may begin, in its order: high before low, ready before pending, and
-   * one that had its time at the end. High files of an idle route go before
+  /** No high file answered in the time that says a service is down. */
+  get #isQuiet() {
+    return Date.now() - this.#quiet >= SILENCE_MS
+  }
+
+  /** What may begin, in its order: high before low, ready before pending, a file
+   * that said nothing through another account after those, and one that had its
+   * time at the end. Once the high ones are quiet, one that is ready in a lower
+   * height has its turn. High files of an idle route go before
    * the others of their kind: one origin that hangs must not take every place. */
   #waiting() {
     const answering = new Set(
@@ -89,10 +104,24 @@ class Preparations<C, T> {
     const busy = new Set(
       [...this.#active.values()].flatMap(({ offer }) => offer.routes),
     )
-    const rank = ({ key, kind, high, routes }: Offer<C>) =>
-      (this.#later.has(key) ? 16 : 0) +
-      (high ? 0 : 8) +
-      ['ready', 'link', 'add'].indexOf(kind) * 2 +
+    const silent = new Set(
+      [...this.#active.values()]
+        .filter(this.#isStalled)
+        .map(({ offer }) => offer.id)
+        .concat([...this.#silent]),
+    )
+    const isQuiet = this.#isQuiet
+    const isLow = ({ kind, high }: Offer<C>) =>
+      !high && !(isQuiet && kind !== 'add')
+    const rank = (offer: Offer<C>) =>
+      (this.#later.has(offer.key) ? 32 : 0) +
+      (isLow(offer) ? 16 : 0) +
+      (silent.has(offer.id) ? 8 : 0) +
+      (offer.high || isLow(offer) ? rankOf(offer) : rankOf(offer) / 4 - 1)
+    const rankOf = ({ kind, high, routes }: Offer<C>) =>
+      (kind === 'link' && this.#silent.size
+        ? 0
+        : ['ready', 'link', 'add'].indexOf(kind) * 2) +
       (high && routes.some((route) => busy.has(route)) ? 1 : 0)
     return this.race
       .offers()
@@ -127,15 +156,22 @@ class Preparations<C, T> {
         return false
       if (this.#isStalled(attempt)) return !this.#later.has(offer.key)
       if (this.#later.has(offer.key)) return false
-      if (offer.high !== other.high) return offer.high
+      if (offer.high !== other.high) return offer.high && !this.#isQuiet
+      // Once one that is ready said nothing, a link keeps the turn it got.
+      if (this.#silent.size) return false
       return offer.kind === 'ready' && other.kind !== 'ready'
     })
   }
 
   #leave(attempt: Attempt<C, T>) {
-    const { key } = attempt.offer
+    const { key, id, high } = attempt.offer
     this.#active.delete(key)
-    if (this.#isStalled(attempt)) this.#later.add(key)
+    if (this.#isStalled(attempt)) {
+      this.#later.add(key)
+      this.#silent.add(id)
+      // The high ones have their time again.
+      if (!high) this.#quiet = Date.now()
+    }
     attempt.stop.abort(new DOMException('Gave its place', 'AbortError'))
   }
 
@@ -176,7 +212,7 @@ class Preparations<C, T> {
   /** Whether the next of them may begin now. */
   #mayBegin(offer: Offer<C>, waiting: readonly Offer<C>[]) {
     const { high, accounts, addons } = this.race.pending()
-    const isQuiet = Date.now() - this.#quiet >= SILENCE_MS
+    const isQuiet = this.#isQuiet
     if (offer.kind === 'add') {
       const busy = [...this.#active.values()].some(
         (one) => !this.#isStalled(one),
@@ -189,9 +225,12 @@ class Preparations<C, T> {
       return !this.#reserve && !busy && !first && (!waits || isQuiet)
     }
     if (offer.high) return true
-    // A lower file is only read once no high one is tried. While one may
-    // still come, it waits a moment: most of them answer within it.
-    return !this.#reserve && !this.#high(waiting) && (!high || isQuiet)
+    if (this.#reserve) return false
+    // A lower file is only read once no high one is tried, or may still come.
+    // Most of them answer within a moment: after it, it has its turn, and sooner
+    // when the place is idle.
+    const isIdle = Date.now() - this.#quiet >= LOW_MS
+    return isQuiet || (!this.#high(waiting) && (!high || isIdle))
   }
 
   fill() {
@@ -236,11 +275,13 @@ class Preparations<C, T> {
   /** When something changes with no answer: an attempt had its time, or the
    * moment for a better file did. */
   #wakes() {
-    const ends = [this.#quiet].concat(
-      [...this.#active.values()].map(({ since }) => since),
+    const ends = [this.#quiet + LOW_MS, this.#quiet + SILENCE_MS].concat(
+      [...this.#active.values()].map(
+        ({ offer, since }) => since + shareOf(offer),
+      ),
     )
     const now = Date.now()
-    const next = ends.map((at) => at + SILENCE_MS - now).filter((ms) => ms > 0)
+    const next = ends.map((at) => at - now).filter((ms) => ms > 0)
     return next.length ? Math.min(...next) : undefined
   }
 

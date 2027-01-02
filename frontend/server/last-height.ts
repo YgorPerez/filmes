@@ -88,12 +88,17 @@ const READ_MS = 1500
  * which ones the choice goes by, with what is known so far. */
 export async function heldFiles<T extends Parameters<typeof playbackFile>[0]>(
   choose: (holds: (file: T) => boolean) => void,
-  read: (file: T) => Promise<boolean>,
+  read: (file: T, signal: AbortSignal) => Promise<boolean>,
 ) {
   const known = new Map<string, boolean>()
   const said = (file: T) => known.get(playbackFile(file)) ?? true
   const { promise: over, resolve } = Promise.withResolvers<true>()
-  const timer = setTimeout(() => resolve(true), READ_MS)
+  // Whoever opens the file then asks anew: the look that hung is no answer.
+  const stop = new AbortController()
+  const timer = setTimeout(() => {
+    resolve(true)
+    stop.abort(new DOMException('Looked too long', 'TimeoutError'))
+  }, READ_MS)
   while (known.size < MOST_READ) {
     const asked = new Map<string, T>()
     choose((file) => {
@@ -105,7 +110,7 @@ export async function heldFiles<T extends Parameters<typeof playbackFile>[0]>(
     if (!asked.size) break
     await Promise.all(
       [...asked].map(async ([id, file]) =>
-        known.set(id, await Promise.race([read(file), over])),
+        known.set(id, await Promise.race([read(file, stop.signal), over])),
       ),
     )
   }
