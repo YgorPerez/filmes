@@ -49,7 +49,7 @@ const LONGER_S = 5
 /** Each went back to what she picked, or kept it until the stop, and the network
  * fell again under that heavier file. */
 const LONGER: Partial<Record<Device, number[]>> = {
-  'Chromecast, two decoders': [14, 16, 25, 33, 48, 64, 72, 75],
+  'Chromecast, two decoders': [14, 16, 25, 33, 48, 72, 75],
   'Chromecast, one decoder': [],
 }
 

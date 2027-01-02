@@ -37,9 +37,9 @@ beforeEach(() => {
 })
 
 /** A file that its listing says is in `language`, or in none. */
-const file = (letter: string, language = '', people = 9) => ({
-  name: 'Torrentio 720p',
-  title: `Film.2021.${language}.720p.WEB.H264.mkv\n👤 ${people} ⚙️ IndiceDois`,
+const file = (letter: string, language = '', people = 9, height = 720) => ({
+  name: `Torrentio ${height}p`,
+  title: `Film.2021.${language}.${height}p.WEB.H264.mkv\n👤 ${people} ⚙️ IndiceDois`,
   infoHash: hashOf(letter),
   fileIdx: 0,
 })
@@ -186,7 +186,7 @@ test('a late addon does not change the language of a play that began', async () 
   const late = Promise.withResolvers<Response>()
   const ask = casa(
     useFixture(),
-    () => list(file('a', 'English')),
+    () => list(file('a', 'English', 9, 1080)),
     () => late.promise.then((answer) => answer.clone()),
   )
   const began = await ask({ play: 'the-first' })
@@ -212,7 +212,7 @@ test('a play whose first files told nothing is ordered once one does', async () 
   const late = Promise.withResolvers<Response>()
   const ask = casa(
     useFixture(),
-    () => list(file('a', 'Italian')),
+    () => list(file('a', 'Italian', 9, 1080)),
     () => late.promise.then((answer) => answer.clone()),
   )
   const play = 'told-later'

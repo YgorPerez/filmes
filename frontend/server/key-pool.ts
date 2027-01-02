@@ -52,6 +52,8 @@ export type Way = {
   id?: string
   patient: boolean
   fetches: boolean
+  /** Its account downloads the file already: nothing begins through it. */
+  going?: true
   /** Selecting a new file could start a download on a shared account. */
   inventoryOnly?: boolean
 }

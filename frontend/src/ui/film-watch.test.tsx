@@ -2102,13 +2102,14 @@ it('keeps VLC alone for a chosen language that is missing, not unplayable here',
 })
 
 it.each([4, 5])(
-  'prepares both German replacements and plays file %i after the language grace period',
+  'prepares both German replacements and plays file %i after the grace period for the better picture',
   async (winner) => {
     vi.useFakeTimers()
     try {
       const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
         next: i + 1,
         fileId: String(i + 1),
+        resolution: i === 4 ? 480 : 720,
         audio: [tag],
       }))
       const waiting: number[] = []
