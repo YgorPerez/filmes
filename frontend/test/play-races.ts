@@ -209,6 +209,9 @@ export type Draw = {
   usenet?: true
   shared?: true
   episodes?: true
+  /** The second addon of a long play answers after a language is searched for, or
+   * never. */
+  late?: true
 }
 /** The play of `drawRace` with more of what the services do, from draws of its own:
  * the rest of it stays as it was. */
@@ -300,7 +303,17 @@ export function drawLong(seed: number, more: Draw = {}): Race {
     addons: [
       { at: one(0, 300, 500, 1500), files: files.slice(0, split) },
       {
-        at: one<number | undefined>(0, 600, 3000, 5000, 8000, undefined),
+        at: more.late
+          ? one<number | undefined>(
+              8300,
+              8700,
+              9000,
+              9300,
+              9600,
+              12_000,
+              undefined,
+            )
+          : one<number | undefined>(0, 600, 3000, 5000, 8000, undefined),
         files: files.slice(split),
       },
     ],

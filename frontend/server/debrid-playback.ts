@@ -634,6 +634,13 @@ class Tried extends Failure {
     super(restricted ? 'file_restricted' : 'no_source')
   }
 }
+/** The file is left as it was: its service would download it, and something that is
+ * ready may still play (#3454). */
+class TooEarly extends Failure {
+  constructor() {
+    super('no_source')
+  }
+}
 /** Whether the service said that it does not give the file. */
 const saysNo = (error: unknown): error is DebridFailure =>
   error instanceof DebridFailure &&
@@ -681,8 +688,9 @@ type Opening = {
   lacking?: Set<string>
   /** Whether the file waits in reserve while a better one may come. */
   waits?: (file: Candidate) => boolean
-  /** Whether it would be added while somebody may still have what is ready. */
-  isEarly?: (file: Candidate) => boolean
+  /** Whether it would be added, or downloaded when `fetches`, while somebody may
+   * still have what is ready. */
+  isEarly?: (file: Candidate, fetches?: boolean) => boolean
   /** Hears of an account that took no file. Whether one that was not `asked` may
    * still take it. */
   takesNone?: (failed: KeyFailed, asked: readonly Way[]) => boolean
@@ -1204,7 +1212,7 @@ function orLeftUnread(
   opening: Opening,
   limit: AbortSignal | undefined,
 ) {
-  if (error instanceof ReconsiderFile) return error
+  if (error instanceof ReconsiderFile || error instanceof TooEarly) return error
   // One that is in no cache took none of the time to read, where a service says so
   // (#4864): Real-Debrid adds each to the account to know.
   const isUncached =
@@ -1666,7 +1674,8 @@ async function openThrough(
       isOfAdd(error) &&
       opening.takesNone?.(error, through.ways.now) === true
     if (error instanceof ReconsiderFile) error.file = selected
-    else if (!isLeft) opening.consumed?.add(playbackFile(selected))
+    else if (!isLeft && !(error instanceof TooEarly))
+      opening.consumed?.add(playbackFile(selected))
     throw error
   } finally {
     ended?.(isOpen)
@@ -1720,6 +1729,9 @@ async function openAnew(
       },
       opening,
       (way, signal) => {
+        // Every download begins here, whatever brought the play to the file.
+        if (way.fetches && !way.going && opening.isEarly?.(selected, true))
+          throw new TooEarly()
         observeCandidate(selected, 'attempted')
         return open(way, signal)
       },
@@ -2484,6 +2496,7 @@ async function firstOpening(
       )
       return { ...opened, skipped, rejected }
     } catch (error) {
+      if (error instanceof TooEarly) throw new Tried(skipped, false)
       leftForLanguage(error, candidates.slice(0, skipped), rejected)
       const slow = passOver(error, selected, rest, opening, { attempted, all })
       if (slow === 'next') continue
@@ -2641,6 +2654,7 @@ async function rankedCandidates(
         client,
         patient: clients.length === 1,
         fetches: client.fetch !== undefined,
+        going: true as const,
       })
       const waited = own.find((client) => isFollowed(client, file.hash))
       if (waited) return way(waited)
@@ -4013,12 +4027,13 @@ async function resolveThrough(
     list: RankedCandidates,
     lead = list.leads[0],
     hasMore = more !== undefined,
+    fetches = lead && mustFetch(list.waysOf(lead)),
   ) => {
     // Once a service downloads, one is added only to see whether it is ready.
-    if (!lead || !viaDebrid(lead) || isReadyIn(list, lead) || addsNone())
-      return false
+    if (!lead || !viaDebrid(lead) || addsNone()) return false
+    if (!fetches && isReadyIn(list, lead)) return false
     // Nothing is downloaded while what is ready may still play.
-    if (mustFetch(list.waysOf(lead))) {
+    if (fetches) {
       if (reserve?.opened) return true
       const tried = triedOf(list)
       const isLeft = list.compatible.some(
@@ -4224,6 +4239,8 @@ async function resolveThrough(
                   downloads,
                   coming,
                   takesNone,
+                  isEarly: (file: Candidate, fetches?: boolean) =>
+                    isEarly(list, file, undefined, fetches),
                 }
               : { readyOnly: true as const, looks }),
             lacking: unspoken,
@@ -4308,6 +4325,8 @@ async function resolveThrough(
       const tries = () =>
         consumed.size + stalled.size + lacking.size + addless.size
       const before = tries()
+      /** Those whose download had to wait: they keep their turn. */
+      const early = new Set<string>()
       /** Another file may still play in the place of one that is slow, or that
        * `isComing`: only one that is ready, since a service downloads already. */
       const leavesOthers = (selected: Candidate, isComing = false) => {
@@ -4351,8 +4370,12 @@ async function resolveThrough(
                 unheld: reserve?.unheld,
                 takesNone,
                 takes: reserve?.takes,
-                isEarly: (file) =>
-                  isEarly(found, file, later.resume !== undefined),
+                isEarly: (file, fetches) => {
+                  const hasMore = later.resume !== undefined
+                  const waits = isEarly(found, file, hasMore, fetches)
+                  if (waits && fetches) early.add(playbackFile(file))
+                  return waits
+                },
                 // One lower waits while something better may open.
                 waits: (file) =>
                   reserve?.isFull === true ||
@@ -4432,8 +4455,9 @@ async function resolveThrough(
       if (isAnew) heard = undefined
       // Every round leaves one file fewer, so that none goes on for ever.
       if (tries() === before) {
+        const kept = new Set([...triedOf(candidates), ...early])
         const again = candidates.leads.find(
-          (file) => !triedOf(candidates).has(playbackFile(file)),
+          (file) => !kept.has(playbackFile(file)),
         )
         if (again) lacking.add(playbackFile(again))
         else if (++repeats > found.compatible.length) return await finish()

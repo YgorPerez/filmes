@@ -142,6 +142,29 @@ WAITED.push([
   },
 ])
 
+/** The first file turns out to be dubbed, and the list is arranged again: the next one
+ * is not downloaded for it while a cached 720p is left. */
+const dubbed = named('9', { height: 2160, speaks: 'en', assumed: true })
+for (const episode of [undefined, 'plain'] as const)
+  for (const [at, files, plays, by] of [
+    [3000, [], 'b', 3000],
+    [6000, [], 'b', 6000],
+    [undefined, [], 'b', SEARCH_MS],
+    [3000, [named('d', {})], 'd', 3000],
+  ] as const)
+    WAITED.push([
+      `nothing is downloaded after a dubbed file (${episode ?? 'film'}), and an addon answers at ${String(at)} with ${String(files.length)}`,
+      {
+        ...(episode && { episode }),
+        addons: [
+          { at: 800, files: [dubbed, named('c', { heldBy: [] }), cached] },
+          { at, files },
+        ],
+        plays,
+        by: [by, by, by, by],
+        leaves: [],
+      },
+    ])
 /** The ready HD comes last of a long list: what a play looks at goes to no 720p
  * before it. */
 const long = [
@@ -193,6 +216,40 @@ test.each(WAITED)('%s', async (_, waited) => {
     }
 })
 
+/** A cached 720p opened already when the time to read a language ends, and an addon
+ * brings HDs then: none of them is downloaded beside it. */
+test.each([8700, 9000, 9300, 9600])(
+  'nothing is downloaded beside an episode that opened, and an addon answers at %i',
+  async (at) => {
+    const late = [
+      named('c', { heldBy: [] }),
+      named('d', { height: 720, heldBy: [] }),
+      named('e', {}),
+    ]
+    for (const step of [false, true]) {
+      const { file, downloads } = await runRace(
+        {
+          seed: 0,
+          step,
+          episode: 'plain',
+          accounts: [{ ...torbox, at: 300 }],
+          addons: [
+            { at: 800, files: [cached] },
+            { at, files: late },
+          ],
+        },
+        'serial',
+      )
+      const plays = file !== undefined
+      expect({ step, plays, downloads }).toEqual({
+        step,
+        plays: true,
+        downloads: [],
+      })
+    }
+  },
+)
+
 /** From here on a download begins even so: a file that says nothing may never
  * open, and the play would end with neither. */
 const LAST_CALL_MS = 13_000
@@ -224,6 +281,35 @@ test.each(DOWNLOADED)(
         if (file && isUnasked)
           unasked.push(`${String(mode)}, seed ${String(seed)}`)
       }
+    expect(unasked).toEqual([])
+  },
+)
+/** A long play whose second addon answers from the end of the search for a language on,
+ * or never; with the seeds that once had another file downloaded. */
+const LATE: [string, Draw, number[]][] = [
+  ['TorBox', { services: ['torbox'] }, [185, 216, 409, 453, 518, 546, 675]],
+  [
+    'TorBox before Real-Debrid',
+    { services: ['torbox', 'real-debrid'], usenet: true },
+    [83, 137, 212, 362, 445, 675, 739],
+  ],
+]
+test.each(LATE)(
+  'an episode that plays has no other file downloaded, however late an addon is (%s)',
+  async (_, more, seeds) => {
+    const unasked: string[] = []
+    for (const seed of [...Array(80).keys(), ...seeds]) {
+      const race = drawLong(seed, { ...more, episodes: true, late: true })
+      const { file, work } = await runRace(race, 'serial')
+      const isUnasked = work.some(
+        ({ kind, service, file: id, from }) =>
+          kind === 'add' &&
+          service === 'torbox' &&
+          id !== file?.id &&
+          from < LAST_CALL_MS,
+      )
+      if (file && isUnasked) unasked.push(`seed ${String(seed)}`)
+    }
     expect(unasked).toEqual([])
   },
 )
