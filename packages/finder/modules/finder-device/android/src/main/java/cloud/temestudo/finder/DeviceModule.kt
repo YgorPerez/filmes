@@ -289,6 +289,12 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
     }
 
+    fun labWatch(): Double {
+        val at = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("FinderLab", "watch $at")
+        return at.toDouble()
+    }
+
     /** An error of the screens that ends the app (app-errors.ts). */
     /** The thumb of the remote's bar came back to the mark (#3769), as [TitleBar] says it: the phone's own touch
      * feedback, which asks for no permission. */

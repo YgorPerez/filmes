@@ -480,7 +480,7 @@ type SlotState = {
   profileConfirmed: boolean
   playTriggerMonotonicMs: number | null
   playLogsHadStalls: boolean
-  playHadMediaMetrics: boolean
+  playNeedsBackfill: boolean
   playerClosed: boolean
 }
 
@@ -569,7 +569,14 @@ async function runFlowOnDevice(
       )
       slotState.profileConfirmed = true
     }
-    await session.shell('logcat -c')
+    // A complete report can belong to the previous run if any step failed.
+    let valid = true
+    const check = (step: string, exitCode: number) => {
+      if (exitCode === 0) return
+      valid = false
+      onMissed?.(flow, [step + ' exited ' + exitCode])
+    }
+    check('clear', (await session.shell('logcat -c')).exitCode)
     const triggerSteps = driver.playToPictureSteps
     if (triggerSteps.length > 1) {
       await runSteps(
@@ -587,13 +594,16 @@ async function runFlowOnDevice(
       clock,
       timings.settleMs,
     )
-    await session.shell('log -t SUITE_MARK play_start')
-    await session.shell(play)
+    const marker = await session.shell('log -t SUITE_MARK play_start')
+    check('marker', marker.exitCode)
+    check('Watch', (await session.shell(play)).exitCode)
     await clock.sleep(timings.playbackWindowMs)
     // A picture later than the window is the loss to catch, not a missing one.
     for (let attempt = 0; attempt < timings.picturePollAttempts; attempt++) {
       const res = await session.shell('logcat -d -v monotonic')
-      const seen = watchTimes(res.exitCode === 0 ? res.stdout : '')
+      check('poll', res.exitCode)
+      if (!valid) break
+      const seen = watchTimes(res.stdout)
       if (seen.frame !== null) {
         if (attempt > 0) await clock.sleep(timings.playbackWindowMs)
         break
@@ -605,7 +615,9 @@ async function runFlowOnDevice(
       session.shell('dumpsys media.metrics'),
       session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
     ])
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+    check('read', logRes.exitCode)
+    if (!valid) return {}
+    const logs = parsePlaybackLogs(logRes.stdout)
     const mediaMetrics = parseMediaMetrics(
       metricsRes.exitCode === 0 ? metricsRes.stdout : '',
       {
@@ -615,13 +627,13 @@ async function runFlowOnDevice(
     )
     slotState.playTriggerMonotonicMs = logs.triggerMonotonicMs
     slotState.playLogsHadStalls = logs.stalls > 0
-    slotState.playHadMediaMetrics =
-      mediaMetrics.playToPictureMs !== null ||
-      mediaMetrics.renderedFrames !== null ||
-      mediaMetrics.droppedFrames !== null ||
-      mediaMetrics.freezeCount !== null
+    slotState.playNeedsBackfill =
+      mediaMetrics.playToPictureMs === null &&
+      mediaMetrics.renderedFrames === null &&
+      mediaMetrics.droppedFrames === null &&
+      mediaMetrics.freezeCount === null
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-    const watch = watchTimes(logRes.exitCode === 0 ? logRes.stdout : '')
+    const watch = watchTimes(logRes.stdout)
     const { stalls, stall_time: stallTimeMs } = slotState.playLogsHadStalls
       ? { stalls: logs.stalls, stall_time: logs.stallTimeMs }
       : freezes(mediaMetrics, watch.frame)
@@ -1133,7 +1145,7 @@ export async function runDeviceSuite(
             profileConfirmed: false,
             playTriggerMonotonicMs: null,
             playLogsHadStalls: false,
-            playHadMediaMetrics: false,
+            playNeedsBackfill: false,
             playerClosed: false,
           }
           let flowInterrupted = false
@@ -1192,7 +1204,7 @@ export async function runDeviceSuite(
               !flowInterrupted &&
               !screenLost &&
               executedFlows.includes('play_to_picture') &&
-              !slotState.playHadMediaMetrics
+              slotState.playNeedsBackfill
             ) {
               if (!slotState.playerClosed) {
                 const driver = INPUT_DRIVERS[profile.inputMode]

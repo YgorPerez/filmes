@@ -1,5 +1,6 @@
 // The tap that asks for a film, for the player's clock (#4327): the start is
 // counted from it, not from the player's screen. PlaybackStarts.kt reads it.
+import { measure } from './playback-start-guard.ts'
 import type { StartTrigger } from './playback-start'
 
 type StartIntent = {
@@ -16,6 +17,16 @@ export const askedNow = <T extends object>(
   ...viewing,
   start: { trigger, pressed: Date.now() },
 })
+
+/** Take the lab timestamp before assembling the viewing on the JS thread. */
+export function watchBody(
+  viewing: () => { start: StartIntent },
+  labWatch?: () => number,
+) {
+  const watchAt = labWatch ? measure(labWatch) : undefined
+  const body = viewing()
+  return JSON.stringify({ ...body, start: { ...body.start, watchAt } })
+}
 
 /** Whether the film goes on from where she stopped, or begins. */
 export const startOrResume = (position: number | undefined): StartTrigger =>
