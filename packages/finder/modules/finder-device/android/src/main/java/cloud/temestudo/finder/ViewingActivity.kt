@@ -5003,6 +5003,7 @@ open class ViewingActivity : Activity() {
     private var rising: String? = null
     private var returns = SlowReturns()
     private var comparisonWait: ComparisonWait? = null
+    private var arrival = FilmArrival()
     private val deferredUpgrades = mutableSetOf<String>()
     /** The files known to be above it. */
     private val higherFiles = mutableSetOf<String>()
@@ -5072,6 +5073,8 @@ open class ViewingActivity : Activity() {
             }
         }
         betterFirst?.look(now, player.currentPosition, held, stands)
+        arrival.look(now, player.currentPosition, held, player.playbackParameters.speed,
+            reads = player.playWhenReady && (player.isLoading || media?.ahead?.more == true))
         val spared = stallWatch.spares(now, 0, others = false)
         picking?.let { change ->
             slowWatch.again()
@@ -5079,7 +5082,9 @@ open class ViewingActivity : Activity() {
             // She paused: it is looked at anew from there.
             val unsafe = slow.restore != null && (stands || held < CANDIDATE_HELD_MS * player.playbackParameters.speed)
             if (unsafe) tookTheNetwork()
-            if (!player.playWhenReady || unsafe) dropSlow()
+            // One that arrived well before the stop and goes on again needs no other: the copy waits for the next stop.
+            val recovered = slow.timed?.proven == true && !stands && arrival.well
+            if (!player.playWhenReady || unsafe || recovered) dropSlow()
             else if (!onWifi() && slow.below == null) stopComparisons()
             else if (!change.taking && change.back == null) {
                 slow.first.look(now, player.currentPosition, held, stands, slow.timed?.needsProof == true)
@@ -5315,10 +5320,14 @@ open class ViewingActivity : Activity() {
         }
         val turns = SLOW_FILES_TRIED - slow.tried.size
         if (turns <= 0) return emptyList()
-        val files = ofItsQuality(slow).filter { it.getString("fileId") !in slow.tried }
+        // A later turn is for the one compared least.
+        val files = ofItsQuality(slow).filter { it.getString("fileId") !in slow.tried }.sortedBy { comparedBefore(slow)?.times(it.getString("fileId")) ?: 0 }
         var left = turns - files.count { asked(slow, it.getString("fileId")) }
         return files.filter { asked(slow, it.getString("fileId")) || left-- > 0 }
     }
+
+    /** What came of the searches before this one, while the same film goes on. */
+    private fun comparedBefore(slow: SlowSearch) = comparisonWait?.takeIf { it.from === slow.from }
 
     /** The next quality down, once: from there on it is that one that is looked at. While the film stands and the last copy of
      * that one sends nothing, the one after it has its turn too. */
@@ -5354,7 +5363,8 @@ open class ViewingActivity : Activity() {
      * as often as a comparison may have its turn. */
     private fun mayPrepare(source: Source, now: Long): Boolean {
         val kept = rescue?.takeIf { it.from === source }
-        if (!onWifi()) return kept?.below == null && smallerThan(source) != null
+        // With another voice on, the one kept for the last is of no use. While nobody knows the voice, it stays.
+        if (!onWifi()) return (kept == null || heard(source) != null && !fits(kept, source)) && smallerThan(source) != null
         return kept?.old == true || comparisonWait?.let { it.from === source && it.waits(now) } != true
     }
 
@@ -5611,6 +5621,8 @@ open class ViewingActivity : Activity() {
         val change = picking
         if (replacing || prepared !== source || !filmStopped() || !fits(kept, source) || source.manual || isPicked(source) || toTv?.going == true ||
             change != null && (change.slow == null || change.taking || change.back != null || change.shows)) return false
+        // A film that arrived well has a moment to fill again where she jumped.
+        if (arrival.well && stallWatch.justJumped(SystemClock.elapsedRealtime(), CANDIDATE_HELD_MS)) return false
         val file = kept.source.data.optString("fileId")
         if (othersThan(source, kept.wanted).none { it.getString("fileId") == file }) {
             dropRescue()
@@ -5660,6 +5672,12 @@ open class ViewingActivity : Activity() {
         if (kept == null || rescue == null) race?.drop { it.getString("fileId") == file }
         // With one decoder no other copy can prove more than this one did.
         if (slow.restore == null && rescue?.second == false) return endSlow(now)
+        // The first search compares them all. From then on each turn opens one.
+        if (scene && slow.restore == null) {
+            val before = comparedBefore(slow)
+            (before ?: ComparisonWait(slow.from).also { comparisonWait = it }).saw(file)
+            if (before != null && before.turns > 0) return endSlow(now)
+        }
         nextSlow(now)
     }
 
@@ -5670,7 +5688,7 @@ open class ViewingActivity : Activity() {
         trace.note("slow", "kept", "route" to from.route)
         dropPick()
         if (slow.restore == null) {
-            if (slow.unproven) (comparisonWait?.takeIf { it.from === from } ?: ComparisonWait(from).also { comparisonWait = it })
+            if (slow.unproven) (comparedBefore(slow) ?: ComparisonWait(from).also { comparisonWait = it })
                 .failed(SystemClock.elapsedRealtime(), slow.provable)
             if (!slow.incomplete) keepSlow(from)
             return
@@ -6115,6 +6133,7 @@ open class ViewingActivity : Activity() {
         backupRounds = 0
         startedAt = 0
         slowWatch = SlowFileWatch(hasLittleMemory())
+        arrival = FilmArrival()
         slowKept = null
         returns = SlowReturns()
         comparisonWait = null
@@ -9137,6 +9156,7 @@ open class ViewingActivity : Activity() {
                     // A trial may answer before followSlow sees the jump.
                     dropSlow()
                     stallWatch.jumped(now)
+                    arrival.jumped()
                     resetStops()
                     stutterWatch?.jumped(now, new.positionMs)
                     playback.arrivals.jumped(now)

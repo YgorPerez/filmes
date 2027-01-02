@@ -19,6 +19,38 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SlowFileTest {
+    @Test fun aFilmArrivesWellUntilAWholeWindowSaysOtherwise() {
+        val film = FilmArrival()
+        var held = 0.0
+        var at = 0.0
+        fun goes(from: Int, to: Int, pace: Double) {
+            for (tick in from until to) {
+                val played = minOf(500.0, held + pace * 500)
+                held += pace * 500 - played
+                at += played
+                film.look(tick * 500L, at.toLong(), held.toLong(), 1f, true)
+            }
+        }
+        goes(0, 40, 1.3)
+        assertFalse("too little held", film.well)
+        goes(40, 100, 1.3)
+        assertTrue(film.well)
+        film.jumped()
+        held = 0.0
+        goes(100, 110, 0.5)
+        assertTrue("a jump is no news", film.well)
+        goes(110, 140, 0.5)
+        assertFalse(film.well)
+    }
+
+    @Test fun onlyAFreshJumpIsSpared() {
+        val watch = StallWatch()
+        assertFalse(watch.justJumped(1_000, 4_000))
+        watch.jumped(1_000)
+        assertTrue(watch.justJumped(4_999, 4_000))
+        assertFalse(watch.justJumped(5_000, 4_000))
+    }
+
     @Test fun aSlowReturnRequiresFreshSustainedRecovery() {
         val watch = SlowFileWatch()
         fun recovered(ms: Long): Boolean {

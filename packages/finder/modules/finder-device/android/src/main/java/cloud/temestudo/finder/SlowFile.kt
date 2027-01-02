@@ -104,6 +104,26 @@ private class FilmPace(private val windowMs: Long) {
     }
 }
 
+/** Whether the film arrived as fast as it plays, with enough held: `parked` in packages/finder/slow-change.ts. Until a whole window
+ * says otherwise it stays as it was, through a jump and while the player rests. */
+internal class FilmArrival {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    private var last = 0L
+    var well = false
+        private set
+
+    fun jumped() = pace.clear()
+
+    fun look(now: Long, at: Long, held: Long, speed: Float, reads: Boolean) {
+        if (!reads || now - last > SLOW_WINDOW_MS / 2) pace.clear()
+        last = now
+        if (!reads) return
+        pace.look(now, at + held)
+        val rate = minOf(pace.rate(now) ?: return, pace.rate(now, SLOW_WINDOW_MS / 2) ?: return)
+        well = rate >= speed && (well || held >= OTHER_OPENS_MS * speed)
+    }
+}
+
 /** A second link must earn its place while the first is in flight. */
 internal class ComparisonBudget {
     private val pace = FilmPace(SLOW_WINDOW_MS)
@@ -266,7 +286,11 @@ internal open class Retries {
 }
 
 /** Of the copies beside the film of [from], since none could prove its scene. */
-internal class ComparisonWait(val from: Any) : Retries()
+internal class ComparisonWait(val from: Any) : Retries() {
+    private val compared = mutableMapOf<String, Int>()
+    fun saw(file: String) { compared[file] = times(file) + 1 }
+    fun times(file: String) = compared[file] ?: 0
+}
 
 /** Of each copy with a better picture than the film, to improve it or to go back up, by [PlayTime]. What failed is forgotten
  * with the title, with what she picks, and on another network: a good moment of the same one is no news. */

@@ -1358,7 +1358,7 @@ class SlowFileOverTheFilmTest {
      * opened, and how often while the film still moved. */
     private data class Session(val lost: Long, val opened: Int, val before: Int, val changed: Long?, val dry: Long?)
 
-    private inner class Play(val viewing: PickOverTheFilmTest.Searching) {
+    private inner class Play(val viewing: Compared) {
         var paused = false
         fun pause(now: Boolean) {
             paused = now
@@ -1370,7 +1370,7 @@ class SlowFileOverTheFilmTest {
         }
     }
 
-    private fun session(two: Boolean, ms: Long, held: Long = 20_000, rate: Double = .5, link: Long = 0, copies: Int = 1, mobile: Boolean = false,
+    private fun session(two: Boolean, ms: Long, held: Long = 20_000, rate: Double = .5, link: Long = 0, copies: Int = 1, mobile: Boolean = false, also: String? = null,
                         each: Play.(Long) -> Unit = {}): Session {
         silenceUs = 7_200_000_000
         joins("10.0.0.1")
@@ -1379,8 +1379,8 @@ class SlowFileOverTheFilmTest {
             decoders.have(true, 1920, 1080, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
             PacedPlayer.pictured = true
         }
-        val low = listOf(lower, lowerToo, File(10, 720)).take(copies)
-        files = listOf(playing) + low
+        val low = listOf(File(3, 720, also = also), lowerToo, File(10, 720)).take(copies)
+        files = listOf(File(1, 1080, also = also)) + low
         slow(playing, rate)
         good(*low.toTypedArray())
         val viewing = watching(held = held, player = Compared::class.java) {
@@ -1541,14 +1541,25 @@ class SlowFileOverTheFilmTest {
         val lot = java.util.Random(seed * 7_919L)
         fun <T> one(vararg of: T) = of[lot.nextInt(of.size)]
         val two = lot.nextBoolean()
-        val rate = one(.4, .5, .7)
-        val held = one(12_000L, 20_000L, 40_000L)
+        // From here on it is slow until a copy is kept, recovers, and she jumps.
+        val recovers = seed > 32
+        val rate = if (recovers) .5 else one(.4, .5, .7)
+        val held = if (recovers) 20_000L else one(12_000L, 20_000L, 40_000L)
         val link = one(0L, 3_000L, 8_000L)
         val copies = one(1, 2, 3)
         val doing = mutableMapOf<Long, MutableList<Play.() -> Unit>>()
         fun at(ms: Long, what: Play.() -> Unit) { doing.getOrPut(ms) { mutableListOf() } += what }
-        repeat(4) {
-            val from = 5_000L + lot.nextInt(230) * 500
+        if (recovers) {
+            val pace = one(1.3, 2.0, 3.0)
+            val delay = one(1_000L, 2_000L, 3_000L)
+            at(30_000) { PacedPlayer.rates[playing.url] = pace }
+            at(130_000L + lot.nextInt(60) * 500) {
+                jump(600_000)
+                PacedPlayer.wakes[playing.url] = SystemClock.elapsedRealtime() + delay
+            }
+        }
+        repeat(if (recovers) 2 else 4) {
+            val from = (if (recovers) 35_000L else 5_000L) + lot.nextInt(if (recovers) 160 else 230) * 500
             val lasts = 1_000L * one(1, 3, 20)
             when (one("memory", "mobile", "forward", "back", "pause", "gap")) {
                 "memory" -> { at(from) { memory(short = true) }; at(from + lasts) { memory(short = false) } }
@@ -1567,14 +1578,18 @@ class SlowFileOverTheFilmTest {
     /** For how long no picture moved in each lot, in ms, before #6250: the film went on in the smaller copy with its picture not compared. */
     private val before6250 = listOf(2_310, 2_310, 36_933, 4_370, 23_075, 1_000, 15_512, 1_000, 30_288, 1_280, 2_310,
         15_504, 1_000, 1_285, 48_595, 0, 18_958, 2_030, 1_280, 2_310, 32_965, 1_015,
-        1_000, 1_280, 17_562, 2_030, 1_000, 2_310, 1_280, 2_030, 17_562, 1_280)
+        1_000, 1_280, 17_562, 2_030, 1_000, 2_310, 1_280, 2_030, 17_562, 1_280,
+        2_030, 1_000, 3_340, 3_340, 1_000, 1_000, 1_000, 7_400, 7_930, 2_310, 3_065, 9_460, 3_340, 6_370, 3_060, 1_000)
     /** The copy has no bytes just as the film stops in these. */
     private val starved = setOf(28, 32)
+    /** She jumps more than once in these, and the film fills again after each. */
+    private val jumpsAgain = setOf(35, 43, 47)
 
     /** Waiting for the stop costs up to four seconds, and nothing that happens meanwhile costs more. */
     private fun lot(seed: Int) {
         val came = drawn(seed)
-        assertTrue("$seed $came", came.lost <= before6250[seed - 1] + if (seed in starved) 5_500 else 4_000)
+        val wait = when (seed) { in starved -> 5_500; in jumpsAgain -> 7_000; else -> 4_000 }
+        assertTrue("$seed $came", came.lost <= before6250[seed - 1] + wait)
         assertTrue("$seed $came", came.opened <= 4)
     }
     @Test fun lot1() = lot(1)
@@ -1609,6 +1624,127 @@ class SlowFileOverTheFilmTest {
     @Test fun lot30() = lot(30)
     @Test fun lot31() = lot(31)
     @Test fun lot32() = lot(32)
+    @Test fun lot33() = lot(33)
+    @Test fun lot34() = lot(34)
+    @Test fun lot35() = lot(35)
+    @Test fun lot36() = lot(36)
+    @Test fun lot37() = lot(37)
+    @Test fun lot38() = lot(38)
+    @Test fun lot39() = lot(39)
+    @Test fun lot40() = lot(40)
+    @Test fun lot41() = lot(41)
+    @Test fun lot42() = lot(42)
+    @Test fun lot43() = lot(43)
+    @Test fun lot44() = lot(44)
+    @Test fun lot45() = lot(45)
+    @Test fun lot46() = lot(46)
+    @Test fun lot47() = lot(47)
+    @Test fun lot48() = lot(48)
+
+    /** The film was slow until a copy was kept, recovers to [pace], and she jumps ten minutes [at] that time. Its host takes [delay]
+     * to send the new place. */
+    private fun recovered(two: Boolean, pace: Double, delay: Long, at: Long, unproven: Int = 0): Long? {
+        var moved = 0L
+        var clock = 0L
+        var left: Long? = null
+        var back: Long? = null
+        var before = 0
+        fun turns() = PacedPlayer.players.count { it.opened == playing.url } - before
+        session(two, ms = at + 240_000) { now ->
+            if (now == 30_000L) PacedPlayer.rates[playing.url] = pace
+            if (now == at) {
+                jump(600_000)
+                PacedPlayer.wakes[playing.url] = SystemClock.elapsedRealtime() + delay
+                moved = PacedPlayer.moving
+                clock = SystemClock.elapsedRealtime()
+                before = turns()
+            }
+            if (now >= at && turns() >= unproven) viewing.scene = if (turns() > unproven || unproven == 0) "aligned" else null
+            val url = viewing.player().url
+            if (now > at && left == null && url != playing.url) left = now - at
+            if (left != null && back == null && url == playing.url) back = now - at
+        }
+        val lost = SystemClock.elapsedRealtime() - clock - (PacedPlayer.moving - moved)
+        assertTrue("$lost", lost <= 6_500)
+        // Only what takes longer to fill than another to open gives way: four seconds, as on the site.
+        if (pace > 2 || delay < 3_000) assertNull(left)
+        return back
+    }
+    @Test fun withOneDecoderLittle1SecondsAfter3Minutes() { recovered(false, 1.3, 1_000, 180_000) }
+    @Test fun withOneDecoderLittle2SecondsAfter3Minutes() { recovered(false, 1.3, 2_000, 180_000) }
+    @Test fun withOneDecoderLittle3SecondsAfter3Minutes() { recovered(false, 1.3, 3_000, 180_000) }
+    @Test fun withOneDecoderLittle1SecondsAfter30Minutes() { recovered(false, 1.3, 1_000, 1800_000) }
+    @Test fun withOneDecoderLittle2SecondsAfter30Minutes() { recovered(false, 1.3, 2_000, 1800_000) }
+    @Test fun withOneDecoderLittle3SecondsAfter30Minutes() { recovered(false, 1.3, 3_000, 1800_000) }
+    @Test fun withOneDecoderPlenty1SecondsAfter3Minutes() { recovered(false, 3.0, 1_000, 180_000) }
+    @Test fun withOneDecoderPlenty2SecondsAfter3Minutes() { recovered(false, 3.0, 2_000, 180_000) }
+    @Test fun withOneDecoderPlenty3SecondsAfter3Minutes() { recovered(false, 3.0, 3_000, 180_000) }
+    @Test fun withOneDecoderPlenty1SecondsAfter30Minutes() { recovered(false, 3.0, 1_000, 1800_000) }
+    @Test fun withOneDecoderPlenty2SecondsAfter30Minutes() { recovered(false, 3.0, 2_000, 1800_000) }
+    @Test fun withOneDecoderPlenty3SecondsAfter30Minutes() { recovered(false, 3.0, 3_000, 1800_000) }
+    @Test fun withTwoDecodersLittle1SecondsAfter3Minutes() { recovered(true, 1.3, 1_000, 180_000) }
+    @Test fun withTwoDecodersLittle2SecondsAfter3Minutes() { recovered(true, 1.3, 2_000, 180_000) }
+    @Test fun withTwoDecodersLittle3SecondsAfter3Minutes() { recovered(true, 1.3, 3_000, 180_000) }
+    @Test fun withTwoDecodersLittle1SecondsAfter30Minutes() { recovered(true, 1.3, 1_000, 1800_000) }
+    @Test fun withTwoDecodersLittle2SecondsAfter30Minutes() { recovered(true, 1.3, 2_000, 1800_000) }
+    @Test fun withTwoDecodersLittle3SecondsAfter30Minutes() { recovered(true, 1.3, 3_000, 1800_000) }
+    @Test fun withTwoDecodersPlenty1SecondsAfter3Minutes() { recovered(true, 3.0, 1_000, 180_000) }
+    @Test fun withTwoDecodersPlenty2SecondsAfter3Minutes() { recovered(true, 3.0, 2_000, 180_000) }
+    @Test fun withTwoDecodersPlenty3SecondsAfter3Minutes() { recovered(true, 3.0, 3_000, 180_000) }
+    @Test fun withTwoDecodersPlenty1SecondsAfter30Minutes() { recovered(true, 3.0, 1_000, 1800_000) }
+    @Test fun withTwoDecodersPlenty2SecondsAfter30Minutes() { recovered(true, 3.0, 2_000, 1800_000) }
+    @Test fun withTwoDecodersPlenty3SecondsAfter30Minutes() { recovered(true, 3.0, 3_000, 1800_000) }
+
+    /** With a window that proves the scene it goes back up soon. Each one that does not puts the next turn further away. */
+    private fun returns(unproven: Int, within: Long) {
+        val back = recovered(true, 1.3, 3_000, 180_000, unproven)
+        assertTrue("$back", checkNotNull(back) <= within)
+    }
+    @Test fun afterTheJumpItGoesBackUp() = returns(0, 60_000)
+    @Test fun afterTheJumpItGoesBackUpAtTheSecondTurn() = returns(1, 150_000)
+    @Test fun afterTheJumpItGoesBackUpAtTheThirdTurn() = returns(2, 240_000)
+
+    /** She turns to the other voice with a copy kept for the first one: one in that voice gets ready beside the film. */
+    private fun turnsVoice(two: Boolean) {
+        val came = session(two, ms = 180_000, held = 40_000, rate = .7, mobile = true, also = "en") {
+            if (it == 110_000L) {
+                listOf(playing, lower).forEach { file ->
+                    PacedPlayer.tags[file.url] = "en"
+                    PacedPlayer.alsoIn[file.url] = "de"
+                }
+                checkNotNull(ReflectionHelpers.getField<TitlePlayback?>(viewing, "media")).speak("en")
+                viewing.film().let { film -> film.tracks(film.real.currentTracks) }
+            }
+        }
+        assertEquals("$came", 2, came.before)
+        assertTrue("$came", came.lost <= 4_000)
+    }
+    @Test fun withOneDecoderMobileDataGetsACopyInTheOtherVoice() = turnsVoice(false)
+    @Test fun withTwoDecodersMobileDataGetsACopyInTheOtherVoice() = turnsVoice(true)
+
+    /** Five copies and a smaller one, and a film that is slow and recovers again and again for half an hour. */
+    @Test fun withTwoDecodersManyCopiesOfASlowFilmShareTheTurns() {
+        decoders.have(true, 1920, 1080, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+        PacedPlayer.pictured = true
+        silenceUs = 7_200_000_000
+        val high = listOf(playing, second, third, fourth, fifth)
+        files = high + lower
+        good(*high.toTypedArray(), lower)
+        val viewing = watching(held = 20_000, player = Compared::class.java) {
+            answer(source(playing).put("originalAudio", JSONArray().put("de")))
+        }
+        val from = PacedPlayer.players.size
+        repeat(3_600) {
+            val held = viewing.film().held
+            if (held < 3_000) slow(playing, 1.5) else if (held > 25_000) slow(playing, .7)
+            pass(500)
+            viewing.gives()
+        }
+        val opened = PacedPlayer.players.drop(from).map { it.opened }
+        assertEquals(playing.url, viewing.player().url)
+        assertTrue("$opened", opened.size <= 10)
+        assertEquals("Each has its turn", 5, opened.toSet().size)
+    }
 
     private var scenes: String? = null
 

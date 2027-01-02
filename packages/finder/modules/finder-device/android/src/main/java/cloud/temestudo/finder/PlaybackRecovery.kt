@@ -419,6 +419,9 @@ internal class StallWatch {
         return now - from < JUMP_MS && (!others || now - maxOf(since, arrived) < READY_MS)
     }
 
+    /** She jumped less than [ms] ago. */
+    fun justJumped(now: Long, ms: Long) = jumpAt?.let { now - it < ms } == true
+
     /** How long a video now [at] this place has stood there, whatever arrives meanwhile. */
     fun stood(now: Long, at: Long) = if (at == position) now - stoodAt else 0
 
