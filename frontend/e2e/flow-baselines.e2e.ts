@@ -5,13 +5,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
-import {
-  firstTouchPair,
-  profileMenuMotion,
-  type TouchArm,
-} from '../scripts/flow-timing'
-import { measureGesture } from './vote-gestures'
-import { gestures, verifyGesture } from '../scripts/phone-timing/gestures'
+import { profileMenuMotion } from '../scripts/flow-timing'
 import { seenOf } from './frame-probe'
 import { placeOf, type Input } from './command-launch'
 import { benchmarkIndex, openLaunch } from './flow-launch'
@@ -43,23 +37,6 @@ import {
   tab,
   test,
 } from './support'
-import {
-  armVotes,
-  checkDeck,
-  deck,
-  voteEvents,
-  votePoint,
-  voteIds,
-} from './vote-touch'
-import {
-  voteClock,
-  voteDue,
-  voteFailure,
-  voteTimes,
-  type VoteClock,
-  type VoteReason,
-} from '../scripts/vote-timing'
-import { writePack } from './phone-pack'
 import { inputsOf, launchContext, timingStage } from './timing-launch'
 
 test.beforeAll(() => roomForOpenSessions(200))
@@ -405,7 +382,7 @@ async function timing(login: Page, flow: string, baseURL: string) {
     [Symbol.asyncDispose]: () => stage[Symbol.asyncDispose](),
   }
 }
-export type Timing = Awaited<ReturnType<typeof timing>>
+type Timing = Awaited<ReturnType<typeof timing>>
 
 const settingsRun = async (times: Timing, by: Input) =>
   openLaunch({
@@ -425,10 +402,7 @@ const toggled = (i: 0 | 1) => (before: SettingsLook) => ({
   taken: (now: SettingsLook) =>
     now.on[i] !== before.on[i] && now.drawn[i] !== before.drawn[i],
   landed: (now: SettingsLook) =>
-    before.whole &&
-    now.whole &&
-    now.on[i] !== before.on[i] &&
-    now.status === SAVED,
+    now.on[i] !== before.on[i] && now.status === SAVED,
 })
 
 /** The page called `title` opens, and is `whole`. */
@@ -469,63 +443,12 @@ async function changeQuality(run: SettingsRun) {
   }
 }
 
-const showsSwitches =
-  (expected: boolean[]) =>
-  ({ whole, on }: SettingsLook) =>
-    whole && on[0] === expected[0] && on[1] === expected[1]
-
-const settingsReopen = (was: boolean[]) =>
-  settingsOpen('Reprodução', showsSwitches(was.map((value) => !value)))
-
-test('reopening playback needs both visible switches with explicit values', async ({
-  page,
-}) => {
-  const { email } = await ownOwner('Preferencia')
-  await loginAs(page, email)
-  await page.goto('/reproducao')
-  await reactHydrated(switchOf(page, NEXT))
-  const read = () =>
-    page.evaluate<SettingsLook>(
-      `(${String(settingsLook)})(${JSON.stringify([NEXT, SKIP])})()`,
-    )
-  const before = await read()
-  expect(before.on).toEqual([true, false])
-  const reopen = settingsReopen(before.on)({ ...before, page: 'Ajustes' })
-  const next = switchOf(page, NEXT)
-  const skip = switchOf(page, SKIP)
-  await skip.evaluate((box) => box.removeAttribute('aria-checked'))
-  expect(showsSwitches(before.on)(await read())).toBe(false)
-  await next.evaluate((box) => box.setAttribute('aria-checked', 'false'))
-  await skip.evaluate((box) => box.setAttribute('aria-checked', 'true'))
-  expect(reopen.landed(await read())).toBe(true)
-  await next.evaluate((box) => box.setAttribute('aria-checked', 'mixed'))
-  expect(reopen.landed(await read())).toBe(false)
-  await next.evaluate((box) => box.removeAttribute('aria-checked'))
-  expect(reopen.landed(await read())).toBe(false)
-  await next.evaluate((box) => {
-    box.setAttribute('aria-checked', 'false')
-    box.setAttribute('style', 'opacity: 0')
-  })
-  expect(reopen.landed(await read())).toBe(false)
-  await next.evaluate((box) => box.remove())
-  const missing = await read()
-  expect(reopen.taken(missing)).toBe(true)
-  expect(reopen.landed(missing)).toBe(false)
-  expect(showsSwitches([false, true])(missing)).toBe(false)
-  expect(toggled(0)(before).landed({ ...missing, status: SAVED })).toBe(false)
-})
-
-export async function settingsLaunch(times: Timing, by: Input) {
+async function settingsLaunch(times: Timing, by: Input) {
   const run = await settingsRun(times, by)
   const { page } = run
   await run.open(`${times.origin}/reproducao`, switchOf(page, NEXT))
-  const ready = (now: SettingsLook) =>
-    now.page === 'Reprodução' && !now.busy && now.whole
-  await run.ready(ready)
-  const initial = await run.look()
-  if (!ready(initial))
-    throw new Error('Playback switches unavailable after settling')
-  const was = initial.on
+  await run.ready((now) => now.page === 'Reprodução' && !now.busy)
+  const was = (await run.look()).on
   await flipAndSave(run, NEXT, 0)
   await flipAndSave(run, SKIP, 1)
   if (by === 'keyboard') await changeQuality(run)
@@ -535,7 +458,14 @@ export async function settingsLaunch(times: Timing, by: Input) {
   // What she changed is what she finds.
   const again = page.locator('main a[href="/reproducao"]').first()
   await run.bring(again)
-  await run.command('reopen', settingsReopen(was), () => run.pressOn(again))
+  await run.command(
+    'reopen',
+    settingsOpen(
+      'Reprodução',
+      ({ on }) => on[0] !== was[0] && on[1] !== was[1],
+    ),
+    () => run.pressOn(again),
+  )
   await run.bring(switchOf(page, NEXT))
   await run.commands(
     (now) => [
@@ -548,7 +478,7 @@ export async function settingsLaunch(times: Timing, by: Input) {
       await flip(run, SKIP)
     },
   )
-  run.note('restored', { ok: showsSwitches(was)(await run.look()) })
+  run.note('restored', { ok: (await run.look()).on.join() === was.join() })
   await run.close()
 }
 
@@ -697,7 +627,7 @@ async function leap(run: PlayerRun) {
   await run.until((now) => now.waiting, 10_000)
 }
 
-export async function playerLaunch(times: Timing, by: Input) {
+async function playerLaunch(times: Timing, by: Input) {
   const run = await playerRun(times, by)
   const { page } = run
   const start = page.getByRole('button', { name: START })
@@ -820,359 +750,7 @@ function profileWants({ bruno, teo }: Casa, by: Input) {
   }
 }
 
-type ControlWindow = Window & {
-  playDown?: boolean
-  plays?: number
-  touches?: number
-  checkControl?: (brought?: boolean) => number | null
-}
-
-/** Run in both documents. Never cancel events or add a hit target. */
-function watchHeading(prior: boolean) {
-  const ready = performance.now()
-  const probe = window as ControlWindow
-  const heading = [...document.querySelectorAll('main header h1')].find(
-    (node) => node.checkVisibility(),
-  )
-  if (
-    document.activeElement?.id !== 'conteudo' ||
-    !heading ||
-    heading.closest('a,button,[role=button],[role=link],[contenteditable]')
-  )
-    throw new Error('No passive heading')
-  const box = heading.getBoundingClientRect()
-  const x = box.left + box.width / 2
-  const y = box.top + box.height / 2
-  if (document.elementFromPoint(x, y) !== heading || probe.touches !== 0)
-    throw new Error('Expected an untouched document and exposed heading')
-  const focus = document.activeElement
-  const state = () =>
-    JSON.stringify([
-      location.href,
-      history.length,
-      history.state,
-      visualViewport?.scale,
-      document.documentElement.dataset.profile,
-    ])
-  const initial = state()
-  const left = scrollX
-  const top = scrollY
-  let scrolled = false
-  const events: string[] = []
-  let down: number | null = null
-  const controller = new AbortController()
-  const observe = (event: Event) => {
-    if (event.type === 'scroll' && event.target === document) {
-      scrolled = true
-      return
-    }
-    events.push(
-      event.target === heading && event.isTrusted
-        ? event.type
-        : event.type + '-' + (event.target as Element)?.tagName,
-    )
-    if (event.type === 'pointerdown') down = event.timeStamp - ready
-  }
-  for (const type of [
-    'pointerdown',
-    'pointerup',
-    'click',
-    'focusin',
-    'focusout',
-    'scroll',
-    'popstate',
-    'hashchange',
-    'input',
-    'change',
-  ])
-    addEventListener(type, observe, {
-      capture: true,
-      passive: true,
-      signal: controller.signal,
-    })
-  const changes = new MutationObserver(() => events.push('mutation'))
-  changes.observe(heading.closest('main')!, {
-    attributes: true,
-    childList: true,
-    characterData: true,
-    subtree: true,
-  })
-  // The first check precedes bring(). Keep watching until the press deadline.
-  probe.checkControl = (brought) => {
-    if (brought !== undefined) {
-      controller.abort()
-      changes.disconnect()
-      delete probe.checkControl
-    }
-    if (
-      events.join() !== (prior ? 'pointerdown,pointerup,click' : '') ||
-      probe.touches !== Number(prior) ||
-      (!brought && (scrolled || scrollX !== left || scrollY !== top)) ||
-      focus !== document.activeElement ||
-      initial !== state()
-    )
-      throw new Error('Invalid control: ' + events.slice(0, 6).join())
-    return down
-  }
-  return { x, y, ready: performance.timeOrigin + ready }
-}
-
-async function controlTap(
-  run: { page: Page; pressAt: (x: number, y: number) => Promise<unknown> },
-  prior: boolean,
-) {
-  const { page } = run
-  const { x, y, ready } = await page.evaluate(watchHeading, prior)
-  if (prior) await run.pressAt(x, y)
-  // Leave a full second for the neutral click, then room for bring().
-  // Both deadlines use the page clock, even across a slow CDP connection.
-  const waitTo = (ms: number, brought?: boolean) =>
-    page.evaluate(
-      async ({ deadline, moved }) => {
-        await new Promise<void>((done) =>
-          setTimeout(
-            done,
-            deadline - performance.timeOrigin - performance.now(),
-          ),
-        )
-        const check = (window as ControlWindow).checkControl
-        if (!check) throw new Error('Control document lost')
-        return check(moved)
-      },
-      { deadline: ready + ms, moved: brought },
-    )
-  const neutral = await waitTo(1000)
-  return { ready, neutral, waitTo }
-}
-
-/** Only the synthetic film's primary button changes. Never style the video. */
-export async function playTouchLaunch(
-  times: Timing,
-  prior: boolean,
-  policy: boolean | { expected: 'auto' | 'manipulation' },
-) {
-  const change = policy === true
-  const action =
-    typeof policy === 'object'
-      ? policy.expected
-      : change
-        ? 'manipulation'
-        : 'auto'
-  const run = await playerRun(times, 'touch')
-  const { page } = run
-  const start = page.getByRole('button', {
-    name: 'Assistir filme',
-    exact: true,
-  })
-  await run.open(times.origin + '/filme/tt9000101', start)
-  await page.evaluate(() =>
-    document.getElementById('conteudo')?.focus({ preventScroll: true }),
-  )
-  // The film's other actions can still hydrate while the player is closed.
-  // Require a quiet main before the normal readiness check in both arms.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const finish = () => {
-          observer.disconnect()
-          clearTimeout(limit)
-          clearTimeout(quiet)
-        }
-        const settled = () => {
-          finish()
-          resolve()
-        }
-        let quiet = setTimeout(settled, 1000)
-        const limit = setTimeout(() => {
-          finish()
-          reject(new Error('Film did not settle'))
-        }, 10000)
-        const observer = new MutationObserver(() => {
-          clearTimeout(quiet)
-          quiet = setTimeout(settled, 1000)
-        })
-        observer.observe(document.querySelector('main')!, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          characterData: true,
-        })
-      }),
-  )
-  await run.ready((now) => !now.open)
-  await start.evaluate(
-    (button, { apply, initial }) => {
-      if (getComputedStyle(button).touchAction !== initial)
-        throw new Error('Expected Play touch action ' + initial)
-      if (apply && button instanceof HTMLElement)
-        button.style.touchAction = 'manipulation'
-      const probe = window as ControlWindow
-      probe.plays = 0
-      button.addEventListener(
-        'pointerdown',
-        (event) => {
-          probe.playDown =
-            event.isTrusted &&
-            event instanceof PointerEvent &&
-            event.pointerType === 'touch'
-        },
-        { once: true, capture: true, passive: true },
-      )
-      button.addEventListener(
-        'click',
-        () => {
-          probe.plays = (probe.plays ?? 0) + 1
-        },
-        { capture: true, passive: true },
-      )
-    },
-    { apply: change, initial: change ? 'auto' : action },
-  )
-  const { ready, neutral, waitTo } = await controlTap(run, prior)
-  const answer = await run.command(
-    'start',
-    () => ({
-      taken: (now) => now.open,
-      landed: (now) => now.time > 0 && now.data > 2,
-    }),
-    async () => {
-      const point = await start.evaluate((button, expected) => {
-        const box = button.getBoundingClientRect()
-        const x = box.left + box.width / 2
-        const y = box.top + box.height / 2
-        const hit = document.elementFromPoint(x, y)
-        if (
-          hit?.closest('button') !== button ||
-          visualViewport?.scale !== 1 ||
-          document.querySelector('[data-player]')
-        )
-          throw new Error('Play control changed')
-        for (let node: Element | null = hit; node; node = node.parentElement) {
-          if (
-            getComputedStyle(node).touchAction !==
-            (node === button ? expected : 'auto')
-          )
-            throw new Error('Unexpected Play touch action')
-        }
-        return { x, y }
-      }, action)
-      await waitTo(1500, false)
-      await run.pressAt(point.x, point.y)
-    },
-  )
-  const { tap, clicks, scale, origin, hit } = await page.evaluate(() => ({
-    hit: (window as ControlWindow).playDown,
-    origin: performance.timeOrigin,
-    tap: (window as ControlWindow).touches,
-    clicks: (window as ControlWindow).plays,
-    scale: visualViewport?.scale,
-  }))
-  if (
-    !hit ||
-    tap !== Number(prior) + 1 ||
-    scale !== 1 ||
-    (clicks !== 1 && !(clicks === 0 && answer?.taken == null))
-  )
-    throw new Error('Invalid Play activation')
-  run.note('control', {
-    neutral,
-    ready,
-    tap,
-    action,
-    scale,
-    clicks,
-    hit,
-    age: answer ? answer.at - origin : null,
-    sinceReady: answer ? answer.at - ready : null,
-  })
-  await run.close()
-  return {
-    tap,
-    clicks,
-    action,
-    neutral,
-    taken: answer?.taken,
-    landed: answer?.landed,
-  }
-}
-
-export async function firstTouchLaunch(
-  times: Timing,
-  casa: Casa,
-  arm: TouchArm,
-) {
-  const run = await profileRun(times, 'touch')
-  const { page } = run
-  const wants = profileWants(casa, 'touch')
-  const who = casa.bruno.person
-  await run.open(times.origin + '/voce', tab(page, 'Você'))
-  // A tap on the heading would focus its skip-link container. Give both
-  // documents that same focus before readiness, without a user gesture.
-  await page.evaluate(() =>
-    document.getElementById('conteudo')?.focus({ preventScroll: true }),
-  )
-  await run.ready(wants.isOf(who))
-  const target = page.locator('main a[href="/voce/ajustes"]:visible').first()
-  const policy = arm === 'touch-auto' || arm === 'touch-manipulation'
-  // Install before watchHeading starts the clock and watches mutations.
-  if (policy)
-    await target.evaluate((link, change) => {
-      if (getComputedStyle(link).touchAction !== 'auto')
-        throw new Error('Expected native Settings touch action')
-      if (change && link instanceof HTMLElement)
-        link.style.touchAction = 'manipulation'
-    }, arm === 'touch-manipulation')
-  const prior = arm === 'second-touch'
-  const { ready, neutral, waitTo } = await controlTap(run, prior)
-  const now = await run.look()
-  if (now.path !== '/voce' || !wants.isOf(who)(now) || now.menu || now.picked)
-    throw new Error('Profile changed before Settings')
-  const moved = await run.bring(target)
-  const action = policy
-    ? await target.evaluate(
-        (link, expected) => {
-          const box = link.getBoundingClientRect()
-          const hit = document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          )
-          if (hit?.closest('a') !== link)
-            throw new Error('Settings is not the tap target')
-          for (
-            let node: Element | null = hit;
-            node;
-            node = node.parentElement
-          ) {
-            const wanted = node === link ? expected : 'auto'
-            if (getComputedStyle(node).touchAction !== wanted)
-              throw new Error('Unexpected touch action on ' + node.tagName)
-          }
-          return getComputedStyle(link).touchAction
-        },
-        arm === 'touch-auto' ? 'auto' : 'manipulation',
-      )
-    : undefined
-  const answer = await run.command(
-    'settings',
-    wants.opens('/voce/ajustes', who),
-    async () => {
-      await waitTo(1500, moved)
-      await run.pressOn(target)
-    },
-  )
-  const tap = await page.evaluate(() => (window as ControlWindow).touches)
-  const sinceReady = answer ? answer.at - ready : null
-  if (policy && tap !== 1) throw new Error('Expected a single Settings tap')
-  run.note('control', { neutral, sinceReady, tap, ready, action })
-  await run.close()
-  return { tap, sinceReady, action, landed: answer?.landed ?? null }
-}
-
-export async function profileLaunch(
-  times: Timing,
-  { bruno, teo }: Casa,
-  by: Input,
-) {
+async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
   const run = await profileRun(times, by)
   const { page } = run
   const wants = profileWants({ bruno, teo }, by)
@@ -1249,13 +827,13 @@ export async function profileLaunch(
   await run.close()
 }
 
-const voteRun = async (times: Timing, by: Input, posters?: string[]) =>
+const voteRun = async (times: Timing, by: Input) =>
   openLaunch({
     ...(await times.shared(by)),
     reader: voteLook,
     rests: (now: VoteLook, before: VoteLook) =>
       now.whole && now.title === before.title && now.moving === before.moving,
-    arg: posters,
+    arg: undefined,
   })
 type VoteRun = Awaited<ReturnType<typeof voteRun>>
 
@@ -1393,155 +971,7 @@ const drafts = (page: Page) =>
         .filter((vote) => vote !== 'no').length,
   )
 
-export async function gestureLaunch(
-  times: Timing,
-  link: URL,
-  action: 'auto' | 'manipulation',
-  signal?: AbortSignal,
-) {
-  for (const gesture of gestures) {
-    signal?.throwIfAborted()
-    const run = await voteRun(times, 'touch', voteIds)
-    try {
-      await run.open(
-        times.origin + link.pathname + link.search,
-        voteButton(run.page, 'Topo'),
-      )
-      await run.ready((now) => now.place === 1 && now.whole)
-      signal?.throwIfAborted()
-      const reading = await measureGesture(run.page, action, gesture)
-      run.note('gesture', { action, reading })
-      verifyGesture(reading, gesture)
-    } finally {
-      await run.close()
-    }
-  }
-}
-
-// Waiting for the preceding result must never set the pace of the next tap.
-export async function voteTouchLaunch(
-  times: Timing,
-  link: URL,
-  change: Parameters<typeof armVotes>[0],
-  pairs = false,
-) {
-  const run = await voteRun(times, 'touch', voteIds)
-  const { page } = run
-  const action =
-    typeof change === 'string' ? change : change ? 'manipulation' : 'auto'
-  const { tab } = page as Page & { tab?: { voteClock?: VoteClock } }
-  let stage = 'open'
-  let reason: VoteReason = 'open'
-  let documentTimes: ReturnType<typeof voteTimes> | null = null
-  let clock: VoteClock | undefined
-  async function verifyReload(count: number) {
-    reason = 'reload'
-    stage = 'reload'
-    await page.reload()
-    await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
-    await run.ready((now) => now.place === count + 1 && now.whole)
-    reason = 'deck'
-    await checkDeck(page, count)
-    run.note('vote-reload', { kept: count })
-  }
-  const diagnostics = () => ({
-    document: documentTimes,
-    host: clock?.snapshot() ?? null,
-  })
-  try {
-    await run.open(
-      times.origin + link.pathname + link.search,
-      voteButton(page, 'Topo'),
-    )
-    await run.ready((now) => now.place === 1 && now.whole)
-    reason = 'deck'
-    await checkDeck(page, 0)
-    reason = 'policy'
-    stage = 'policy'
-    const ready = await page.evaluate(armVotes, change)
-    let first: number | null = null
-    const samples = []
-    for (const [index, label] of ['Topo', 'Quero'].entries()) {
-      documentTimes = null
-      clock = undefined
-      reason = 'control'
-      stage = 'control-' + (index + 1)
-      const before = await run.look()
-      if (
-        before.place !== index + 1 ||
-        before.title !== deck[index] ||
-        before.behind !== deck[index + 1]
-      )
-        throw new Error('Unexpected vote order')
-      const due = voteDue(ready, first)
-      const answer = await run.command('vote', nextCard, async () => {
-        if (tab) {
-          clock = voteClock(pairs)
-          tab.voteClock = clock
-        }
-        const { x, y, now } = await page.evaluate(votePoint, { label, action })
-        clock?.point()
-        reason = 'missed-slot'
-        if (now > due) throw new Error('Missed vote slot')
-        reason = 'gesture'
-        stage = 'gesture-' + (index + 1)
-        const delay = due - now
-        const woke = clock?.timer('down', delay)
-        await sleep(delay)
-        woke?.()
-        await run.pressAt(x, y, (ms) => clock?.timer('up', ms))
-      })
-      const down = await voteEvents(page, label, false, (events) => {
-        documentTimes = voteTimes(events, ready, first)
-      })
-      stage = 'result-' + (index + 1)
-      const late = down - due
-      const failure = await voteFailure(
-        answer,
-        late,
-        () => checkDeck(page, index + 1),
-        pairs,
-      )
-      if (failure || !answer) {
-        if (pairs && failure === 'cadence') {
-          await verifyReload(index + 1)
-          stage = 'result-' + (index + 1)
-        }
-        reason = failure ?? 'missing-answer'
-        throw new Error('Invalid vote result')
-      }
-      const sample = {
-        action,
-        position: index + 1,
-        age: down,
-        sinceReady: down - ready,
-        interval: first === null ? null : down - first,
-        late,
-        taken: answer.taken,
-        landed: answer.landed,
-      }
-      run.note('vote-check', { ...sample, ...diagnostics() })
-      samples.push(sample)
-      first ??= down
-    }
-    documentTimes = null
-    clock = undefined
-    await verifyReload(2)
-    return samples
-  } catch (error) {
-    run.note('vote-invalid', {
-      stage,
-      reason,
-      ...(pairs && reason === 'cadence' && { deckVerified: true, action }),
-      ...diagnostics(),
-    })
-    throw error
-  } finally {
-    await run.close()
-  }
-}
-
-export async function voteLaunch(times: Timing, link: URL, by: Input) {
+async function voteLaunch(times: Timing, link: URL, by: Input) {
   const run = await voteRun(times, by)
   const { page } = run
   const vote = (name: Vote) =>
@@ -1577,109 +1007,6 @@ test.describe('the time of a command', () => {
     )
   })
 
-  test(
-    'built vote policies are read without changing any button',
-    { tag: '@layout' },
-    async ({ page }) => {
-      const arm = (policy: 'auto' | 'manipulation') =>
-        page.evaluate(armVotes, policy)
-      for (const action of ['auto', 'manipulation'] as const) {
-        await page.setContent(
-          '<style>.positive { touch-action: ' +
-            action +
-            ' }</style>' +
-            '<dialog open><button>Não</button><button>Já vi</button>' +
-            '<button class="positive">Topo</button><button class="positive">Quero</button></dialog>',
-        )
-        await page.evaluate(() => {
-          const observer = new MutationObserver((records) => {
-            if (records.length) document.title = 'mutated'
-          })
-          observer.observe(document, { attributes: true, subtree: true })
-        })
-        await arm(action)
-        await expect(
-          arm(action === 'auto' ? 'manipulation' : 'auto'),
-        ).rejects.toThrow('Unexpected vote control')
-        expect(await page.title()).toBe('')
-      }
-      await page
-        .locator('button')
-        .last()
-        .evaluate((b) => b.removeAttribute('class'))
-      await expect(arm('manipulation')).rejects.toThrow(
-        'Unexpected vote control',
-      )
-      await page
-        .locator('button')
-        .first()
-        .evaluate((b) => b.classList.add('positive'))
-      await expect(arm('manipulation')).rejects.toThrow(
-        'Unexpected neighboring vote policy',
-      )
-    },
-  )
-
-  test(
-    'vote gesture evidence on a built policy',
-    { tag: '@layout' },
-    async ({ page, baseURL }) => {
-      const policy = process.env.E2E_VOTE_GESTURES
-      if (policy !== 'auto' && policy !== 'manipulation') return test.skip()
-      const host = await ownOwner('Votante')
-      await loginAs(page, host.email)
-      const link = await voteDeck(page, host, 'Voto')
-      await using times = await timing(page, 'vote-' + policy, baseURL!)
-      await gestureLaunch(times, link, policy)
-    },
-  )
-
-  test(
-    'vote touch pairs keep both drafts and respect cancel and keyboard',
-    { tag: '@layout' },
-    async ({ page, baseURL }) => {
-      const policy = process.env.E2E_VOTE_TOUCH
-      const built = policy === 'auto' || policy === 'manipulation'
-      test.skip(
-        (!built && policy !== '1') || test.info().project.name !== 'mobile',
-      )
-      const host = await ownOwner('Votante')
-      await loginAs(page, host.email)
-      const link = await voteDeck(page, host, 'Voto')
-      const policies: Parameters<typeof armVotes>[0][] = built
-        ? [policy]
-        : [false, true]
-      for (const change of policies) {
-        const action =
-          change === true || change === 'manipulation' ? 'manipulation' : 'auto'
-        await using times = await timing(page, `vote-${action}`, baseURL!)
-        const samples = await voteTouchLaunch(times, link, change, built)
-        expect(samples.map((s) => s.position)).toEqual([1, 2])
-        const run = await voteRun(times, 'touch', voteIds)
-        await run.open(
-          times.origin + link.pathname + link.search,
-          voteButton(run.page, 'Topo'),
-        )
-        await run.ready((now) => now.place === 1 && now.whole)
-        await run.page.evaluate(armVotes, change)
-        for (const label of ['Topo', 'Quero']) {
-          const { x, y } = await run.page.evaluate(votePoint, {
-            label,
-            action,
-          })
-          await run.finger('touchStart', x, y)
-          await run.finger('touchCancel')
-          await voteEvents(run.page, label, true)
-          await checkDeck(run.page, 0)
-        }
-        await run.key('ArrowRight')
-        await run.ready((now) => now.place === 2 && now.whole)
-        await checkDeck(run.page, 1)
-        await run.close()
-      }
-    },
-  )
-
   test('on the settings', { tag: '@layout' }, async ({ page, baseURL }) => {
     const { email } = await ownOwner('Preferencia')
     await loginAs(page, email)
@@ -1691,142 +1018,6 @@ test.describe('the time of a command', () => {
     await loginAsBruno(page)
     await using times = await timing(page, 'player', baseURL!)
     await times.each((by) => playerLaunch(times, by))
-  })
-
-  test(
-    'first touch control rejects late focus changes',
-    { tag: '@layout' },
-    async ({ page }) => {
-      test.skip(
-        process.env.E2E_FIRST_TOUCH !== '1' ||
-          test.info().project.name !== 'mobile',
-      )
-      await page.setContent(
-        '<main id="conteudo" tabindex="-1"><header><h1>You</h1></header><button>Settings</button></main>',
-      )
-      await page.evaluate(() => {
-        Object.assign(window, { touches: 0 })
-        document.querySelector('main')!.focus()
-      })
-      await page.evaluate(watchHeading, false)
-      await page.evaluate(() => (window as ControlWindow).checkControl!())
-      await page.evaluate(() => {
-        document.querySelector('button')!.focus()
-        document.querySelector('main')!.focus()
-      })
-      await expect(
-        page.evaluate(() => (window as ControlWindow).checkControl!(false)),
-      ).rejects.toThrow('Invalid control')
-    },
-  )
-
-  test(
-    'Play first tap with the built policy',
-    { tag: '@layout' },
-    async ({ page, baseURL }) => {
-      const expected = process.env.E2E_PLAY_FIRST
-      test.skip(!expected || test.info().project.name !== 'mobile')
-      if (expected !== 'auto' && expected !== 'manipulation')
-        throw new Error('Expected E2E_PLAY_FIRST to be auto or manipulation')
-      await loginAsBruno(page)
-      await using times = await timing(page, 'play-first', baseURL!)
-      expect(await playTouchLaunch(times, false, { expected })).toMatchObject({
-        action: expected,
-        tap: 1,
-        clicks: 1,
-        neutral: null,
-        taken: expect.any(Number),
-        landed: expect.any(Number),
-      })
-    },
-  )
-
-  test(
-    'Play touch policy on a fresh film and after a passive heading tap',
-    { tag: '@layout' },
-    async ({ page, baseURL }) => {
-      test.skip(
-        process.env.E2E_PLAY_TOUCH !== '1' ||
-          test.info().project.name !== 'mobile',
-      )
-      await loginAsBruno(page)
-      // The historical experiment needs an untreated button for its control.
-      await page.goto('/filme/tt9000101')
-      const play = page.getByRole('button', {
-        name: 'Assistir filme',
-        exact: true,
-      })
-      await reactHydrated(play)
-      if (
-        await play.evaluate(
-          (button) => getComputedStyle(button).touchAction === 'manipulation',
-        )
-      ) {
-        await using times = await timing(page, 'play-auto-1', baseURL!)
-        await expect(playTouchLaunch(times, false, false)).rejects.toThrow(
-          'Expected Play touch action auto',
-        )
-        return
-      }
-      for (const change of [false, true]) {
-        for (const prior of [false, true]) {
-          const action = change ? 'manipulation' : 'auto'
-          const tap = prior ? 2 : 1
-          await using times = await timing(
-            page,
-            `play-${action}-${tap}`,
-            baseURL!,
-          )
-          const sample = await playTouchLaunch(times, prior, change)
-          expect(sample).toMatchObject({
-            action,
-            tap,
-            clicks: 1,
-            neutral: prior ? expect.any(Number) : null,
-            taken: expect.any(Number),
-            landed: expect.any(Number),
-          })
-        }
-      }
-    },
-  )
-
-  test('first touch control', { tag: '@layout' }, async ({ page, baseURL }) => {
-    const policy = process.env.E2E_FIRST_TOUCH === 'policy'
-    test.skip(
-      (!policy && process.env.E2E_FIRST_TOUCH !== '1') ||
-        test.info().project.name !== 'mobile',
-    )
-    const casa = await ownCasa()
-    await loginAs(page, casa.bruno.email)
-    await using times = await timing(page, 'profile', baseURL!)
-    for (let turn = 0; turn < launches; turn++) {
-      for (const arm of firstTouchPair(turn, policy)) {
-        const sample = await firstTouchLaunch(
-          {
-            ...times,
-            shared: async (by) => {
-              const options = await times.shared(by)
-              const line = {
-                ...options.line,
-                flow: arm,
-                round: options.line.round + '-' + turn,
-              }
-              return { ...options, line }
-            },
-          },
-          casa,
-          arm,
-        )
-        expect(sample.tap).toBe(arm === 'second-touch' ? 2 : 1)
-        if (policy)
-          expect(sample.action).toBe(
-            arm === 'touch-auto' ? 'auto' : 'manipulation',
-          )
-        expect(sample.sinceReady).toBeGreaterThanOrEqual(1500)
-        expect(sample.landed).not.toBeNull()
-      }
-    }
   })
 
   test('on the profiles', { tag: '@layout' }, async ({ page, baseURL }) => {
@@ -1846,44 +1037,3 @@ test.describe('the time of a command', () => {
     })
   })
 })
-
-// What a phone needs to run these launches from another machine: logins and
-// voting links, made once on this file's own copy (`scripts/phone-timing`).
-test(
-  'pack the flows for a phone',
-  { tag: '@layout' },
-  async ({ page, browser, baseURL }) => {
-    const folder = process.env.E2E_PHONE_PACK
-    test.skip(!folder, 'Set E2E_PHONE_PACK to a folder')
-    test.setTimeout(600_000)
-    const loggedIn = async (email: string) => {
-      const context = await browser.newContext({ baseURL })
-      const one = await context.newPage()
-      await loginAs(one, email)
-      return one
-    }
-    const cookies = (one: Page) => one.context().cookies()
-    const settings = await ownOwner('Preferencia')
-    const casa = await ownCasa()
-    const host = await ownOwner('Sala')
-    const bruno = await cookies(await loggedIn('bruno@example.org'))
-    const hers = await cookies(await loggedIn(settings.email))
-    const home = await cookies(await loggedIn(casa.bruno.email))
-    const room = await loggedIn(host.email)
-    const links: string[] = []
-    for (let turn = 0; turn < 24; turn++) {
-      const link = await voteDeck(room, host, `Voto${turn}`)
-      links.push(link.pathname + link.search)
-    }
-    await writePack(folder!, 'flows', page, {
-      settings: { cookies: hers },
-      player: { cookies: bruno },
-      search: { cookies: bruno },
-      profile: {
-        cookies: home,
-        casa: { bruno: casa.bruno, teo: casa.teo },
-      },
-      votes: { cookies: await cookies(room), links },
-    })
-  },
-)

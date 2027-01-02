@@ -276,3 +276,19 @@ test('a reading that fails says its kind, once', async () => {
   ])
   stop()
 })
+
+test('what the browser aborts is done again, and said only when it is aborted twice', async () => {
+  online = false
+  const tab = await openTab()
+  disk.aborts = 1
+  expect(await tab.editsLeft('ana')).toEqual({ waits: false, unread: false })
+  disk.aborts = 1
+  await tab.saveEdit(edit('one'))
+  expect([...disk.edits.keys()]).toEqual(['one'])
+  expect(oldKeys()).toEqual([])
+  expect(tab.said).not.toHaveBeenCalled()
+
+  disk.aborts = 2
+  expect(await tab.editsLeft('ana')).toEqual({ waits: false, unread: true })
+  expect(tab.said).toHaveBeenCalledTimes(1)
+})

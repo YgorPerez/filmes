@@ -12,7 +12,7 @@ import java.util.concurrent.Executor
 import org.json.JSONObject
 
 /** How she asked for the film, and when, by `SystemClock.elapsedRealtime()`. */
-internal class StartIntent(val trigger: StartTrigger, val at: Long) {
+internal class StartIntent(val trigger: StartTrigger, val at: Long, val lab: LabPlayback? = null) {
     companion object {
         /** More than she waits between a tap and the player. The device's clock was set meanwhile. */
         private const val LONGEST_MS = 120_000L
@@ -20,6 +20,12 @@ internal class StartIntent(val trigger: StartTrigger, val at: Long) {
         /** What `app-start-intent.ts` says of a tap, on the clock of the player. */
         fun of(said: JSONObject?, now: Long = SystemClock.elapsedRealtime(), date: Long = System.currentTimeMillis()): StartIntent? {
             val trigger = StartTrigger.entries.find { it.key == said?.optString("trigger") } ?: return null
+            if (cloud.temestudo.finder.device.BuildConfig.RING_TIMING) {
+                val watch = said?.optLong("watchAt") ?: 0L
+                if (watch > 0 && now - watch in 0..LONGEST_MS) {
+                    return StartIntent(trigger, watch, LabPlayback(watch) { android.util.Log.i("FinderLab", it) })
+                }
+            }
             val waited = date - (said?.optLong("pressed") ?: 0)
             return StartIntent(trigger, now - (if (waited in 0..LONGEST_MS) waited else 0))
         }
@@ -46,6 +52,7 @@ internal class PlaybackStarts(
     private val newStart: () -> Unit,
 ) {
     private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>) {
+        var lab: LabPlayback? = null
         var outcome = startOutcome(events)
         /** A copy on the device waits for no server. */
         var own = false
@@ -58,6 +65,7 @@ internal class PlaybackStarts(
 
         fun tell(event: StartEvent) {
             if (over) return
+            if (event is StartEvent.Picture && event.moving) lab?.moving(event.at)
             // The last one vouches for those before it.
             if (event is StartEvent.Seen && events.last() is StartEvent.Seen) events.removeAt(events.lastIndex)
             val often = event is StartEvent.Seen || event is StartEvent.Stage || event is StartEvent.Retry
@@ -145,6 +153,7 @@ internal class PlaybackStarts(
         left()
         val at = minOf(intent.at, now)
         val next = Start(StartOutbox.newId(), title, mutableListOf(StartEvent.Started(at, intent.trigger)))
+        next.lab = intent.lab
         next.own = own
         asked = null
         start = next
@@ -347,7 +356,12 @@ internal class PlaybackStarts(
             if (reason == Player.DISCONTINUITY_REASON_SEEK) eye.jumped()
         }
 
-        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) = guarded {
+            if (watched === this && renderTimeMs in since..clock()) start?.lab?.rendered(renderTimeMs)
+        }
+
+        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) = guarded {
+            if (watched === this && state == Player.STATE_READY) start?.lab?.ready(eventTime.realtimeMs)
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
         }
 
@@ -409,5 +423,19 @@ private class InOrder(private val worker: Executor) : Executor {
             // One that throws neither stops the ones after it nor the thread, which has the player's work too.
             StartGuard.measure { next.run() }
         }
+    }
+}
+
+/** Lab only. The Watch timestamp identifies this start across logcat lines.
+ * Media3 reports renderTimeMs in elapsed realtime, before main thread delivery. */
+internal class LabPlayback(private val watch: Long, private val log: (String) -> Unit) {
+    private val seen = mutableSetOf<String>()
+
+    fun rendered(at: Long) = first("frame", at)
+    fun ready(at: Long) = first("ready", at)
+    fun moving(at: Long) = first("moving", at)
+
+    private fun first(event: String, at: Long) {
+        if (at >= watch && seen.add(event)) log("$event $watch ${at - watch}")
     }
 }

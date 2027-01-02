@@ -264,3 +264,46 @@ void test('the time away counts in no part', () => {
     split('/', 3500, { answer: 2500, server: 2000, after: 1000 }),
   ])
 })
+
+void test('an earlier page’s reads cannot replace the next page’s timing', () => {
+  const { page, read, done, pass, said } = client()
+  page('first', at('/'))
+  const late = read()
+  pass(1000)
+  done('first')
+  pass(7000)
+  page('next', at('/filme/$id'))
+  const current = read()
+  pass(1900)
+  late.came()(5000, 4700)
+  pass(1000)
+  current.came()(1800, 900)
+  pass(450)
+  done('next')
+  assert.deepEqual(said, [
+    split('/filme/$id', 3350, {
+      answer: 2900,
+      server: 1800,
+      serverWait: 900,
+      after: 450,
+    }),
+  ])
+})
+
+void test('old failures and pending reads cannot erase a new page’s answer', () => {
+  const { page, read, done, pass, said } = client()
+  page('first', at('/'))
+  const failed = read()
+  const pending = read()
+  pass(1000)
+  page('next', at('/voce'))
+  const current = read()
+  pass(3000)
+  current.came()(2200)
+  failed.gone()
+  done('next', false)
+  pending.gone()
+  assert.deepEqual(said, [
+    split('/voce', 3000, { answer: 3000, server: 2200, after: 0 }),
+  ])
+})

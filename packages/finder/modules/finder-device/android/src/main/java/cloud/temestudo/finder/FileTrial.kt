@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import java.net.SocketTimeoutException
 
 /** A file getting ready beside the film in play. */
 internal interface Trial {
@@ -259,9 +260,21 @@ internal fun readsDirectly(error: Throwable?): Boolean {
     return status == 401 || status == 403 || !isFinal(status) && status != TOO_MANY
 }
 
-/** Media3's tries, but one alone for a link its host refused for good, and what a busy host asks to wait, while the file is on [trial]. */
+/**
+ * Media3's tries, but one alone for a link its host refused for good, and what a busy host asks to wait, while the file is on [trial].
+ * A torrent's piece may take longer than all of Media3's tries: the engine goes on with it between reads, and only the trial's
+ * own limit ends the wait.
+ */
 internal class OnceIfRefused(private val trial: () -> Boolean = { true }) : DefaultLoadErrorHandlingPolicy() {
+    /** The last read ended with no byte from the torrent engine in its time. */
+    @Volatile private var awaitsPiece = false
+
+    override fun getMinimumLoadableRetryCount(dataType: Int) =
+        if (awaitsPiece && trial()) Int.MAX_VALUE else super.getMinimumLoadableRetryCount(dataType)
+
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        awaitsPiece = VideoCache.identity(info.loadEventInfo.dataSpec.uri.toString()) != null &&
+            generateSequence<Throwable>(info.exception) { it.cause }.take(8).any { it is SocketTimeoutException }
         val usual = super.getRetryDelayMsFor(info)
         val status = mediaStatus(info.exception)
         if (!trial() || status == null || usual == C.TIME_UNSET) return usual

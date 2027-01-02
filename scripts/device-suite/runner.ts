@@ -6,6 +6,7 @@
 // stop, guaranteed restoration in `finally`, separate prepare/measure/restore
 // timings, noise calibration gate, and `#5893`-validated paired verdicts.
 
+import { failureKind } from './failure-kind.ts'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 import {
   buildHistoryKey,
@@ -23,10 +24,12 @@ import {
   countFrames,
   parseGfxInfo,
   type ParsedFrame,
+  type ParsedMediaMetrics,
   parseLaunchTimeMs,
   parseMediaMetrics,
   parseMemInfoMiB,
   parsePlaybackLogs,
+  watchTimes,
   parseTemperatureC,
 } from './parsers.ts'
 import {
@@ -56,6 +59,7 @@ import {
   type RunStatus,
   type Verdict,
 } from './schema.ts'
+import { TargetMissing, waitForTarget, type ScreenTarget } from './screen.ts'
 import { judgeDeviceRun, type JudgeDeviceRunOptions } from './verdict.ts'
 
 export type Clock = {
@@ -76,6 +80,7 @@ export type ScheduledSlot = {
 }
 
 export type ExecutedSlot = ScheduledSlot & {
+  readonly samplingError?: string
   readonly installed: boolean
   readonly skippedInstall: boolean
   readonly status: 'measured' | 'interrupted' | 'spoiled' | 'failed'
@@ -130,6 +135,7 @@ export type SuiteRunOptions = {
   readonly launchSettleMs?: number
   /** How long the first opening of a slot has to sign in, after a clear. */
   readonly signInSettleMs?: number
+  readonly resetFixture?: () => Promise<void>
   /** Told the player's log lines when a flow ends without its measure. */
   readonly onMissed?: (flow: DeviceFlow, lines: readonly string[]) => void
   readonly profileSettleMs?: number
@@ -158,6 +164,7 @@ export type SuiteRunReport = {
     readonly base: BuildRef
     readonly candidate: BuildRef
   }
+  readonly provisionalNoiseFloors: DeviceProfile['provisionalNoiseFloors']
   readonly noiseCalibration: DeviceNoiseCalibration
   readonly gating: boolean
   readonly preflight: PreflightOutcome
@@ -245,32 +252,53 @@ async function readTemperatureC(
   return parseTemperatureC('', battery.stdout)
 }
 
-/** Redmi Note 11 Pro (1080 x 2400 upright, 2400 x 1080 landscape player)
- * touch targets from `packages/finder/phone-latency.ts` and `phone-routes.ts`. */
+/** Redmi Note 11 Pro (1080 x 2400 upright, 2400 x 1080 landscape player).
+ * These stay in one place; what moves with the content is in `ON_SCREEN`. */
 const REDMI_TOUCH = {
-  defaultProfile: { x: 540, y: 1100 },
   tabs: {
     today: { x: 108, y: 2250 },
     explore: { x: 324, y: 2250 },
     sessions: { x: 540, y: 2250 },
   },
-  firstCard: { x: 270, y: 1100 },
-  playStart: { x: 540, y: 1606 },
-  playerPicture: { x: 1200, y: 230 },
   playerSeekAhead: { x: 1497, y: 540 },
-  playerSources: { x: 1860, y: 940 },
-  playerAltSource: { x: 1200, y: 540 },
 } as const
+
+/** Where the phone's tab bar starts. */
+const TABS_TOP = 2161
+
+const ON_SCREEN = {
+  /** The one profile of the lab Casa. The tab Você says the same name. */
+  profile: { name: 'profile', words: /^Bruno\b/, above: TABS_TOP },
+  /** "Continuar assistindo" is a shelf, not the button. */
+  play: {
+    name: 'play button',
+    words: /^(Assistir( neste celular)?|Continuar de \d.*)$/,
+    above: TABS_TOP,
+  },
+  quality: { name: 'quality button', words: /^Qualidade: / },
+  allSources: { name: 'all sources row', words: /^Ver todas as fontes/ },
+  /** A source card starts with its resolution, or its number without one. */
+  otherSource: {
+    name: 'another source',
+    words: /^(\d{2,4}p\b|[48]K\b|Qualidade não informada|Fonte \d)/,
+    pickable: true,
+  },
+} as const satisfies Record<string, ScreenTarget>
+
+/** A command, or a tap on what the screen says. */
+type Step = string | ScreenTarget
 
 type InputDriver = {
   readonly responseMetric: 'key_response' | 'touch_response'
   readonly timingLogTag: string
   /** Dismiss the lab app's "Quem está assistindo?" profile picker on launch. */
-  readonly confirmProfileStep: string
+  readonly confirmProfileStep: Step
   readonly navigationSteps: readonly string[]
-  readonly playToPictureSteps: readonly string[]
+  readonly playToPictureSteps: readonly Step[]
   readonly seekSteps: readonly string[]
-  readonly sourceSwitchSteps: readonly string[]
+  readonly sourceSwitchSteps: readonly Step[]
+  /** Resumes what `sourceSwitchSteps` paused, once the pick is found. */
+  readonly playBeforePick?: string
   readonly backStep: string
   readonly logResponses: (
     logs: ReturnType<typeof parsePlaybackLogs>,
@@ -282,7 +310,10 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     responseMetric: 'key_response',
     timingLogTag: 'RingTiming:I',
     confirmProfileStep: 'input keyevent 23',
-    navigationSteps: [22, 22, 21, 20, 19].map(
+    // `RingTiming` logs a step between two posters of one row, and the first
+    // shelf of the lab home has a single one (#5895). Right does nothing at the
+    // end of a row, while left there opens the menu. Up goes back to the start.
+    navigationSteps: [20, 22, 22, 20, 22, 22, 20, 22, 22, 19, 19, 19].map(
       (code) => `input keyevent ${code}`,
     ),
     // Open first card and press Play (DPAD_CENTER = 23).
@@ -309,7 +340,7 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
   touch: {
     responseMetric: 'touch_response',
     timingLogTag: 'TouchTiming:I',
-    confirmProfileStep: `input tap ${REDMI_TOUCH.defaultProfile.x} ${REDMI_TOUCH.defaultProfile.y}`,
+    confirmProfileStep: ON_SCREEN.profile,
     navigationSteps: [
       `input tap ${REDMI_TOUCH.tabs.explore.x} ${REDMI_TOUCH.tabs.explore.y}`,
       `input tap ${REDMI_TOUCH.tabs.sessions.x} ${REDMI_TOUCH.tabs.sessions.y}`,
@@ -318,19 +349,27 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
       'input swipe 540 800 540 1700 100',
     ],
     playToPictureSteps: [
-      `input tap ${REDMI_TOUCH.firstCard.x} ${REDMI_TOUCH.firstCard.y}`,
-      `input tap ${REDMI_TOUCH.playStart.x} ${REDMI_TOUCH.playStart.y}`,
+      // The lit tab takes the page back to its top.
+      `input tap ${REDMI_TOUCH.tabs.today.x} ${REDMI_TOUCH.tabs.today.y}`,
+      ON_SCREEN.play,
     ],
     seekSteps: [
-      `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
+      // Play, over a film that plays, only shows the controls. A tap on the
+      // picture hides them when they are there.
+      'input keyevent 126',
       `input tap ${REDMI_TOUCH.playerSeekAhead.x} ${REDMI_TOUCH.playerSeekAhead.y}`,
     ],
+    // Pausing shows the controls and holds the clock still: `uiautomator` reads
+    // nothing while the film plays.
     sourceSwitchSteps: [
-      `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
-      `input tap ${REDMI_TOUCH.playerSources.x} ${REDMI_TOUCH.playerSources.y}`,
-      `input tap ${REDMI_TOUCH.playerAltSource.x} ${REDMI_TOUCH.playerAltSource.y}`,
+      'input keyevent 127',
+      ON_SCREEN.quality,
+      ON_SCREEN.allSources,
+      ON_SCREEN.otherSource,
     ],
-    backStep: 'input swipe 20 1200 320 1200 120',
+    playBeforePick: 'input keyevent 126',
+    // The player lies down: 1080 px tall.
+    backStep: 'input swipe 20 540 320 540 120',
     logResponses: (logs) => logs.touchResponsesMs,
   },
 }
@@ -339,15 +378,32 @@ function asSampleList(value: number | null): readonly number[] {
   return value !== null ? [value] : []
 }
 
+/** The command of a step, once its target is on the screen. */
+async function commandOf(
+  session: DeviceSession,
+  step: Step,
+  clock: Clock,
+  settleMs: number,
+): Promise<string> {
+  if (typeof step === 'string') return step
+  const at = await waitForTarget(
+    session,
+    step,
+    (ms) => clock.sleep(ms),
+    settleMs,
+  )
+  return `input tap ${at.x} ${at.y}`
+}
+
 async function runSteps(
   session: DeviceSession,
-  steps: readonly string[],
+  steps: readonly Step[],
   clock: Clock,
   betweenMs: number,
   finalWaitMs: number,
 ): Promise<void> {
   for (let i = 0; i < steps.length; i++) {
-    await session.shell(steps[i]!)
+    await session.shell(await commandOf(session, steps[i]!, clock, betweenMs))
     await clock.sleep(i === steps.length - 1 ? finalWaitMs : betweenMs)
   }
 }
@@ -359,17 +415,23 @@ const SETTLE_LIMIT_MS = 120_000
 /** Waits until the device answers at its usual pace. A TV that just woke or
  * installed the app took seconds per command for minutes (`devq` #568), and
  * that time always fell on the first build. */
-async function settled(session: DeviceSession, clock: Clock): Promise<boolean> {
+async function readinessFailure(
+  session: DeviceSession,
+  clock: Clock,
+): Promise<string | null> {
   const startedAt = clock.nowMs()
+  let failure = 'device_not_settled'
   let quick = 0
   while (clock.nowMs() - startedAt < SETTLE_LIMIT_MS) {
     const askedAt = clock.nowMs()
-    await session.shell('true')
-    quick = clock.nowMs() - askedAt < ANSWER_MS ? quick + 1 : 0
-    if (quick === ANSWERS_IN_A_ROW) return true
+    const { exitCode } = await session.shell('true')
+    if (exitCode !== 0) failure = 'device_not_settled_exit_' + exitCode
+    quick =
+      exitCode === 0 && clock.nowMs() - askedAt < ANSWER_MS ? quick + 1 : 0
+    if (quick === ANSWERS_IN_A_ROW) return null
     await clock.sleep(500)
   }
-  return false
+  return failure
 }
 
 /** Runs `steps` and reads the frames after each one: the device keeps only the
@@ -402,20 +464,6 @@ async function runStepsReadingFrames(
   return { frames, responses, summary }
 }
 
-function sanitizeErrorReason(error: unknown): string {
-  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown }
-  if (typeof code === 'number' && Number.isInteger(code)) {
-    return `unexpected_device_error_exit_${code}`
-  }
-  if (typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code)) {
-    return `unexpected_device_error_${code}`
-  }
-  if (typeof name === 'string' && /^[A-Za-z0-9_]+$/.test(name)) {
-    return `unexpected_device_error_${name.toLowerCase()}`
-  }
-  return 'unexpected_device_error_unknown'
-}
-
 type FlowTimings = {
   readonly settleMs: number
   readonly launchSettleMs: number
@@ -432,11 +480,23 @@ type SlotState = {
   profileConfirmed: boolean
   playTriggerMonotonicMs: number | null
   playLogsHadStalls: boolean
-  playHadMediaMetrics: boolean
+  playNeedsBackfill: boolean
   playerClosed: boolean
 }
 
 /** The player's own steps and the suite's marks: no title, link or account. */
+// A freeze count overrides an inferred zero, but never logged stalls.
+function freezes(media: ParsedMediaMetrics, picture = media.playToPictureMs) {
+  if (media.freezeCount !== null)
+    return {
+      stalls: media.freezeCount,
+      stall_time: media.freezeDurationMs ?? 0,
+    }
+  if (picture !== null || (media.renderedFrames ?? 0) > 0)
+    return { stalls: 0, stall_time: 0 }
+  return { stalls: null, stall_time: null }
+}
+
 function playerLines(log: string): readonly string[] {
   return log
     .split('\n')
@@ -467,8 +527,13 @@ async function runFlowOnDevice(
 
   if (flow === 'navigation') {
     if (!slotState.profileConfirmed) {
-      await session.shell(driver.confirmProfileStep)
-      await clock.sleep(timings.profileSettleMs)
+      await runSteps(
+        session,
+        [driver.confirmProfileStep],
+        clock,
+        timings.settleMs,
+        timings.profileSettleMs,
+      )
       slotState.profileConfirmed = true
     }
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
@@ -495,11 +560,23 @@ async function runFlowOnDevice(
 
   if (flow === 'play_to_picture') {
     if (!slotState.profileConfirmed) {
-      await session.shell(driver.confirmProfileStep)
-      await clock.sleep(timings.profileSettleMs)
+      await runSteps(
+        session,
+        [driver.confirmProfileStep],
+        clock,
+        timings.settleMs,
+        timings.profileSettleMs,
+      )
       slotState.profileConfirmed = true
     }
-    await session.shell('logcat -c')
+    // A complete report can belong to the previous run if any step failed.
+    let valid = true
+    const check = (step: string, exitCode: number) => {
+      if (exitCode === 0) return
+      valid = false
+      onMissed?.(flow, [step + ' exited ' + exitCode])
+    }
+    check('clear', (await session.shell('logcat -c')).exitCode)
     const triggerSteps = driver.playToPictureSteps
     if (triggerSteps.length > 1) {
       await runSteps(
@@ -510,22 +587,24 @@ async function runFlowOnDevice(
         timings.settleMs,
       )
     }
-    await session.shell('log -t SUITE_MARK play_start')
-    const finalStep = triggerSteps[triggerSteps.length - 1]
-    if (finalStep) {
-      await runSteps(
-        session,
-        [finalStep],
-        clock,
-        timings.settleMs,
-        timings.playbackWindowMs,
-      )
-    }
+    // Reading the screen takes seconds, so the mark goes after it.
+    const play = await commandOf(
+      session,
+      triggerSteps.at(-1)!,
+      clock,
+      timings.settleMs,
+    )
+    const marker = await session.shell('log -t SUITE_MARK play_start')
+    check('marker', marker.exitCode)
+    check('Watch', (await session.shell(play)).exitCode)
+    await clock.sleep(timings.playbackWindowMs)
     // A picture later than the window is the loss to catch, not a missing one.
     for (let attempt = 0; attempt < timings.picturePollAttempts; attempt++) {
       const res = await session.shell('logcat -d -v monotonic')
-      const seen = parsePlaybackLogs(res.exitCode === 0 ? res.stdout : '')
-      if (seen.playToPictureMs !== null) {
+      check('poll', res.exitCode)
+      if (!valid) break
+      const seen = watchTimes(res.stdout)
+      if (seen.frame !== null) {
         if (attempt > 0) await clock.sleep(timings.playbackWindowMs)
         break
       }
@@ -536,7 +615,9 @@ async function runFlowOnDevice(
       session.shell('dumpsys media.metrics'),
       session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
     ])
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+    check('read', logRes.exitCode)
+    if (!valid) return {}
+    const logs = parsePlaybackLogs(logRes.stdout)
     const mediaMetrics = parseMediaMetrics(
       metricsRes.exitCode === 0 ? metricsRes.stdout : '',
       {
@@ -546,35 +627,21 @@ async function runFlowOnDevice(
     )
     slotState.playTriggerMonotonicMs = logs.triggerMonotonicMs
     slotState.playLogsHadStalls = logs.stalls > 0
-    slotState.playHadMediaMetrics =
-      mediaMetrics.playToPictureMs !== null ||
-      mediaMetrics.renderedFrames !== null ||
-      mediaMetrics.droppedFrames !== null ||
-      mediaMetrics.freezeCount !== null
+    slotState.playNeedsBackfill =
+      mediaMetrics.playToPictureMs === null &&
+      mediaMetrics.renderedFrames === null &&
+      mediaMetrics.droppedFrames === null &&
+      mediaMetrics.freezeCount === null
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-    const playToPictureMs = logs.playToPictureMs ?? mediaMetrics.playToPictureMs
-    const playbackObserved =
-      playToPictureMs !== null ||
-      (mediaMetrics.renderedFrames !== null && mediaMetrics.renderedFrames > 0)
-    const stalls =
-      logs.stalls > 0
-        ? logs.stalls
-        : mediaMetrics.freezeCount !== null
-          ? mediaMetrics.freezeCount
-          : playbackObserved
-            ? 0
-            : null
-    const stallTimeMs =
-      logs.stalls > 0
-        ? logs.stallTimeMs
-        : mediaMetrics.freezeCount !== null
-          ? (mediaMetrics.freezeDurationMs ?? 0)
-          : playbackObserved
-            ? 0
-            : null
+    const watch = watchTimes(logRes.stdout)
+    const { stalls, stall_time: stallTimeMs } = slotState.playLogsHadStalls
+      ? { stalls: logs.stalls, stall_time: logs.stallTimeMs }
+      : freezes(mediaMetrics, watch.frame)
     const droppedFrames = logs.droppedFrames ?? mediaMetrics.droppedFrames
     return {
-      play_to_picture: asSampleList(playToPictureMs),
+      watch_to_frame: asSampleList(watch.frame),
+      watch_to_ready: asSampleList(watch.ready),
+      watch_to_motion: asSampleList(watch.moving),
       stalls: asSampleList(stalls),
       stall_time: asSampleList(stallTimeMs),
       dropped_frames: asSampleList(droppedFrames),
@@ -607,8 +674,18 @@ async function runFlowOnDevice(
       timings.settleMs,
       timings.settleMs,
     )
+    const pick = await commandOf(
+      session,
+      steps.at(-1)!,
+      clock,
+      timings.settleMs,
+    )
+    if (driver.playBeforePick) {
+      await session.shell(driver.playBeforePick)
+      await clock.sleep(timings.settleMs)
+    }
     await session.shell('log -t SUITE_MARK switch_start')
-    await runSteps(session, steps.slice(-1), clock, timings.settleMs, 0)
+    await session.shell(pick)
     // `step link, opened` is no substitute for `step file_change`: the new file
     // got ready beside the old one, so its opening takes a few milliseconds.
     const attempts = Math.max(1, timings.switchPollAttempts)
@@ -673,9 +750,7 @@ async function removeRelays(
     const res = await session.removeRelays()
     return res.exitCode === 0 ? [] : [`removeRelays exited ${res.exitCode}`]
   } catch (error) {
-    return [
-      `removeRelays: ${error instanceof Error ? error.message : 'failed'}`,
-    ]
+    return [`removeRelays: ${failureKind(error)}`]
   }
 }
 
@@ -684,11 +759,7 @@ export async function runDeviceSuite(
   options: SuiteRunOptions,
 ): Promise<SuiteRunReport> {
   const profile = options.profile ?? getDeviceProfile(options.session.device)
-  const calibration = options.noiseCalibration ?? profile.noiseCalibration
-  const judgeOptions: JudgeDeviceRunOptions = {
-    calibration,
-    requireTemperature: profile.temperatureSupported,
-  }
+  let calibration = options.noiseCalibration ?? profile.noiseCalibration
   const clock = options.clock ?? defaultClock
   const requestedFlows = options.flows?.length
     ? options.flows
@@ -697,6 +768,9 @@ export async function runDeviceSuite(
     (flow) => profile.flowMetrics[flow].length > 0,
   )
   const selectedMetrics = listSelectedMetrics(profile, executedFlows)
+  const provisionalNoiseFloors = profile.provisionalNoiseFloors.filter(
+    ({ flow }) => executedFlows.includes(flow),
+  )
   const excludedMetrics = listExcludedMetrics(profile)
   const flowTimings: FlowTimings = {
     settleMs: options.settleMs ?? 800,
@@ -734,13 +808,13 @@ export async function runDeviceSuite(
   // over Wi-Fi refuses `adb reverse`, so 127.0.0.1:5181/5182 is only reachable
   // from the device once `devq session relay` is up), then run read-only
   // preflight checks before any device mutation.
-  const relayIssues: PreflightIssue[] = []
+  const setupIssues: PreflightIssue[] = []
   if (options.relayPorts?.length && options.session.relay) {
     await timePhase('prepareMs', async () => {
       for (const { devicePort, hostPort } of options.relayPorts!) {
         const relayRes = await options.session.relay!(devicePort, hostPort)
         if (relayRes.exitCode !== 0) {
-          relayIssues.push({
+          setupIssues.push({
             check: 'link_speed',
             message: `failed to relay port ${devicePort} to host ${hostPort} (exit ${relayRes.exitCode})`,
           })
@@ -765,16 +839,37 @@ export async function runDeviceSuite(
       mediaProbe: options.mediaProbe,
     }),
   )
+  const observedModel = rawPreflight.facts.device?.model?.trim() || 'unknown'
+  if (
+    calibration.status === 'calibrated' &&
+    (profile.id !== options.session.device ||
+      calibration.deviceId !== options.session.device ||
+      observedModel.toLowerCase() === 'unknown' ||
+      calibration.model !== observedModel)
+  ) {
+    setupIssues.push({
+      check: 'noise_calibration',
+      message: 'Calibration does not identify this device and model',
+    })
+    calibration = {
+      status: 'uncalibrated',
+      floors: {},
+      note: 'Calibration identity mismatch',
+    }
+  }
+  const judgeOptions: JudgeDeviceRunOptions = {
+    calibration,
+    requireTemperature: profile.temperatureSupported,
+  }
   const preflight: PreflightOutcome =
-    relayIssues.length === 0
+    setupIssues.length === 0
       ? rawPreflight
       : {
           ok: false,
-          issues: [...relayIssues, ...rawPreflight.issues],
+          issues: [...setupIssues, ...rawPreflight.issues],
           facts: rawPreflight.facts,
         }
 
-  const observedModel = preflight.facts.device?.model ?? 'unknown'
   const historyKey = buildHistoryKey(profile.id, observedModel)
   const deviceInfo: DeviceInfo & {
     readonly id: DeviceId
@@ -816,6 +911,7 @@ export async function runDeviceSuite(
         apiLevel: preflight.facts.device?.apiLevel ?? null,
       },
       builds: options.builds,
+      provisionalNoiseFloors,
       noiseCalibration: calibration,
       gating: results.some((r) => r.gating === true),
       preflight,
@@ -875,7 +971,6 @@ export async function runDeviceSuite(
   let runStatus: RunStatus = 'completed'
   let statusReason: string | undefined
   let sessionOpened = false
-  let samplingActive = false
   let installedSha256: string | null = options.initialInstalledSha256 ?? null
   const restoreErrors: string[] = []
   let restorationExecuted = false
@@ -972,7 +1067,7 @@ export async function runDeviceSuite(
         const needsInstall = installedSha256 !== targetApk.sha256
         let installOk = true
         let cleared = true
-        let ready = true
+        let readinessError: string | null = null
 
         await timePhase('prepareMs', async () => {
           if (needsInstall) {
@@ -991,11 +1086,13 @@ export async function runDeviceSuite(
             cleared = false
             return
           }
+          await options.resetFixture?.()
           // The first opening signs in to the lab Casa. No flow measures it.
           await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
           await clock.sleep(signInSettleMs)
           await options.session.shell(`am force-stop ${LAB_PACKAGE}`)
-          ready = await settled(options.session, clock)
+          readinessError = await readinessFailure(options.session, clock)
+          if (readinessError) return
           await options.session.shell('logcat -c')
           // When app_start is not the measured first flow (e.g. TCL player-only
           // mode), bring the lab app to foreground in prep without scoring it.
@@ -1020,11 +1117,12 @@ export async function runDeviceSuite(
         // Measure phase for this slot.
         let slotOutcome: ExecutedSlot['status'] = 'measured'
         let stopSuite = false
+        let samplingError: string | undefined
 
         await timePhase('measureMs', async () => {
-          if (!ready) {
+          if (readinessError) {
             slotOutcome = 'spoiled'
-            recordSlotRuns(slot, missedRuns('device_not_settled', null))
+            recordSlotRuns(slot, missedRuns(readinessError, null))
             return
           }
           const begin = await options.session.begin()
@@ -1042,22 +1140,33 @@ export async function runDeviceSuite(
             return
           }
 
-          if (profile.allowScreenCapture && options.session.startSample) {
-            const sampleStart = await options.session.startSample(LAB_PACKAGE)
-            if (sampleStart.exitCode === 0) samplingActive = true
-          }
-
           const collected = new Map<MetricKey, readonly number[]>()
           const slotState: SlotState = {
             profileConfirmed: false,
             playTriggerMonotonicMs: null,
             playLogsHadStalls: false,
-            playHadMediaMetrics: false,
+            playNeedsBackfill: false,
             playerClosed: false,
           }
           let flowInterrupted = false
+          let screenLost = false
 
+          let samplingActive = false
           try {
+            if (
+              profile.allowScreenCapture &&
+              options.session.startSample &&
+              options.session.stopSample
+            ) {
+              try {
+                const { exitCode } =
+                  await options.session.startSample(LAB_PACKAGE)
+                if (exitCode === 0) samplingActive = true
+                else samplingError = 'start_exit_' + exitCode
+              } catch (error) {
+                samplingError = 'start_' + failureKind(error)
+              }
+            }
             for (const flow of executedFlows) {
               if (options.signal?.aborted) {
                 flowInterrupted = true
@@ -1065,15 +1174,24 @@ export async function runDeviceSuite(
                 statusReason = 'human_activity_detected'
                 break
               }
-              const metrics = await runFlowOnDevice(
-                options.session,
-                profile,
-                flow,
-                clock,
-                flowTimings,
-                slotState,
-                options.onMissed,
-              )
+              let metrics: Awaited<ReturnType<typeof runFlowOnDevice>>
+              try {
+                metrics = await runFlowOnDevice(
+                  options.session,
+                  profile,
+                  flow,
+                  clock,
+                  flowTimings,
+                  slotState,
+                  options.onMissed,
+                )
+              } catch (error) {
+                if (!(error instanceof TargetMissing)) throw error
+                options.onMissed?.(flow, [error.message])
+                screenLost = true
+                // What follows would touch, and measure, another page.
+                break
+              }
               for (const metric of profile.flowMetrics[flow]) {
                 collected.set(metricKey(flow, metric), metrics[metric] ?? [])
               }
@@ -1084,8 +1202,9 @@ export async function runDeviceSuite(
             // cleanly and backfill playback stats before `force-stop`.
             if (
               !flowInterrupted &&
+              !screenLost &&
               executedFlows.includes('play_to_picture') &&
-              !slotState.playHadMediaMetrics
+              slotState.playNeedsBackfill
             ) {
               if (!slotState.playerClosed) {
                 const driver = INPUT_DRIVERS[profile.inputMode]
@@ -1104,14 +1223,6 @@ export async function runDeviceSuite(
                 },
               )
               const playMetrics = new Set(profile.flowMetrics.play_to_picture)
-              const playKey = metricKey('play_to_picture', 'play_to_picture')
-              if (
-                playMetrics.has('play_to_picture') &&
-                (collected.get(playKey)?.length ?? 0) === 0 &&
-                postMetrics.playToPictureMs !== null
-              ) {
-                collected.set(playKey, [postMetrics.playToPictureMs])
-              }
               const droppedKey = metricKey('play_to_picture', 'dropped_frames')
               if (
                 playMetrics.has('dropped_frames') &&
@@ -1120,47 +1231,28 @@ export async function runDeviceSuite(
               ) {
                 collected.set(droppedKey, [postMetrics.droppedFrames])
               }
-              const postObserved =
-                postMetrics.playToPictureMs !== null ||
-                (postMetrics.renderedFrames !== null &&
-                  postMetrics.renderedFrames > 0)
               if (!slotState.playLogsHadStalls) {
-                const stallsKey = metricKey('play_to_picture', 'stalls')
-                if (playMetrics.has('stalls')) {
-                  if (postMetrics.freezeCount !== null) {
-                    collected.set(stallsKey, [postMetrics.freezeCount])
-                  } else if (
-                    (collected.get(stallsKey)?.length ?? 0) === 0 &&
-                    postObserved
-                  ) {
-                    collected.set(stallsKey, [0])
-                  }
-                }
-                const stallTimeKey = metricKey('play_to_picture', 'stall_time')
-                if (playMetrics.has('stall_time')) {
-                  if (postMetrics.freezeCount !== null) {
-                    collected.set(stallTimeKey, [
-                      postMetrics.freezeDurationMs ?? 0,
-                    ])
-                  } else if (
-                    (collected.get(stallTimeKey)?.length ?? 0) === 0 &&
-                    postObserved
-                  ) {
-                    collected.set(stallTimeKey, [0])
-                  }
+                const observed = freezes(postMetrics)
+                for (const metric of ['stalls', 'stall_time'] as const) {
+                  const key = metricKey('play_to_picture', metric)
+                  const value = observed[metric]
+                  if (
+                    playMetrics.has(metric) &&
+                    value !== null &&
+                    (postMetrics.freezeCount !== null ||
+                      !collected.get(key)?.length)
+                  )
+                    collected.set(key, [value])
                 }
               }
             }
           } finally {
             if (samplingActive && options.session.stopSample) {
               try {
-                await options.session.stopSample()
+                if ((await options.session.stopSample()) === null)
+                  restoreErrors.push('stopSample: invalid_report')
               } catch (error) {
-                restoreErrors.push(
-                  `stopSample: ${error instanceof Error ? error.message : 'failed'}`,
-                )
-              } finally {
-                samplingActive = false
+                restoreErrors.push(`stopSample: ${failureKind(error)}`)
               }
             }
           }
@@ -1192,7 +1284,14 @@ export async function runDeviceSuite(
             slotRuns.set(key, {
               samples: hasSamples ? [...rawSamples] : [null],
               temperatureC: tempC,
-              ...(hasSamples ? {} : { missingReason: 'metric_not_observed' }),
+              ...(hasSamples
+                ? {}
+                : {
+                    missingReason:
+                      screenLost && rawSamples === undefined
+                        ? 'screen_not_found'
+                        : 'metric_not_observed',
+                  }),
             })
           }
           recordSlotRuns(slot, slotRuns)
@@ -1203,6 +1302,7 @@ export async function runDeviceSuite(
           installed: needsInstall,
           skippedInstall: !needsInstall,
           status: slotOutcome,
+          ...(samplingError ? { samplingError } : {}),
         })
 
         longestSlotMs = Math.max(longestSlotMs, clock.nowMs() - slotStart)
@@ -1211,23 +1311,13 @@ export async function runDeviceSuite(
     }
   } catch (error) {
     runStatus = 'interrupted'
-    statusReason = statusReason ?? sanitizeErrorReason(error)
+    statusReason =
+      statusReason ??
+      'unexpected_device_error_' + failureKind(error).toLowerCase()
   } finally {
     // Phase 4: Guaranteed device restoration in `finally`.
     restorationExecuted = true
     await timePhase('restoreMs', async () => {
-      if (samplingActive && options.session.stopSample) {
-        try {
-          await options.session.stopSample()
-        } catch (error) {
-          restoreErrors.push(
-            `stopSample: ${error instanceof Error ? error.message : 'failed'}`,
-          )
-        } finally {
-          samplingActive = false
-        }
-      }
-
       try {
         const stopRes = await options.session.shell(
           `am force-stop ${LAB_PACKAGE}`,
@@ -1236,9 +1326,7 @@ export async function runDeviceSuite(
           restoreErrors.push(`force-stop exited ${stopRes.exitCode}`)
         }
       } catch (error) {
-        restoreErrors.push(
-          `force-stop: ${error instanceof Error ? error.message : 'failed'}`,
-        )
+        restoreErrors.push(`force-stop: ${failureKind(error)}`)
       }
 
       try {
@@ -1247,9 +1335,7 @@ export async function runDeviceSuite(
           restoreErrors.push(`clearAppData exited ${clearRes.exitCode}`)
         }
       } catch (error) {
-        restoreErrors.push(
-          `clearAppData: ${error instanceof Error ? error.message : 'failed'}`,
-        )
+        restoreErrors.push(`clearAppData: ${failureKind(error)}`)
       }
 
       restoreErrors.push(...(await removeRelays(options.session)))
@@ -1261,9 +1347,7 @@ export async function runDeviceSuite(
             restoreErrors.push(`session close exited ${closeRes.exitCode}`)
           }
         } catch (error) {
-          restoreErrors.push(
-            `session close: ${error instanceof Error ? error.message : 'failed'}`,
-          )
+          restoreErrors.push(`session close: ${failureKind(error)}`)
         }
       }
     })
@@ -1313,6 +1397,7 @@ export async function runDeviceSuite(
       apiLevel: preflight.facts.device?.apiLevel ?? null,
     },
     builds: options.builds,
+    provisionalNoiseFloors,
     noiseCalibration: calibration,
     gating: results.some((r) => r.gating === true),
     preflight,

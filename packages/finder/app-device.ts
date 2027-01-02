@@ -37,6 +37,7 @@ export const device: {
   /** Keeps the screen on while the pairing code shows (#4635); the player
    * keeps its own. */
   keepAwake: (on: boolean) => void
+  labWatch(): number
   view(body: string): void
   /** Looks for the sources [body] would play, ahead of the tap (#2803), on mobile data
    * the list alone (#3244); null when its page was left. */

@@ -1,0 +1,9 @@
+[Unit]
+Description=Compare Finder stable and master on idle devices
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/filmes/device-suite.env
+ExecStart=/usr/bin/env node ${FILMES_ROOT}/scripts/device-suite/schedule.ts %h/.local/state/filmes/device-suite
+UMask=0077
+TimeoutStartSec=20h

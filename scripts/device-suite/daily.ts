@@ -44,15 +44,13 @@ export type { DailyBuilds } from './daily-issue.ts'
 export const DAILY_TVS = ['tcl', 'firestick', 'firestick2'] as const
 export const DAILY_PHONE = 'redmi'
 export const DEVICE_MINUTES = 30
-/** A device's 30 minutes hold a run and the repeat of a regression. */
-export const RUN_MINUTES = DEVICE_MINUTES / 2
 
 /** What the day reads of a run; the whole report goes along. */
 export type SuiteReport = Pick<SuiteRunReport, 'results'> &
   Partial<Pick<SuiteRunReport, 'timings'>>
 
 export type Measured =
-  | { readonly report: SuiteReport }
+  | { readonly report: SuiteReport; readonly deviceMinutes?: number }
   | { readonly status: 'not_run' | 'interrupted'; readonly reason: string }
 
 export type DailyTarget = DeviceId | 'tv'
@@ -196,9 +194,14 @@ async function measureDevice(
   kind: DailyRun['kind'],
   target: DailyTarget,
 ): Promise<DailyRun> {
-  const measure = async (which: DailyTarget): Promise<Measured> => {
+  const measure = async (
+    which: DailyTarget,
+    minutes = DEVICE_MINUTES,
+  ): Promise<Measured> => {
+    if (minutes < 1)
+      return { status: 'not_run', reason: 'device_budget_exhausted' }
     try {
-      return await world.measure(which, builds, RUN_MINUTES)
+      return await world.measure(which, builds, minutes)
     } catch (error) {
       return { status: 'not_run', reason: failureKind(error) }
     }
@@ -209,7 +212,10 @@ async function measureDevice(
   if (run.outcome !== 'regressed' || device === null)
     return { kind, device, ...run, regressions: [], attempts: [first] }
 
-  const repeat = await measure(device)
+  const repeat = await measure(
+    device,
+    Math.floor(DEVICE_MINUTES - minutesOf(first)),
+  )
   const attempts = [first, repeat]
   const regressions = confirmedBy(device, first, repeat)
   if (regressions.length > 0)
@@ -330,10 +336,16 @@ async function cancelStaleRequests(
   }
 }
 
-/** The device time of an attempt; one that does not say took all it could. */
+/** Runner timings alone omit keeper setup and restoration. */
 function minutesOf(attempt: Measured): number {
   const ms = 'report' in attempt ? attempt.report.timings?.totalMs : undefined
-  return typeof ms === 'number' && ms >= 0 ? ms / 60_000 : RUN_MINUTES
+  const elapsed = 'report' in attempt ? attempt.deviceMinutes : undefined
+  if (elapsed === undefined || !Number.isFinite(elapsed) || elapsed <= 0)
+    return DEVICE_MINUTES
+  return Math.max(
+    elapsed,
+    typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? ms / 60_000 : 0,
+  )
 }
 
 function suiteCompleted({ attempts }: DailyRun): boolean {
@@ -372,6 +384,7 @@ async function startRealSources(
 export async function runDaily(
   world: DailyWorld,
   builds: DailyBuilds,
+  mode: 'probe' | 'idle' = 'probe',
 ): Promise<DailyReport> {
   const now = world.now()
   const date = now.toISOString().slice(0, 10)
@@ -389,11 +402,16 @@ export async function runDaily(
       ...(await startRealSources(world, none)),
     }
   }
-  const order = tvOrder(now, await waitingNow(world))
   const cancelledTv = await cancelStaleRequests(world, 'tv', date)
-  const tv = await measureTv(world, builds, order)
+  const tv =
+    mode === 'idle'
+      ? await measureDevice(world, builds, 'tv', 'tv')
+      : await measureTv(world, builds, tvOrder(now, await waitingNow(world)))
   const cancelledPhone = await cancelStaleRequests(world, DAILY_PHONE, date)
-  const phone = await measurePhone(world, builds)
+  const phone =
+    mode === 'idle'
+      ? await measureDevice(world, builds, 'phone', DAILY_PHONE)
+      : await measurePhone(world, builds)
   const cancelledPrevious = [...cancelledTv, ...cancelledPhone]
   const runs = [tv, phone]
   const issue = await settle(world.issues, {
@@ -463,7 +481,7 @@ if (import.meta.main) {
     console.log(json)
     process.exitCode = dailyExitCode(report)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite daily: ${message}`)
     process.exitCode = 2
   }
