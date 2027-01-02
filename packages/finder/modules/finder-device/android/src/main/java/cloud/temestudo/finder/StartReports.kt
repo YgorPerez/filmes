@@ -85,6 +85,9 @@ internal fun startFailure(error: String?, broke: Boolean): StartFailure = when (
     }
 }
 
+/** Only the kind of the failure. */
+internal fun startNotTold(reason: String) { android.util.Log.w("Finder", "playback start not told: $reason") }
+
 /**
  * The starts the server does not have yet, a file each, so that one outlives the app (#4327). The server counts an id
  * once however many times it comes. It holds no name, title or person. Any thread.
@@ -102,9 +105,9 @@ internal class StartOutbox(private val folder: File) {
         }
     }
 
-    /** Kept before it is sent. */
-    fun keep(report: JSONObject) = synchronized(lock) {
-        attempt {
+    /** Kept before it is sent, unless the [login] it was played in is over. */
+    fun keep(report: JSONObject, login: Int = StartOutbox.login) = synchronized(lock) {
+        if (login == StartOutbox.login) attempt {
             folder.mkdirs()
             cleanStaging()
             val file = file(report.getString("id"))
@@ -120,6 +123,35 @@ internal class StartOutbox(private val folder: File) {
             val others = folder.listFiles { it.extension == "json" && it != file }.orEmpty()
             others.sortedByDescending { it.lastModified() }.drop(15).forEach { it.delete() }
         }
+    }
+
+    /** The login is over: nothing of it stays on this device, nor does what its player still says. What had its seven
+     * days left is the caller's, to try once. */
+    fun take(now: Long = System.currentTimeMillis()): List<JSONObject> = synchronized(lock) {
+        login++
+        clear(now)
+    }
+
+    /** As [take], with no login to end. */
+    fun clear(now: Long = System.currentTimeMillis()): List<JSONObject> = synchronized(lock) {
+        cleanStaging()
+        folder.listFiles { file -> file.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { file ->
+            val report = attempt { file.readText() }?.let { runCatching { JSONObject(it) }.getOrNull() ?: null.also { say("invalid") } }
+            val left = report?.takeUnless { expired(it, file, now) }
+            if (!file.delete()) say("delete")
+            left
+        }
+    }
+
+    /** By the day it was played, however often it was tried. */
+    private fun expired(report: JSONObject, file: File, now: Long): Boolean {
+        val day = report.optJSONObject("timeline")?.optString("day") ?: return now - file.lastModified() > KEPT_MS
+        // API 24 and 25 have no java.time. Compare the seven canonical UTC
+        // dates so malformed or future dates cannot enter the retry loop.
+        val utc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return (0L..6L).none { utc.format(Date(now - it * 86_400_000L)) == day }
     }
 
     /** Sends [id], or everything that waits, with [post], which answers the HTTP status. */
@@ -147,16 +179,7 @@ internal class StartOutbox(private val folder: File) {
             forget()
             return true
         }
-        val day = report.optJSONObject("timeline")?.optString("day")
-        val expired = if (day == null) now - file.lastModified() > KEPT_MS else {
-            // API 24 and 25 have no java.time. Compare the seven canonical UTC
-            // dates so malformed or future dates cannot enter the retry loop.
-            val utc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            (0L..6L).none { utc.format(Date(now - it * 86_400_000L)) == day }
-        }
-        if (expired) {
+        if (expired(report, file, now)) {
             forget()
             return true
         }
@@ -175,12 +198,14 @@ internal class StartOutbox(private val folder: File) {
         null.also { say(error.kind()) }
     }
 
-    /** Only the kind of the failure. */
-    private fun say(reason: String) = android.util.Log.w("Finder", "playback start not told: $reason")
+    private fun say(reason: String) = startNotTold(reason)
 
     companion object {
         /** The app's screens and its player share the folder. */
         private val lock = Any()
+        /** Which login of this launch the device is in. A player keeps the one it opened in. */
+        @Volatile var login = 0
+            private set
         // Only a failed POST wakes the retry worker. An intent saved during
         // startup or offline viewing still waits for the normal handoff.
         val retryNeeded = java.util.concurrent.atomic.AtomicBoolean()

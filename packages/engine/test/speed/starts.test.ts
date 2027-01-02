@@ -6,6 +6,7 @@ import {
   closePlaybackStarts,
   keepPageSpeed,
   keepPlaybackStart,
+  makeEngine,
   playbackStarts,
   playbackTimelineByCode,
   type ClosedStart,
@@ -118,7 +119,7 @@ test('a start told again after it was closed is not a second one, for as long as
   await keep(f, { events: 9 }, T + 9 * QUIET, '2026-11-22')
   await close(f, T + 99 * QUIET, '2026-11-22')
   expect(await reasons(f, '2026-11-22')).toEqual(['first'])
-  await close(f, T + 99 * QUIET, '2026-11-23')
+  await close(f, T + 99 * QUIET, '2026-11-24')
   expect(onDisk(f)).not.toContain('one-start-of-somebody')
 })
 
@@ -706,4 +707,41 @@ test('a Cast both devices call real stays real', async () => {
     await f.ok(closePlaybackStarts(sampled, T), on)
   }
   expect(await f.ok(playbackStarts, on)).toMatchObject([{ sample: 'real' }])
+})
+
+// First told at the end of the 20th, and last kept by the phone at 2h of the
+// 21st: 47 hours later it is 1h of the 23rd.
+test('a start that crossed midnight is not counted again by a phone that kept it for 47 hours', async () => {
+  const f = useFixture()
+  await keep(f, {})
+  await keep(f, { events: 2, report: 'whole' }, T + QUIET, '2026-11-21')
+  await close(f, T + 2 * QUIET, '2026-11-21')
+  await keep(f, { events: 2, report: 'again' }, T, '2026-11-23')
+  await close(f, T + 99 * QUIET, '2026-11-23')
+  expect(await reasons(f, '2026-11-23')).toEqual(['whole'])
+  await close(f, T + 99 * QUIET, '2026-11-24')
+  expect(onDisk(f)).not.toContain('one-start-of-somebody')
+})
+
+test('the sweep leaves nothing of what expired in the write-ahead log, whoever deleted it', async () => {
+  const f = useFixture()
+  const id = 'f'.repeat(32)
+  await keep(f, { id, timeline: snapshot('2026-11-14', 'phone') })
+  // The connections the site keeps open: the last one to close takes the log.
+  const site = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+  try {
+    site.prepare('SELECT count(*) FROM open_starts').get()
+    await keep(f, { id, events: 2, timeline: snapshot('2026-11-14', 'phone') })
+    expect(onDisk(f)).toContain(id)
+    await f.ok(playbackStarts, { FILMES_HOJE: '2026-11-21' })
+    const engine = makeEngine({ ...f.vars, FILMES_HOJE: '2026-11-21' })
+    try {
+      await engine.run(playbackStarts)
+      await vi.waitFor(() => expect(onDisk(f)).not.toContain(id))
+    } finally {
+      await engine.dispose()
+    }
+  } finally {
+    site.close()
+  }
 })

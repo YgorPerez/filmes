@@ -795,6 +795,82 @@ class PersonalAccountTest {
         assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
     }
 
+    /** A play the server does not have yet. */
+    private fun SharedPhone.plays() = StartOutbox.newId().also {
+        store.starts.keep(JSONObject().put("id", it).put("timeline",
+            JSONObject().put("day", java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString())))
+    }
+    private fun SharedPhone.told() = site.seen.filter { it.first == "/api/tv/desfecho" }
+        .map { it.second to JSONObject(it.third).getJSONObject("start").getString("id") }
+    private fun waiting() = mutableListOf<String>().also { ids ->
+        StartOutbox(app).send { ids += it.getJSONObject("start").getString("id"); 503 }
+    }
+
+    @Test fun leavingTheCasaTriesItsStartsOnceByItsOwnAccessAndKeepsNone() {
+        for (answer in listOf(204, 503)) {
+            val phone = SharedPhone(lockedPerson = null)
+            val start = phone.plays()
+            phone.site.routes["/api/tv/desfecho"] = mutableListOf(answer to "")
+            val finish = phone.requests.disconnect()
+            // Gone before the network is asked, so leaving waits for nothing.
+            assertEquals(emptyList<String>(), waiting())
+            assertEquals(0, phone.told().size)
+            phone.store.pair("other")
+            finish()
+            assertEquals(listOf("Bearer casa" to start), phone.told())
+            assertEquals(emptyList<String>(), waiting())
+            assertEquals("other", phone.store.deviceToken())
+            phone.store.signOut()
+        }
+    }
+
+    @Test fun withNoNetworkLeavingTriesOneStartAndStillEnds() {
+        val phone = SharedPhone(lockedPerson = null)
+        repeat(3) { phone.plays() }
+        var tries = 0
+        val offline = FinderRequests(OkHttpClient.Builder().addInterceptor { tries++; throw java.io.IOException() }.build(), phone.store)
+        val tell = offline.leaveStarts()
+        tell()
+        assertEquals(1, tries)
+        assertEquals(emptyList<String>(), waiting())
+    }
+
+    @Test fun anAccessTheSiteEndedLeavesNoStartForWhoeverPairsNext() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.plays()
+        assertTrue(phone.store.revoke(phone.token))
+        phone.store.pair("other")
+        assertEquals(emptyList<String>(), waiting())
+        assertEquals(0, phone.told().size)
+    }
+
+    @Test fun startsAnOlderVersionLeftAfterSigningOutAreNotOfTheNextCasa() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.store.signOut()
+        phone.plays()
+        phone.store.pair("other")
+        assertEquals(emptyList<String>(), waiting())
+    }
+
+    @Test fun signingOutOfTheAccountTriesItsStartsByTheCasaThatStays() {
+        val phone = SharedPhone(lockedPerson = null)
+        val start = phone.plays()
+        val tell = phone.requests.leaveStarts()
+        phone.account.signOut()
+        tell()
+        assertEquals(listOf("Bearer casa" to start), phone.told())
+        assertEquals(emptyList<String>(), waiting())
+    }
+
+    @Test fun openingTheAppDropsACodeThatPassedItsSevenDays() {
+        var time = 1000L
+        val phone = SharedPhone(lockedPerson = null, now = { time })
+        phone.store.playCode(phone.token, "bruno", StartOutbox.newId())()
+        time += 7 * 86400000L
+        FinderStore(app, now = { time }, key = { key }).expireCodes()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
     @Test fun onlyTheOpenProfileRecoversItsLatestCode() {
         var time = 1000L
         val phone = SharedPhone(lockedPerson = null, now = { time })

@@ -87,6 +87,7 @@ import {
   type ProfileSession,
   type SignedConta,
 } from './profile-session'
+import { PAGE_ACCESS } from '@filmes/finder/web-profile'
 import {
   fromThisSite,
   serverEnv,
@@ -3139,6 +3140,20 @@ export const withinProfile = <A>(
 export const fromCasaBrowser = (request: Request) =>
   openHousehold(request) !== undefined &&
   authFromEnvironment().verifiedSession(request) === null
+
+/** The mark of the login or of the stay in a Casa this browser is in, for what
+ * its pages leave waiting on the device (ADR 0010). It opens nothing, says
+ * nothing of whose it is, and the next login has another. */
+export const startsAccess = (request: Request) => {
+  const login = authFromEnvironment().browserRemote(request)
+  return login && hash('starts ' + login).slice(0, 22)
+}
+
+/** Whether a page sends what waited on the device for another login. */
+export function ofOtherAccess(request: Request) {
+  const access = request.headers.get(PAGE_ACCESS)
+  return access !== null && access !== startsAccess(request)
+}
 
 /** Whether the browser a TV of `household` remembers as `id` may still control
  * it: its login is in, or it is still in that Casa (#4068). */

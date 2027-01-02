@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
   Asset,
@@ -22,6 +22,7 @@ import {
   viewerTheme,
 } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { notePageAccess, pageAccess } from '#/content/page-access'
 import { followPlayTaps } from '#/ui/play-now'
 import { ProfileRefusals } from '#/ui/profile-refusals'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -29,6 +30,9 @@ import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
 import { LoadFailed } from '#/ui/lost-page'
 import { reportSheet } from '#/ui/report-sheet'
+import { openStorage } from '#/ui/open-storage'
+import { expireStarts, FORGET_SITE_STARTS } from '@filmes/finder/pending-starts'
+import { expireCodes } from '@filmes/finder/playback-code'
 import { useTrackCameFrom } from '#/ui/came-from'
 import {
   HIDE_ANDROID_PROMPT,
@@ -92,6 +96,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // site's address is every page's, for its link preview (#1994): a page's
   // `head` reads it as `match.context.origin`.
   beforeLoad: async ({ context: { queryClient }, location, preload }) => {
+    await notePageAccess(queryClient)
     const [owner, origin] = await Promise.all([
       queryClient.ensureQueryData(ownerQuery),
       siteOrigin(),
@@ -172,6 +177,14 @@ const readsFirst = (pathname: string, visitor: boolean) =>
   (visitor && pathname === '/') ||
   /^\/(explorar$|filme\/|serie\/)/.test(pathname)
 
+/** What a play left here past its seven days. */
+function expirePlays() {
+  const storage = openStorage()
+  if (!storage) return
+  expireStarts(storage)
+  expireCodes(storage)
+}
+
 function Root() {
   const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
@@ -179,6 +192,7 @@ function Root() {
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
+  useEffect(expirePlays, [])
   useEffect(followPlayTaps, [])
   return (
     // The Casa's page names whom it shows, which may not be who was open.
@@ -220,6 +234,7 @@ function Document({
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const access = pageAccess(useQueryClient())
   const { person, cast, theme } = owner ?? {}
   const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
   const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
@@ -233,6 +248,7 @@ function Document({
       data-build={import.meta.env.FINDER_BUILD}
       // Whose page this is (`@filmes/finder/web-profile`).
       data-profile={person}
+      data-access={access}
       data-cast={cast}
       data-theme={viewerTheme(viewingPath(pathname), theme)}
       suppressHydrationWarning
@@ -245,7 +261,7 @@ function Document({
         <script suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
         {children}
         {staticLogin ? (
-          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} ${FORGET_SITE_STARTS} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

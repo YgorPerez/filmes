@@ -1,5 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { loginBack, isLoginRefusal, signInPath } from '#/content/paths'
+import { forgetStarts } from '@filmes/finder/pending-starts'
+import { useEffect } from 'react'
+import { openStorage } from '#/ui/open-storage'
 import { linkPreview } from '#/ui/link-preview'
 import { previewHead } from '#/ui/route-head'
 import { Login } from '#/ui/login'
@@ -44,5 +47,8 @@ export const Route = createFileRoute('/entrar')({
 
 function LoginPage() {
   const { recusa, conta, voltar } = Route.useSearch()
+  // Reached from a page whose login ended. Loaded by itself, this page runs
+  // `FORGET_SITE_STARTS` in the place of this.
+  useEffect(() => forgetStarts(['site'], openStorage() ?? undefined), [])
   return <Login refusal={recusa} deleted={conta === 'excluida'} back={voltar} />
 }

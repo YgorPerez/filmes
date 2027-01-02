@@ -21,6 +21,8 @@ import {
   MOST_TOLD_A_MINUTE,
   QUIET_MS,
 } from '../../server/playback-starts'
+import { startsAccess } from './owners'
+import { tokenHash } from './server-env'
 import {
   casaBrowser,
   pairedDevice,
@@ -328,6 +330,30 @@ test('only who may play tells it: a paired device and a browser of the Casa', as
   const { casa } = await casaBrowser(shared)
   expect((await casa('desfecho', start(PASSED))).status).toBe(204)
   expect(await rows(shared)).toHaveLength(1)
+})
+
+test('a start that waited on the device is not of another stay in a Casa, nor of none', async () => {
+  const { engine } = personalPlayback(useFixture())
+  const said: number[] = []
+  const markOf = (cookie: string) =>
+    startsAccess(new Request('https://x.test', { headers: { cookie } }))!
+  const first = await casaBrowser(engine)
+  const second = await casaBrowser(engine)
+  const [was, now] = [markOf(first.cookie), markOf(second.cookie)]
+  expect(was).not.toBe(now)
+  for (const access of [was, '', now])
+    said.push(
+      (
+        await second.casa('desfecho', start(PASSED), {
+          'x-finder-access': access,
+        })
+      ).status,
+    )
+  expect(said).toEqual([409, 409, 204])
+  expect(await rows(engine)).toHaveLength(1)
+  // It opens nothing: no part of the cookie nor of its hash.
+  const token = second.cookie.split('=')[1]!
+  expect(token + tokenHash(token)).not.toContain(now.slice(0, 8))
 })
 
 test('nothing of a start reaches the log', async () => {

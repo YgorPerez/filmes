@@ -841,11 +841,15 @@ export async function casaBrowser(engine: Engine) {
   )
   const cookie = cookiesOf(entered)
   expect(cookie).toMatch(/^finder_casa=./)
-  const casa = (action: string, body: object) =>
+  const casa = (
+    action: string,
+    body: object,
+    headers: Record<string, string> = {},
+  ) =>
     serveHouseholdLogin(
       new Request(tvOrigin + '/api/casa/' + action, {
         method: 'POST',
-        headers: { origin: tvOrigin, cookie },
+        headers: { origin: tvOrigin, cookie, ...headers },
         body: JSON.stringify(body),
       }),
       action,

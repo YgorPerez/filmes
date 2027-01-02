@@ -63,8 +63,15 @@ function atRisk(
   )
 }
 
+/** A risk is told each second for this long, and then as a quiet film until it
+ * ends: three minutes of it filled the whole timeline (#6272). */
+const RISK_MS = 30_000
+
 // As in PlaybackTimeline.kt, defer the summary while earlier ticks could still
 // precede it. Once an ordinal is reported it cannot be moved or reused.
+// A quiet film is summed up each 10 s in the minute after its start or a risk,
+// then each 60 s: every report carries the whole timeline, and at 10 s it lost
+// the start after 29 minutes (#6272).
 export function observeConditions(
   video: HTMLVideoElement & { webkitAudioDecodedByteCount?: number },
   record: (event: Conditions) => void,
@@ -90,6 +97,7 @@ export function observeConditions(
     detailedUntil = startClock() + 5000
   }
   let started = false
+  let riskSince: number | undefined
   const tick = measuring(() => {
     const at = startClock()
     const reserveMs = measure(() => reserve(video)) ?? null
@@ -103,7 +111,13 @@ export function observeConditions(
       }),
     )
     if (!video.paused) started = true
-    if (!started || atRisk(video, reserveMs, videoAdvancing)) detail()
+    if (!started || atRisk(video, reserveMs, videoAdvancing)) {
+      riskSince ??= at
+      if (at - riskSince < RISK_MS) detail()
+    } else if (riskSince !== undefined) {
+      if (at - riskSince >= RISK_MS) detail()
+      riskSince = undefined
+    }
     const sample: Conditions = {
       type: 'conditions',
       at,
@@ -118,7 +132,7 @@ export function observeConditions(
       last = at
       return
     }
-    if (at - last >= 10000) {
+    if (at - last >= (at - detailedUntil < 60000 ? 10000 : 60000)) {
       // A throttled timer may skip a whole interval.
       if (summary) finish()
       summary = sample

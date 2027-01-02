@@ -97,6 +97,28 @@ class StartOutboxTest {
         assertEquals(true, sent.any { it.getJSONObject("start").getString("id").endsWith("19") })
     }
 
+    @Test fun nothingOfALoginStaysAfterItAndItsPlayerKeepsNothingMore() {
+        val played = StartOutbox.login
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        fun start(id: Int, age: Long) = report(5).put("id", "$id").put("timeline", JSONObject().put("day", today.minusDays(age).toString()))
+        outbox.keep(start(1, 7), played)
+        outbox.keep(start(2, 6), played)
+        assertEquals(listOf("2"), outbox.take().map { it.getString("id") })
+        outbox.keep(start(3, 0), played)
+        outbox.send(post = post())
+        assertEquals(0, sent.size)
+        outbox.keep(start(4, 0))
+        outbox.send(post = post())
+        assertEquals("4", sent.single().getJSONObject("start").getString("id"))
+    }
+
+    @Test fun anOpeningWithNoNetworkAlsoDropsWhatExpired() {
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        outbox.keep(report(5).put("timeline", JSONObject().put("day", today.minusDays(7).toString())))
+        outbox.send { throw IOException() }
+        assertEquals(0, File(folder.root, "starts").listFiles()!!.size)
+    }
+
     @Test fun aLegacyStartExpiresAfterTwoDays() {
         outbox.keep(report(5))
         outbox.send(post = post(400))

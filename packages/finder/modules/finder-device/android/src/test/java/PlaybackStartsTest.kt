@@ -541,6 +541,35 @@ class PlaybackStartsTest {
         assertEquals(0, samples.last().getInt("reserveMs"))
     }
 
+    @Test fun aQuietFilmIsSummedUpLessOftenAndKeepsItsStart() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        fun watch(seconds: IntRange, held: Long = 30_000) {
+            for (second in seconds) sampler.observe(timeline, second * 1000L, false, false, held, null, second, second, true)
+        }
+        fun told() = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it) } }
+        watch(1..200)
+        watch(201..201, held = 0)
+        watch(202..345)
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 25, 35, 45, 55, 115, 175) + (197..206) + listOf(216, 226, 236, 246, 256, 316),
+            told().map { it.getInt("at") / 1000 })
+        watch(346..7200)
+        assertEquals(1_000, told()[0].getInt("at"))
+        assertFalse(told().any { it.getString("type") == "gap" })
+    }
+
+    @Test fun aFilmThatStandsForLongIsToldAsAQuietOneUntilItMoves() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        for (second in 1..640) {
+            val stands = second in 21..620
+            sampler.observe(timeline, second * 1000L, false, stands, if (stands) 0 else 30_000, null, second, second, true)
+        }
+        val told = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it).getInt("at") / 1000 } }
+        assertEquals((21..55) + listOf(65, 75, 85, 95, 105, 165, 225, 285, 345, 405, 465, 525, 585) + (617..626) + 636,
+            told.filter { it > 20 })
+    }
+
     @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
         for (event in listOf("candidate", "resumed", "mediaError")) {
             val timeline = PlaybackTimeline(0, 0)
@@ -686,18 +715,14 @@ class PlaybackStartsTest {
         return saved.single()
     }
 
-    @Test fun revocationWhileAskedEndsThePlayAsRefused() {
-        val original = question()
+    @Test fun revocationWhileAskedLeavesNothingOfThePlay() {
+        question()
         assertTrue(screen.store.revoke("fixture"))
         idle(0)
         assertTrue(screen.isFinishing)
-        // Revocation may prevent delivery until the next authorized opening.
+        // The access ended, and its play with it: the next one finds none of it (#6262).
         StartOutbox(RuntimeEnvironment.getApplication()).send { told += it.getJSONObject("start"); 204 }
-        assertEquals(listOf(original), ids())
-        assertEquals(listOf("question", "failed"), timelineTypes().takeLast(2))
-        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
-        assertEquals("refused", entries.getJSONObject(entries.length() - 1).getString("why"))
-        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+        assertEquals(emptyList<JSONObject>(), told)
     }
 
     @Test fun leavingAQuestionClosesTheOriginalPlay() {

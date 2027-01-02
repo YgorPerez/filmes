@@ -15,10 +15,12 @@ import { setHouseholdLogin } from '@filmes/engine'
 import {
   engineRun,
   expect,
+  keepStart,
   loginAsBruno,
   notice,
   reactHydrated,
   snap,
+  startsKept,
   test,
 } from './support'
 
@@ -91,13 +93,17 @@ test("a TV's browser pairs at /tv, stays paired after a reload, and goes back to
     const kept = () =>
       tv.evaluate(async () => ({
         cookie: document.cookie,
-        stored: localStorage.length + sessionStorage.length,
+        stored: [
+          ...Object.keys(localStorage),
+          ...Object.keys(sessionStorage),
+        ].sort(),
         workers: (await navigator.serviceWorker.getRegistrations()).length,
         styles: document.querySelectorAll('style, script:not([src])').length,
       }))
     expect(await kept()).toEqual({
       cookie: '',
-      stored: 0,
+      // Random marks of this pairing, which end with it (#6262).
+      stored: ['finder.starts-login.tv', 'finder:playback-code:tv:generation'],
       workers: 0,
       styles: 0,
     })
@@ -121,12 +127,15 @@ test("a TV's browser pairs at /tv, stays paired after a reload, and goes back to
     }).toPass()
     await expect(tv.getByRole('main')).toContainText('(conectado)')
 
+    await keepStart(tv, 'tv')
     await device.click()
     await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
     await expect(notice(page)).toHaveText('Aparelho desconectado.')
     await expect(
       tv.getByRole('heading', { name: 'Conecte esta TV à sua Casa' }),
     ).toBeVisible()
+    // Its access ended, and what it had played with it (#6262).
+    expect(await startsKept(tv)).toEqual([])
     expect(refused).toEqual([])
   } finally {
     await living.close()

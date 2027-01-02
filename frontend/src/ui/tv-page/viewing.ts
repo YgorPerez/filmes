@@ -1106,6 +1106,7 @@ export class Viewing {
       now: this.now,
       measures: (now, film) =>
         !this._casting && this._network.almost(now, film),
+      opens: (file) => this._candidate(file),
       takes: (ready, told) => this._takeOver(ready, told),
     })
     // Where the sender stopped is newer than what was saved.
@@ -1438,10 +1439,7 @@ export class Viewing {
       },
       key: (file: Found) => file.detail.fileId ?? file.detail.next!,
       prepare: (file: Found, signal: AbortSignal) => {
-        this._starts?.candidate(
-          file.detail.fileId ?? file.detail.next ?? file.url,
-          this._route(file),
-        )
+        this._candidate(file)
         return this._probe(
           file,
           position ?? this.now().position,
@@ -1479,6 +1477,13 @@ export class Viewing {
 
   private _route(file: Found): 'debrid' | 'link' {
     return file.converts.debridRef ? 'debrid' : 'link'
+  }
+
+  private _candidate(file: Found) {
+    this._starts?.candidate(
+      file.detail.fileId ?? file.detail.next ?? file.url,
+      this._route(file),
+    )
   }
 
   private _attempt(file: Found) {

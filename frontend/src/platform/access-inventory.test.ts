@@ -361,6 +361,8 @@ const WAYS = {
     'count',
     'readSharedHousehold',
     'readSiteOrigin',
+    // A mark of the login that opens nothing and names nobody (ADR 0010).
+    'readAccess',
     'readProfilePreview',
     'readListPreview',
     'readVisitorHome',

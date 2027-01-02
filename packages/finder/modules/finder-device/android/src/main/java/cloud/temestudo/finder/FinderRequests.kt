@@ -39,6 +39,9 @@ private fun pinWaitWords(seconds: Int): String {
     return "Muitas tentativas. Tente de novo em $wait."
 }
 
+/** The longest the starts left by a login are tried for. */
+private const val LEFT_MS = 3_000L
+
 /** The link of a Download answered with no file (#2935). */
 internal const val FILE_REFUSED = "file_refused"
 
@@ -420,10 +423,38 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return store.exitViewings(person, op == "discard")
     }
 
+    /** Takes the playback starts that wait off this device, as she signs out. What it gives tries each once, by the
+     * access they were played with, for [LEFT_MS] in all. Nothing waits for it, and the next login never sends them. */
+    fun leaveStarts(): () -> Unit {
+        val token = store.deviceToken()
+        val left = store.starts.take()
+        return tell@{
+            if (token == null) return@tell
+            val until = System.nanoTime() + LEFT_MS * 1_000_000
+            for (report in left) {
+                val room = (until - System.nanoTime()) / 1_000_000
+                if (room <= 0) return@tell startNotTold("timeout")
+                val request = Request.Builder().url("$ORIGIN/api/tv/desfecho").header("Authorization", "Bearer $token")
+                    .post(JSONObject().put("start", report).toString().toRequestBody("application/json".toMediaType())).build()
+                try {
+                    val status = client.newBuilder().callTimeout(room, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+                        .newCall(request).execute().use { it.code }
+                    if (status !in 200..299) startNotTold("HTTP $status")
+                } catch (error: java.io.IOException) {
+                    // With no network for one there is none for the others.
+                    return@tell startNotTold(error.kind())
+                }
+            }
+        }
+    }
+
     fun disconnect(): () -> Unit {
         val legacy = store.deviceToken()?.takeUnless { store.hasDeliveryAccess() }
+        val starts = leaveStarts()
         store.disconnect()
         return {
+            // Before the site ends the access.
+            starts()
             if (legacy != null) request("sair", legacy)
             finishDepartures()
         }

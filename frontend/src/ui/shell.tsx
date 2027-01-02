@@ -153,7 +153,7 @@ export function AppShell({
 }) {
   useActionBarRoom()
   useFailedRequests()
-  useProfileFollow(owner.person)
+  useProfileFollow(owner.person, Boolean(owner.casa))
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col min-[900px]:[--page-top:4rem]">

@@ -126,6 +126,23 @@ async function closedOf(
   return closed
 }
 
+test('a start that waited on the device goes by the login it was played in alone', async () => {
+  const { route, post } = await site('vera', useFixture())
+  const { serveTv } = await import('./households')
+  const { startsAccess } = await import('./owners')
+  const tell = async (access: string) => {
+    const asking = post({ trouble: 'stall' })
+    asking.headers.set('x-finder-access', access)
+    return said(await route(() => serveTv(asking, 'desfecho')))
+  }
+  expect(await tell('of-another-login')).toEqual({
+    status: 409,
+    error: 'other_access',
+  })
+  const own = startsAccess(post({}))!
+  expect((await tell(own)).error).not.toBe('other_access')
+})
+
 test('of the phone and the player, only a device is approved by her own sign-in', async () => {
   const { route, post } = await site('teo', useFixture())
   const { serveTv } = await import('./households')

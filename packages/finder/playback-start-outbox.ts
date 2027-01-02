@@ -1,70 +1,81 @@
 import type { StartReport } from './playback-start.ts'
 import { measure, notMeasured } from './playback-start-guard.ts'
+import {
+  current,
+  deviceStorage,
+  isSite,
+  keptAt,
+  PENDING,
+  PENDING_BEFORE,
+  pendingKeys,
+  type PendingStore,
+  playerHere,
+  playerIn,
+  replaced,
+  reportIn,
+  startsLogin,
+  type StartScope,
+  utcDay,
+} from './pending-starts.ts'
 import { isReport } from './playback-start-validation.ts'
 
-type Store = Pick<
-  Storage,
-  'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'
->
 type Post = (report: StartReport) => Promise<boolean>
 const retry = new Map<string, ReturnType<typeof setTimeout>>()
 const sending = new Map<string, string>()
 type Pending = { report: StartReport; key: string; body: string }
-// A tab from before `version` and `reopen` deletes what it does not know under
-// its own prefix. What it left there is still sent.
-const prefix = 'finder.pending-starts.'
-const before = 'finder.pending-start.'
+const LONGEST = 65536
 
 // One snapshot per play and Cast side. Never persist the transport or its
-// credentials. Resume only through a fresh transport for the same surface.
+// credentials. Resume only through a fresh transport for the same surface, and
+// on the site for the same profile in the same login.
 export function startOutbox(
-  scope: 'site' | 'shared' | 'tv' | 'receiver',
+  scope: StartScope,
   post: Post,
-  storage: Store | undefined = measure(() => globalThis.localStorage),
-  today = () => new Date().toISOString().slice(0, 10),
+  storage: PendingStore | undefined = deviceStorage(),
+  today = utcDay,
 ) {
-  const keyOf = (report: StartReport, under = prefix) =>
+  const login = startsLogin(scope, storage)
+  const player = isSite(scope) ? playerHere() : ''
+  const over = () => login.over() || (!!player && replaced(player, storage))
+  const keyOf = (report: StartReport, under = PENDING) =>
     under +
     scope +
     '.' +
     report.id +
     '.' +
     (report.mode === 'cast' ? report.from : 'whole')
-  function current(report: StartReport) {
-    const day = report.timeline?.day
-    const now = today()
-    return day && day <= now && Date.parse(now) - Date.parse(day) < 7 * 86400000
-  }
-  function keysOf(store: Store) {
-    const keys: string[] = []
-    for (let i = 0; i < store.length; i++) {
-      const key = store.key(i)
-      if (key?.startsWith(prefix) || key?.startsWith(before)) keys.push(key)
-    }
-    return keys
-  }
-  function waiting(store: Store) {
+  function waiting(store: PendingStore) {
     const reports: Pending[] = []
-    for (const key of keysOf(store)) {
+    for (const key of pendingKeys(store)) {
       const body = store.getItem(key)
       const report: unknown =
-        body && body.length <= 65536 && measure(() => JSON.parse(body))
-      if (!body || !isReport(report) || !current(report)) {
+        body && body.length <= LONGEST && measure(() => reportIn(body))
+      if (!body || !isReport(report) || !current(report, today())) {
         store.removeItem(key)
         continue
       }
-      reports.push({ key, body, report })
+      if (key.split('.')[2] !== scope) continue
+      if (playerIn(body) === player) reports.push({ key, body, report })
+      else store.removeItem(key)
     }
     return reports
   }
   function keep(report: StartReport) {
-    if (!storage || !isReport(report) || !current(report)) return
+    if (!storage || player === undefined || !login.kept || over()) return
+    if (!isReport(report) || !current(report, today())) return
     return measure(() => {
       const key = keyOf(report)
-      const body = JSON.stringify(report)
-      if (body.length > 65536) return
-      const pending = keysOf(storage).filter((other) => other !== key)
-      while (pending.length >= 16) storage.removeItem(pending.shift()!)
+      const body =
+        Date.now() + (player && '|' + player) + JSON.stringify(report)
+      if (body.length > LONGEST) return
+      const pending = pendingKeys(storage).filter((other) => other !== key)
+      if (pending.length >= 16) {
+        const age = new Map(
+          pending.map((other) => [other, keptAt(storage.getItem(other))]),
+        )
+        pending.sort((a, b) => age.get(a)! - age.get(b)!)
+        for (const old of pending.slice(0, -15)) storage.removeItem(old)
+      }
       storage.setItem(key, body)
       return { key, body, report }
     })
@@ -105,14 +116,15 @@ export function startOutbox(
     return false
   }
   async function drain() {
-    if (!storage) return
+    // Whoever signed in since sends nothing of hers.
+    if (!storage || player === undefined || over()) return
     const pending = measure(() => waiting(storage)) ?? []
     for (const entry of pending) {
       if (
         sending.get(entry.key) === entry.body ||
         (entry.key !== keyOf(entry.report) &&
-          entry.key !== keyOf(entry.report, before)) ||
-        !current(entry.report)
+          entry.key !== keyOf(entry.report, PENDING_BEFORE)) ||
+        !current(entry.report, today())
       )
         continue
       if (measure(() => storage.getItem(entry.key)) === entry.body)
@@ -120,7 +132,10 @@ export function startOutbox(
     }
   }
   const send = async (report: StartReport) => {
-    if (!isReport(report) || (report.timeline && !current(report))) return false
+    if (!isReport(report) || (report.timeline && !current(report, today())))
+      return false
+    // Nobody to tell: no try of this page comes back for it.
+    if (over()) return true
     const entry = keep(report)
     return entry ? deliver(entry) : post(report)
   }

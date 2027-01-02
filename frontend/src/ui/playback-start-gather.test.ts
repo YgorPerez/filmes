@@ -572,7 +572,7 @@ it.each(['ended', 'left'])(
 )
 
 it('bounds the lead-up, preserves stopped counters and never reads subtitle contents', async () => {
-  const { video, film, reports, starts } = asked()
+  const { video, film, run, reports, starts } = asked()
   Object.defineProperty(video, 'textTracks', {
     value: [
       {
@@ -583,15 +583,25 @@ it('bounds the lead-up, preserves stopped counters and never reads subtitle cont
       },
     ],
   })
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 1000 },
+  })
   film.sound = film.picture = false
   await video.play()
-  await vi.advanceTimersByTimeAsync(210000)
+  // A new risk each ten seconds: only a stop that lasts is summed up.
+  for (let stop = 0; stop < 20; stop++) {
+    await vi.advanceTimersByTimeAsync(9000)
+    film.sound = film.picture = true
+    await run(1000)
+    film.sound = film.picture = false
+  }
+  await vi.advanceTimersByTimeAsync(10000)
   video.dispatchEvent(new Event('waiting'))
   starts.left()
   const entries = reports.at(-1)!.timeline!.entries
   expect(entries).toHaveLength(180)
   expect(entries[1]?.type).toBe('gap')
-  expect(entries.slice(-4)).toMatchObject([
+  expect(entries.slice(-3)).toMatchObject([
     {
       type: 'conditions',
       at: 210000,
@@ -600,7 +610,6 @@ it('bounds the lead-up, preserves stopped counters and never reads subtitle cont
       subtitles: true,
     },
     { type: 'stall' },
-    { type: 'cancelled' },
     { type: 'left' },
   ])
   expect(JSON.stringify(entries)).not.toContain('private-')

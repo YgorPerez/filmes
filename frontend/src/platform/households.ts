@@ -490,6 +490,7 @@ import {
   currentProfile,
   finderSigningKey,
   fromCasaBrowser,
+  ofOtherAccess,
   clientIpHash,
   clientNetworkHash,
   requestLimit,
@@ -2029,6 +2030,7 @@ async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
   return result(kept)
 }
 const expired = () => response({ error: 'expired' }, 410)
+const otherAccess = () => response({ error: 'other_access' }, 409)
 
 type Exchange = {
   readonly now: () => number
@@ -7137,6 +7139,7 @@ export async function serveTv(request: Request, action: string) {
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
+    if (action === 'desfecho' && ofOtherAccess(request)) return otherAccess()
     // A device gets what outlives the profile: from her own sign-in.
     const who = action === 'aprovar' ? identity : actingIdentity
     const { owner, origin } = await who(request)
@@ -8327,6 +8330,7 @@ const SHARED_SOURCE = new Map([
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
+  if (action === 'desfecho' && ofOtherAccess(request)) return otherAccess()
   if (isTooLong(request, action)) return invalid()
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()

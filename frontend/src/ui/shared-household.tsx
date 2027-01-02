@@ -1,6 +1,7 @@
 import { signInPath } from '#/content/paths'
-import { useState, type ComponentProps } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { forgetFiles } from '@filmes/finder/forget-links'
+import { forgetStarts } from '@filmes/finder/pending-starts'
 import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -339,6 +340,8 @@ function accessError(error: string | undefined, message: string) {
 }
 
 function SharedLogin({ erro, back }: { erro?: string; back?: string }) {
+  // No Casa is open here: what the last one played is not for the next.
+  useEffect(() => forgetStarts(['shared'], browserStorage()), [])
   return (
     <div className={panel}>
       <h1 className="text-display font-stretch-condensed">

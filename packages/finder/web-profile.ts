@@ -4,6 +4,9 @@
 
 /** Whose page asks, by slug. */
 export const PAGE_PROFILE = 'x-finder-profile'
+/** The login it was drawn for, by a mark that opens nothing. Only what waits on
+ * the device for another page names it (`pending-starts.ts`). */
+export const PAGE_ACCESS = 'x-finder-access'
 /** Why the profile in use did not let the request through. */
 export const PROFILE_REFUSED = 'x-finder-refused'
 
