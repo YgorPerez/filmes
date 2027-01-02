@@ -10,7 +10,10 @@ type Post = (report: StartReport) => Promise<boolean>
 const retry = new Map<string, ReturnType<typeof setTimeout>>()
 const sending = new Map<string, string>()
 type Pending = { report: StartReport; key: string; body: string }
-const prefix = 'finder.pending-start.'
+// A tab from before `version` and `reopen` deletes what it does not know under
+// its own prefix. What it left there is still sent.
+const prefix = 'finder.pending-starts.'
+const before = 'finder.pending-start.'
 
 // One snapshot per play and Cast side. Never persist the transport or its
 // credentials. Resume only through a fresh transport for the same surface.
@@ -20,9 +23,13 @@ export function startOutbox(
   storage: Store | undefined = measure(() => globalThis.localStorage),
   today = () => new Date().toISOString().slice(0, 10),
 ) {
-  const path = prefix + scope + '.'
-  const keyOf = (report: StartReport) =>
-    path + report.id + '.' + (report.mode === 'cast' ? report.from : 'whole')
+  const keyOf = (report: StartReport, under = prefix) =>
+    under +
+    scope +
+    '.' +
+    report.id +
+    '.' +
+    (report.mode === 'cast' ? report.from : 'whole')
   function current(report: StartReport) {
     const day = report.timeline?.day
     const now = today()
@@ -32,7 +39,7 @@ export function startOutbox(
     const keys: string[] = []
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i)
-      if (key?.startsWith(prefix)) keys.push(key)
+      if (key?.startsWith(prefix) || key?.startsWith(before)) keys.push(key)
     }
     return keys
   }
@@ -103,7 +110,8 @@ export function startOutbox(
     for (const entry of pending) {
       if (
         sending.get(entry.key) === entry.body ||
-        entry.key !== keyOf(entry.report) ||
+        (entry.key !== keyOf(entry.report) &&
+          entry.key !== keyOf(entry.report, before)) ||
         !current(entry.report)
       )
         continue

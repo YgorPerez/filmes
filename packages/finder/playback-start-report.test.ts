@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
+import app from './app-version.json' with { type: 'json' }
 import type { StartReport } from './playback-start.ts'
 import {
+  isStartBody,
   MOST_TOLD,
   startOutbox,
   sendWebStart,
@@ -359,4 +361,50 @@ void test('offline Cast halves retry separately until acknowledged', async (t) =
   t.mock.timers.tick(60000)
   await settle()
   assert.deepEqual(attempts, ['sender', 'receiver', 'sender', 'receiver'])
+})
+
+void test('every report says the version that told it, whoever began the start', () => {
+  const before = { ...phone(), version: 1 }
+  const { start, sent } = telling(before)
+  start.tell({ type: 'started', at: 0, trigger: 'reopen' })
+  assert.equal(sent[0]?.version, app.code)
+  assert.equal(isStartBody({ start: sent[0] }), true)
+  const old: StartReport = { ...sent[0]! }
+  delete (old as { version?: number }).version
+  assert.equal(isStartBody({ start: old }), true)
+  for (const version of [0, 1.5, '7', null])
+    assert.equal(isStartBody({ start: { ...old, version } }), false)
+})
+
+void test('a tab from before this version deletes nothing of this one, and what it left is still sent', async () => {
+  const { stored, storage } = memoryStorage()
+  const sent: string[] = []
+  const report = (id: string): StartReport => ({
+    ...phone(),
+    id,
+    timeline: {
+      day: '2026-11-20',
+      entries: [{ type: 'ended', at: 3, order: 1 }],
+    },
+  })
+  const open = () =>
+    startOutbox(
+      'site',
+      async ({ id }) => {
+        sent.push(id)
+        return true
+      },
+      storage,
+      () => '2026-11-20',
+    )
+  const [mine, theirs] = [startId(), startId()]
+  open().keep({ ...report(mine), version: 7 })
+  // What the older tab looks for, to delete what it does not know.
+  const prefix = 'finder.pending-start.'
+  assert.ok(![...stored.keys()].some((key) => key.startsWith(prefix)))
+  const left = JSON.stringify(report(theirs))
+  storage.setItem(`${prefix}site.${theirs}.whole`, left)
+  await open().resumed
+  assert.deepEqual(new Set(sent), new Set([mine, theirs]))
+  assert.equal(stored.size, 0)
 })

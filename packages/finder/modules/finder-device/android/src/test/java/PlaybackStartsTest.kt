@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.ui.PlayerView
+import cloud.temestudo.finder.device.BuildConfig
 import java.io.File
 import java.time.Duration
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -473,6 +474,8 @@ class PlaybackStartsTest {
         run(12)
         assertFalse(previous == screen.trace.id)
         assertEquals(2, ids().size)
+        assertEquals(StartTrigger.REOPEN, trigger())
+        assertEquals(BuildConfig.VERSION_CODE, told.last().getInt("version"))
         assertEquals(StartVerdict.PASSED, startOutcome(events(told.last())).verdict)
     }
 

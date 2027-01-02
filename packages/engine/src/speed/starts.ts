@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
+import { countCohort, recountAsControl } from './cohorts.ts'
 import { castDigest } from './starts-schema.ts'
 import { withSpeeds } from './speed.ts'
 
@@ -40,6 +41,10 @@ export interface ClosedStart {
   readonly cancelled: boolean
   readonly retries: number
   readonly stages: Readonly<Record<string, number>>
+  /** For the protected totals alone (`cohorts.ts`): no row has them. */
+  readonly version?: number | null
+  readonly route?: string | null
+  readonly opening?: string | null
 }
 
 export interface KeptStart extends ClosedStart {
@@ -69,6 +74,45 @@ function prepareForExpiry(
     id,
   )
 }
+
+/** A Cast already counted turns out to be a test: it moves to the controls. Only
+ * once, since where it was counted is forgotten with it, and only while its
+ * detail lives. */
+function becameControl(db: DatabaseSync, digest: string, said = 'real') {
+  const link = db
+    .prepare(
+      'DELETE FROM cast_links WHERE digest=? RETURNING place, version, route, opening',
+    )
+    .get(digest) as
+    | {
+        place: number
+        version: string | null
+        route: string | null
+        opening: string | null
+      }
+    | undefined
+  if (!link) return
+  const { place, version, route, opening } = link
+  const row = db
+    .prepare(
+      'SELECT day, mode, sample, verdict FROM playback_starts WHERE place=?',
+    )
+    .get(place) as
+    | { day: string; mode: string; sample: string; verdict: string }
+    | undefined
+  if (!row || !isUncontrolled(row.sample)) return
+  const label = isUncontrolled(said) ? 'controlled' : said
+  // As when both halves are judged together.
+  const sample =
+    label === 'controlled' && opening === 'resume' ? 'resumed' : label
+  db.prepare('UPDATE playback_starts SET sample=? WHERE place=?').run(
+    sample,
+    place,
+  )
+  recountAsControl(db, row.day, { ...row, version, route, opening })
+}
+const isUncontrolled = (sample: string) =>
+  sample === 'real' || sample === 'own-copy'
 
 /** Keeps what was told of a start until `quietAt`, or until more is told. One
  * already closed stays as it was. False when `most` others wait already, and
@@ -145,7 +189,11 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         id,
       )
     }
-    if (closed || (known && !waits)) return true
+    if (closed || (known && !waits)) {
+      if (digest !== null && marker?.['control'] === 1)
+        becameControl(db, digest, timeline?.sample)
+      return true
+    }
     db.prepare(
       `INSERT INTO open_starts (id, part, events, last, quiet_at, report, day)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -185,6 +233,11 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     const close = db.prepare('INSERT INTO closed_starts VALUES (?, ?)')
+    // No row but a Cast's has a marker.
+    const link = db.prepare(
+      `INSERT OR REPLACE INTO cast_links
+       SELECT digest, ?, ?, ?, ?, ? FROM cast_markers WHERE digest=?`,
+    )
     const forget = db.prepare('DELETE FROM open_starts WHERE id = ?')
     let done = 0
     let read = 0
@@ -193,7 +246,7 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
       const reports = told.all(id).map(({ report }) => String(report))
       for (const { length } of reports) read += length
       const row = judge(reports)
-      add.run(
+      const { lastInsertRowid } = add.run(
         day ?? today,
         row.mode,
         row.sample,
@@ -204,6 +257,15 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
         Number(row.cancelled),
         row.retries,
         JSON.stringify(row.stages),
+      )
+      countCohort(db, day ?? today, row)
+      link.run(
+        day ?? today,
+        lastInsertRowid,
+        row.version?.toString() ?? null,
+        row.route ?? null,
+        row.opening ?? null,
+        castDigest(id),
       )
       close.run(id, day ?? today)
       forget.run(id)

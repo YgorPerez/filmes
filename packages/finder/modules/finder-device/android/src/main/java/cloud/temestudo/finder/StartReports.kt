@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.content.Context
 import android.provider.Settings
+import cloud.temestudo.finder.device.BuildConfig
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -68,8 +69,10 @@ internal fun startEvent(said: JSONObject): StartEvent {
     }
 }
 
-internal fun startReport(id: String, sample: String, mode: String, events: List<StartEvent>): JSONObject = JSONObject()
-    .put("id", id).put("sample", sample).put("mode", mode).put("events", JSONArray(events.map { it.json() }))
+internal fun startReport(
+    id: String, sample: String, mode: String, events: List<StartEvent>, version: Int = BuildConfig.VERSION_CODE,
+): JSONObject = JSONObject()
+    .put("id", id).put("sample", sample).put("version", version).put("mode", mode).put("events", JSONArray(events.map { it.json() }))
 
 /** Why the search for a file ended, from the server's [error]; [broke]: the last file it had did not play. */
 internal fun startFailure(error: String?, broke: Boolean): StartFailure = when (PlaybackRecovery.kind(error)) {

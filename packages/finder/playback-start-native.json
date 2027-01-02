@@ -2,6 +2,7 @@
   "start": {
     "id": "3f0c1b9e-6a57-4f0e-9d53-0c5f6f1f2a10",
     "sample": "real",
+    "version": 1150,
     "mode": "fire-tv",
     "events": [
       { "at": 1000, "type": "started", "trigger": "countdown-ended" },

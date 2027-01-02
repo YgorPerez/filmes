@@ -9,6 +9,7 @@ import {
   type CastStart,
   type StartReport,
 } from '@filmes/finder/playback-start'
+import app from '../../../../packages/finder/app-version.json'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { latestCode } from '@filmes/finder/playback-code'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
@@ -376,6 +377,7 @@ test('the next episode begins on the TV, which tells both halves exactly', async
   expect(second).toMatchObject({ trigger: 'play', verdict: 'passed' })
   expect(second!.startByMs).toBe(second!.startMs)
   expect((await latestCode('bruno'))?.code).toBe(told.at(-1)!.id)
+  expect(told.every(({ version }) => version === app.code)).toBe(true)
 })
 
 test('with only cinema recordings left there is no source, and the one she picks is a start of the TV', async () => {

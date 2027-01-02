@@ -375,6 +375,11 @@ async function upgradeCast(f: Fixture, sample: string, state: string) {
     // Restore the spec's schema and migration checksums before seeding it.
     db.exec(`
       DROP TRIGGER count_expiring_start;
+      DROP TRIGGER count_expiring_cohort;
+      DROP TABLE cast_links;
+      DROP TABLE playback_cohorts;
+      DROP TABLE cohort_weeks;
+      DROP TABLE cohort_parts;
       DROP TABLE cast_markers;
       ALTER TABLE open_starts DROP COLUMN provisional;
       ALTER TABLE open_starts DROP COLUMN day;
@@ -587,4 +592,118 @@ test('a start told without a timeline expires and is counted by its receipt day'
   expect(await days('2026-11-21')).toEqual(['2026-11-14', '2026-11-14'])
   expect(onDisk(f)).not.toContain('never-judged')
   expect(await days('2026-12-14')).toEqual([])
+})
+
+/** The sample each half says, as the site judges them together. */
+const sampled = ([first, ...others]: readonly string[]): ClosedStart => ({
+  ...judge([]),
+  mode: 'cast',
+  version: 1150,
+  opening: 'resume',
+  sample: others.find((sample) => sample !== 'real') ?? first!,
+})
+const halfOf = (
+  part: 'sender' | 'receiver',
+  sample: string,
+  day = '2026-11-08',
+) => ({
+  id: 'f'.repeat(32),
+  part,
+  report: sample,
+  timeline: {
+    ...snapshot(day),
+    sample,
+    control: sample !== 'real' && sample !== 'own-copy',
+  },
+})
+
+/** A Cast told half by half, and what the database has of it. */
+function halves(f: Fixture) {
+  const on = (today: string) => ({ FILMES_HOJE: today })
+  const all = (sql: string) => {
+    const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+    const rows = db.prepare(sql).all()
+    db.close()
+    return rows
+  }
+  return {
+    all,
+    say: (half: ReturnType<typeof halfOf>, today: string) =>
+      f.ok(keepPlaybackStart(told(half), T, 4, sampled), on(today)),
+    shut: (today: string) => f.ok(closePlaybackStarts(sampled, T), on(today)),
+    samples: async (today: string) =>
+      (await f.ok(playbackStarts, on(today))).map((row) => row.sample),
+    counted: () =>
+      all(
+        'SELECT day, control, version, opening, count FROM playback_cohorts',
+      ).map((row) => Object.values(row).join(' ')),
+  }
+}
+
+test.each([
+  ['sender', 'receiver', 'real'],
+  ['receiver', 'sender', 'real'],
+  ['sender', 'receiver', 'own-copy'],
+] as const)(
+  'a %s counted alone moves once to the controls when the %s says it was a test (%s)',
+  async (first, second, sample) => {
+    const { say, shut, samples, counted } = halves(useFixture())
+    await say(halfOf(first, sample), '2026-11-08')
+    await shut('2026-11-08')
+    // The last day its detail is there.
+    const late = '2026-11-14'
+    expect(await samples(late)).toEqual([sample])
+    expect(counted()).toEqual(
+      sample === 'real' ? ['2026-11-08 0 1150 resume 1'] : [],
+    )
+    const test = halfOf(second, 'cold', '2026-11-09')
+    for (let i = 0; i < 3; i++) {
+      expect(await say(test, late)).toBe(true)
+      await shut(late)
+    }
+    expect(await samples(late)).toEqual(['cold'])
+    expect(counted()).toEqual(['2026-11-08 1 1150 resume 1'])
+  },
+)
+
+test.each(['closed', 'expired'])(
+  'nothing joins the code of a Cast to its row once its detail is gone (%s)',
+  async (state) => {
+    const { all, say, shut, samples, counted } = halves(useFixture())
+    await say(halfOf('sender', 'real'), '2026-11-08')
+    if (state === 'closed') await shut('2026-11-08')
+    await samples('2026-11-14')
+    expect(all('SELECT day, place FROM cast_links')).toEqual(
+      state === 'closed' ? [{ day: '2026-11-08', place: 1 }] : [],
+    )
+
+    const late = '2026-11-15'
+    expect(await samples(late)).toEqual(['real'])
+    expect(all('SELECT * FROM playback_timelines')).toEqual([])
+    expect(all('SELECT * FROM cast_links')).toEqual([])
+    // What is left tells a late half that the play was counted, and no more.
+    const markers = all('SELECT * FROM cast_markers')
+    expect(markers.map((marker) => Object.keys(marker))).toEqual([
+      ['digest', 'day', 'control'],
+    ])
+
+    // So a TV whose midnight had passed comes too late to move it.
+    await say(halfOf('receiver', 'cold', '2026-11-09'), late)
+    await shut(late)
+    expect(await samples(late)).toEqual(['real'])
+    expect(counted()).toEqual(['2026-11-08 0 1150 resume 1'])
+    expect(all('SELECT * FROM cast_links')).toEqual([])
+    await samples('2026-11-16')
+    expect(all('SELECT * FROM cast_markers')).toEqual([])
+  },
+)
+
+test('a Cast both devices call real stays real', async () => {
+  const f = useFixture()
+  const on = { FILMES_HOJE: '2026-11-08' }
+  for (const part of ['sender', 'receiver'] as const) {
+    await f.ok(keepPlaybackStart(told(halfOf(part, 'real')), T, 4, sampled), on)
+    await f.ok(closePlaybackStarts(sampled, T), on)
+  }
+  expect(await f.ok(playbackStarts, on)).toMatchObject([{ sample: 'real' }])
 })

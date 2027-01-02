@@ -518,6 +518,22 @@ it.each([
   expect(starts()).toMatchObject([{ verdict: 'missed', reason }])
 })
 
+it('opens again what failed there', async () => {
+  const answers = resolver
+  resolver = () => Response.json({ error: 'unavailable' }, { status: 503 })
+  const { play, show, run } = open()
+  await play()
+  await pass(1000)
+  resolver = answers
+  await play()
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'missed' },
+    { trigger: 'reopen', verdict: 'passed' },
+  ])
+})
+
 it('fails for the last file once no other is left', async () => {
   const { play, player } = open()
   await play()

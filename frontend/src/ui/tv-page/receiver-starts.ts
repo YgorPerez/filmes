@@ -28,13 +28,14 @@ export function receiverStarts(
   const own = new Set<string>()
 
   const half = (
-    { id, sample }: StartReport,
+    { id, sample, version }: StartReport,
     from: 'sender' | 'receiver',
     events: readonly StartEvent[],
     message: StartMessage,
   ): StartReport => ({
     id,
     sample,
+    ...(version && { version }),
     mode: 'cast',
     from,
     half: { events, got: [message] },

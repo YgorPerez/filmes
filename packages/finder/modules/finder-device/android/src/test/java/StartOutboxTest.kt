@@ -131,7 +131,7 @@ class StartOutboxTest {
             StartEvent.Sound(3_100, StartSound.PLAYING),
             StartEvent.Stage(3_100, 2_000, StartStage.BUFFERING),
             StartEvent.Seen(13_100),
-        ))).toString(2))
+        ), version = 1_150)).toString(2))
 
     @Test fun whyTheSearchEnded() {
         val said = listOf("no_source", "playback_terms", "invalid_key", "forbidden", "network_offline", "gateway_error", null)

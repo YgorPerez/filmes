@@ -161,6 +161,9 @@ const HEAD = {
     typeof value === 'string' && /^[\w-]{16,64}$/.test(value),
   sample: oneOf(START_SAMPLES),
 }
+/** The largest `versionCode` Android takes. */
+export const isVersion = integer(1, 2_100_000_000)
+const OPTIONAL = { timeline: isTimeline, version: isVersion }
 const isSide = oneOf(Object.keys(HALVES))
 const isWhole: Check = (value) =>
   has(
@@ -170,7 +173,7 @@ const isWhole: Check = (value) =>
       mode: (mode) => mode !== 'cast' && oneOf(PLAYBACK_MODES)(mode),
       events,
     },
-    { timeline: isTimeline },
+    OPTIONAL,
   )
 const isHalf: Check = (value) =>
   isFields(value) &&
@@ -183,7 +186,7 @@ const isHalf: Check = (value) =>
       from: isSide,
       half: HALVES[value.from as keyof CastStart],
     },
-    { timeline: isTimeline },
+    OPTIONAL,
   )
 export const isPlaybackCode = (value: unknown): value is string =>
   typeof value === 'string' &&

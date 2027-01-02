@@ -7,6 +7,7 @@ import { expiringFile } from '../sqlite/expiring.ts'
 import {
   castDigest,
   CLOSED_DAYS,
+  COHORTS_SCHEMA,
   PENDING_SCHEMA,
   STARTS_SCHEMA,
   TIMELINE_SCHEMA,
@@ -51,7 +52,11 @@ const MEASURES = ['content', 'answer'] as const
 const playbackTables = [
   'open_starts',
   'cast_markers',
+  'cast_links',
   'playback_starts',
+  'playback_cohorts',
+  'cohort_weeks',
+  'cohort_parts',
   'closed_starts',
   'playback_timelines',
 ]
@@ -147,12 +152,15 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
         'verdict','inconclusive','reason','unmeasured',
         'cancelled',0,'retries',0,'stages',json('{}')) END
     FROM pending WHERE pending.id=open_starts.id`,
+    COHORTS_SCHEMA,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
-  // Cast clocks can straddle midnight. Only a digest and control flag survive the extra day.
+  // Cast clocks can straddle midnight, so the last detail of a play may be of the day after. Only its digest and the
+  // control flag live until then; what joins the digest to a row goes with the row's own detail.
   sooner: {
     cast_markers: 8,
+    cast_links: 7,
     open_starts: 7,
     closed_starts: CLOSED_DAYS,
     playback_timelines: 7,

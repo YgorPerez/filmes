@@ -81,3 +81,67 @@ export const PENDING_SCHEMA = `
     day TEXT NOT NULL
   ) STRICT, WITHOUT ROWID;
 `
+
+// What the protected totals are made of (`cohorts.ts`). Every table is
+// `WITHOUT ROWID`, so that nothing says which play came first.
+// - `playback_cohorts`: counts alone, until their week can be told. Starts from
+//   before them are known by mode only.
+// - `cohort_weeks` and `cohort_parts`: the weeks already split, by their
+//   Monday, and the parts as they are told. A part has no value where its plays
+//   have several. Once written they stay, whatever the rules become.
+// - `cast_links`: the row a Cast's code became, and what else it was counted by,
+//   for a device that says later that it was a test. It is the only thing that
+//   joins a code to its row, so it goes with the detail, by the same day. A
+//   start that expires unjudged has no detail left, and gets none.
+export const COHORTS_SCHEMA = `
+  CREATE TABLE playback_cohorts (
+    day TEXT NOT NULL,
+    control INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    version TEXT NOT NULL,
+    route TEXT NOT NULL,
+    opening TEXT NOT NULL,
+    verdict TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, control, mode, version, route, opening, verdict)
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO playback_cohorts
+    SELECT day, sample <> 'real', mode, 'unknown', 'unknown', 'unknown', verdict, count(*)
+    FROM playback_starts WHERE sample <> 'own-copy'
+    GROUP BY day, sample <> 'real', mode, verdict;
+  CREATE TABLE cohort_weeks (day TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+  CREATE TABLE cohort_parts (
+    day TEXT NOT NULL,
+    control INTEGER NOT NULL,
+    part INTEGER NOT NULL,
+    mode TEXT,
+    opening TEXT,
+    route TEXT,
+    version TEXT,
+    passed INTEGER NOT NULL,
+    missed INTEGER NOT NULL,
+    inconclusive INTEGER NOT NULL,
+    PRIMARY KEY (day, control, part)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE cast_links (
+    digest TEXT PRIMARY KEY,
+    day TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    version TEXT,
+    route TEXT,
+    opening TEXT
+  ) STRICT, WITHOUT ROWID;
+  CREATE TRIGGER count_expiring_cohort AFTER DELETE ON open_starts
+  WHEN OLD.provisional IS NOT NULL
+    AND OLD.provisional ->> 'sample' <> 'own-copy'
+    AND NOT EXISTS (SELECT 1 FROM open_starts WHERE id=OLD.id)
+    AND NOT EXISTS (SELECT 1 FROM closed_starts WHERE id=OLD.id)
+  BEGIN
+    INSERT INTO playback_cohorts
+    VALUES (OLD.day, OLD.provisional ->> 'sample' <> 'real',
+      OLD.provisional ->> 'mode', coalesce(OLD.provisional ->> 'version', 'unknown'),
+      coalesce(OLD.provisional ->> 'route', 'unknown'), coalesce(OLD.provisional ->> 'opening', 'unknown'),
+      OLD.provisional ->> 'verdict', 1)
+    ON CONFLICT DO UPDATE SET count = count + 1;
+  END;
+`

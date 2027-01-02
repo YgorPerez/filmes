@@ -41,7 +41,8 @@ export type PlaybackMode = (typeof PLAYBACK_MODES)[number]
 
 /** What she did, or the automatic transition: `countdown-ended`, and
  * `wait-skipped` for the tap that does not wait for it. `tv-selected` is the
- * choice of a TV not connected yet; connected already, it is `play`. */
+ * choice of a TV not connected yet; connected already, it is `play`. `reopen`
+ * asks again, in the same player, for a title that failed there. */
 export const START_TRIGGERS = [
   'tv-selected',
   'play',
@@ -49,8 +50,13 @@ export const START_TRIGGERS = [
   'file-confirmed',
   'countdown-ended',
   'wait-skipped',
+  'reopen',
 ] as const
 export type StartTrigger = (typeof START_TRIGGERS)[number]
+
+/** What the totals tell apart of the triggers: every other one is a `start`. */
+export const PLAY_OPENINGS = ['start', 'resume', 'reopen'] as const
+export type PlayOpening = (typeof PLAY_OPENINGS)[number]
 
 /** What a start can be waiting for. They overlap. */
 export const START_STAGES = [
@@ -439,6 +445,9 @@ export type PlaybackTimeline = {
 export type StartReport = {
   readonly timeline?: PlaybackTimeline
   readonly id: string
+  /** The `code` of app-version.json this player was built with. Older players
+   * omit it. */
+  readonly version?: number
   readonly sample: StartSample
 } & (
   | {

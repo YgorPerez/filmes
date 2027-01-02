@@ -6353,7 +6353,9 @@ function useSource(
       return starts.unknown()
     }
     const resumes = checkpoint.position.current > 0
-    const trigger = manual ? 'file-confirmed' : resumes ? 'resume' : 'play'
+    const opens = resumes ? 'resume' : 'play'
+    const again = failure ? 'reopen' : opens
+    const trigger = manual ? 'file-confirmed' : again
     const { at = tapTime(), trigger: told = trigger } = intent
     episodeTap.current = manual ? undefined : at
     starts.begin({ trigger: told, at })

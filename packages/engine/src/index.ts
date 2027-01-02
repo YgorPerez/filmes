@@ -810,6 +810,13 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export {
+  playbackCohort,
+  type CohortFilters,
+  type CohortTotals,
+  type CohortWeek,
+  type PlaybackCohort,
+} from './speed/cohorts.ts'
+export {
   closePlaybackStarts,
   keepPlaybackStart,
   playbackTimelineByCode,
