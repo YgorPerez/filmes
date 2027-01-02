@@ -124,7 +124,7 @@ export async function posterSite(painter: Page, folder: string) {
 
 /** In the page: blocks of colour from the picture's name, with some grain. A
  * name that starts with `wide` is a still, not a poster. */
-export function paint({ id, width }: { id: string; width: number }) {
+function paint({ id, width }: { id: string; width: number }) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = Math.round(id.startsWith('wide') ? width / 1.78 : width * 1.5)
