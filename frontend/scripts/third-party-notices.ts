@@ -524,6 +524,14 @@ const packagesIn = (chunk: ChunkFacts) => [
   ),
 ]
 
+/** Our modules that only read media. Once several of them share a library, it
+ * goes to a chunk of its own and theirs names no package: each one is optional
+ * media too, loaded on demand as the library is. */
+const MEDIA_READER = /\/src\/ui\/(decode-alignment)\.ts$/
+
+const readersIn = (chunk: ChunkFacts) =>
+  chunk.moduleIds.flatMap((id) => MEDIA_READER.exec(id)?.[1] ?? [])
+
 /** What is wrong with the client chunks, one line each: an on-demand
  * package without a notices entry, or an optional media library that would
  * load with the catalog or direct play. */
@@ -542,8 +550,10 @@ export function auditChunks(
     normal.add(name)
     pending.push(...(byName.get(name)?.imports ?? []))
   }
-  const media = (chunk: ChunkFacts) =>
-    packagesIn(chunk).filter((name) => name in registry)
+  const media = (chunk: ChunkFacts) => [
+    ...packagesIn(chunk).filter((name) => name in registry),
+    ...readersIn(chunk),
+  ]
   const problems: string[] = []
   for (const chunk of chunks) {
     const packages = packagesIn(chunk)
