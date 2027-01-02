@@ -222,6 +222,11 @@ function withoutVideoTags(name: string) {
   return name.replace(/\b(?:480|720|264|265)\b/g, ' ')
 }
 
+const batchWithout = (episode: number, name: string) =>
+  [...name.matchAll(/\bbatch(\d+)to(\d+)\b/g)].some(
+    ([, first, last]) => episode < Number(first) || episode > Number(last),
+  )
+
 function conflictsWithNumbering(
   mapping: Mapping,
   name: string,
@@ -230,12 +235,6 @@ function conflictsWithNumbering(
   if (conflictingSeason(name, mapping.provider.season)) return true
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
-  for (const [, first, last] of name.matchAll(/\bbatch(\d+)to(\d+)\b/g))
-    if (
-      mapping.provider.episode < Number(first) ||
-      mapping.provider.episode > Number(last)
-    )
-      return true
   for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
     if (
       Number(episode) !== absolute &&
@@ -260,6 +259,7 @@ function conflicts(
     name.split(' ').includes(other.year) ||
     name.split(' ').includes(String(other.absolute)) ||
     conflictsWithCatalog(mapping, name, catalog) ||
+    batchWithout(mapping.provider.episode, name) ||
     conflictsWithNumbering(mapping, name, mapping[identity].absolute)
   )
 }
