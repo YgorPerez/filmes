@@ -3758,7 +3758,10 @@ open class ViewingActivity : Activity() {
         val kept = voicesAfter(source)
         val voice = (if (kept != null) kept.left.listed(source)
             else (if (episode != null) episodeVoice() else originals().firstOrNull()) ?: heard(source)) ?: return
-        val files = othersThan(source, voice, below = true).filterNot { it.has("torrent") || it.optBoolean(TO_FETCH) }
+        // Under what she picked, one that sent nothing beside the film a moment ago is worse than a slow film (#6253).
+        val files = othersThan(source, voice, below = true).filterNot {
+            it.has("torrent") || it.optBoolean(TO_FETCH) || picked(source) && it.getString("fileId") in sentNothing
+        }
         val fixed = heldHeight(source)
         val height = playingResolution(source.data, source.next)
         val links = if (fixed != null) {
@@ -3782,7 +3785,8 @@ open class ViewingActivity : Activity() {
             if (search.cancelled || playingSource !== source) return@raceBeside
             if (found == null) {
                 backupSearch = null
-                keepSlow(source)
+                // What she picked is looked at again later, as after a search beside it.
+                if (picked(source)) waitToFall(source) else keepSlow(source)
                 return@raceBeside
             }
             val (data, video) = found
@@ -5079,6 +5083,8 @@ open class ViewingActivity : Activity() {
     private var comparisonWait: ComparisonWait? = null
     /** After a search under what she picked that found nothing to go on in. */
     private var fallWait: ComparisonWait? = null
+    /** The files whose last turn beside the film ended with nothing of them. */
+    private val sentNothing = mutableSetOf<String>()
     private var arrival = FilmArrival()
     private val deferredUpgrades = mutableSetOf<String>()
     /** The files known to be above it. */
@@ -5186,7 +5192,7 @@ open class ViewingActivity : Activity() {
         val full = follows && slowWatch.full(now, held, left, player.playbackParameters.speed)
         val warning = slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
             // Once it stops, what was opened beside it needs no proof.
-            defer = speedWatch.almost(now, held) || fallWait?.let { it.from === source && it.waits(now) } == true || !filmStopped() && !mayPrepare(source, now))
+            defer = speedWatch.almost(now, held) || waitsToFall(source, now) || !filmStopped() && !mayPrepare(source, now))
         if (returns.look(played, playingResolution(source.data, source.next), file)) slowWatch.returned()
         if (!counts && !full || isPicked(source) && !isByHand(source)) return
         if (warning) return leaveSlow(source, player.duration.takeIf { it > 0 })
@@ -5592,6 +5598,7 @@ open class ViewingActivity : Activity() {
                 now.trial = afterNoRoom(tried, error, source, place, PICK_FILE_LIMIT_MS, timed, once(::opened).also { tells = it })
                 return
             }
+            if (timed.silent) sentNothing += file else sentNothing -= file
             val voice = slow.wanted
             // She turned to another voice meanwhile: this file was chosen by the one before.
             if (prepared?.let { heard(it) != slow.voice } == true) {
@@ -5791,8 +5798,7 @@ open class ViewingActivity : Activity() {
             if (!picked(from)) return keepSlow(from)
             // The network may carry them later: what she picked is not left to stand on one look at each.
             failedFiles.removeAll(slowFiles.intersect(slow.behind))
-            (fallWait?.takeIf { it.from === from } ?: ComparisonWait(from).also { fallWait = it }).failed(SystemClock.elapsedRealtime())
-            return
+            return waitToFall(from)
         }
         // A link that did not open waits as any other failure: it may be on its way to the service, or nobody answered. One
         // refused for good is out by its file. What the viewer does goes through dropSlow.
@@ -5807,6 +5813,11 @@ open class ViewingActivity : Activity() {
             slowWatch.delayedReturn()
         }
     }
+
+    private fun waitToFall(from: Source) =
+        (fallWait?.takeIf { it.from === from } ?: ComparisonWait(from).also { fallWait = it }).failed(SystemClock.elapsedRealtime())
+
+    private fun waitsToFall(from: Source, now: Long) = fallWait?.let { it.from === from && it.waits(now) } == true
 
     /** One list-only check per play. Only an alternative already in this list can become eligible.
      * The next slow window still has to prove the file beside the film (#5588). */
@@ -6240,6 +6251,7 @@ open class ViewingActivity : Activity() {
         returns = SlowReturns()
         comparisonWait = null
         fallWait = null
+        sentNothing.clear()
         checkingPreparation = null
         checkedPreparation = false
         triedRestore = false
