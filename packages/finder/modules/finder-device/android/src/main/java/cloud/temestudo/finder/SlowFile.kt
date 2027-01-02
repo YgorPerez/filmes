@@ -32,6 +32,16 @@ internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
 /** How many times a link that does not open is asked for to go back up, in each descent: no periodic search. */
 internal const val RESTORE_OPENINGS = 3
+/** A copy whose scene proved nothing is opened again beside the film after this long, then twice as long, and this many times
+ * in all: each opening takes the network from the film. */
+internal const val COMPARE_AGAIN_MS = 30_000L
+internal const val COMPARISONS = 3
+/** The link of a copy kept for the stop is asked for anew after this long: one that nobody reads is good for half an hour. */
+internal const val KEPT_LINK_MS = 600_000L
+/** A return that lasts this long ended the trouble. One that falls before it failed, and no other begins for as long. */
+internal const val RETURN_STEADY_MS = 600_000L
+/** The wait doubles up to here, or a long film would have no other return. */
+internal const val RETURN_MOST_MS = 1_200_000L
 /** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
  * behind for so long. */
 internal const val SLOW_BEHIND_MS = 2_000L
@@ -153,7 +163,7 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         windows = minOf(4, windows + 1)
     }
 
-    /** A return that worked leaves nothing to be careful about. */
+    /** A return that lasted leaves nothing to be careful about. */
     fun returned() { windows = 1 }
 
     /** Same two-window return threshold as SlowFileWatch on the site. */
@@ -193,6 +203,53 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         warned = (held - FILM_LITTLE_MS) / loses < ready && (left == null || left / speed > held / loses)
         return warned
     }
+}
+
+/** When the play may go back up (SlowFiles in packages/finder/slow-change.ts): one that fell counts as a failed trial, and
+ * as more than one, since she saw both changes. Going down never waits. */
+internal class SlowReturns {
+    private var risenAt: Long? = null
+    private var height = 0
+    private var delay = 0L
+    private var until = 0L
+
+    fun rose(now: Long, height: Int) {
+        risenAt = now
+        this.height = height
+    }
+
+    /** What plays now has [height]. Whether the last return has just been found to last. */
+    fun look(now: Long, height: Int?): Boolean {
+        val at = risenAt ?: return false
+        val lasted = now - at >= RETURN_STEADY_MS
+        if (!lasted && (height == null || height >= this.height)) return false
+        risenAt = null
+        delay = if (lasted) 0 else (delay * 2).coerceIn(RETURN_STEADY_MS, RETURN_MOST_MS)
+        until = now + delay
+        return lasted
+    }
+
+    /** What she picks says nothing of the return. */
+    fun picked() { risenAt = null }
+
+    fun waits(now: Long) = now < until
+}
+
+/** Until when the copies beside the film of [from] are not opened again, since none could prove its scene. */
+internal class ComparisonWait(val from: Any) {
+    private var turns = 0
+    private var until = 0L
+
+    /** [again]: a later moment may still prove one of them. */
+    fun unproven(now: Long, again: Boolean) {
+        turns++
+        until = if (again && turns < COMPARISONS) now + (COMPARE_AGAIN_MS shl (turns - 1)) else Long.MAX_VALUE
+    }
+
+    /** One more, for a link that is still good. */
+    fun renew() { until = 0 }
+
+    fun waits(now: Long) = now < until
 }
 
 /** How long the film goes on by itself while others are tried in its place (#5304). [before] is its pace alone. */
@@ -419,8 +476,9 @@ internal class FilmFirst(private val before: Double) {
 }
 
 /** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
- * that lasts as [isOther] says is not the film. */
-internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val restoring: Boolean = false, private val speed: () -> Float) {
+ * that lasts as [isOther] says is not the film. One [proven] kept up beside the film before it stopped. */
+internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val restoring: Boolean = false, val proven: Boolean = false,
+                         private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
 
@@ -486,7 +544,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     }
 
     /** Whether it may take the place of the film, or of one that is gone. */
-    fun mayEnter(film: FilmPlace?) = keeps == true || film == null
+    fun mayEnter(film: FilmPlace?) = proven || keeps == true || film == null
 
     companion object {
         const val LOOK_MS = 250L

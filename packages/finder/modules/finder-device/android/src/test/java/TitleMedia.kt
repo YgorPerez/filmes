@@ -24,7 +24,8 @@ class Screens : ExternalResource() {
         Robolectric.buildActivity(type, intent).also { opened += it; ready(it.get()) }.setup()
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
-    override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
+    fun closeAll() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
+    override fun after() = closeAll()
 }
 
 /** The server's requests of a viewing that asks it nothing: none leaves the test. */

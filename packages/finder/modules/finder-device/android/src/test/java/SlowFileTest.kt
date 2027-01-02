@@ -7,6 +7,7 @@ import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -354,6 +355,41 @@ class SlowFileTest {
 
     private companion object {
         const val LOOK_MS = 500L
+    }
+
+    @Test fun aReturnThatFellWaitsTwiceAsLongUntilOneLasts() {
+        val returns = SlowReturns()
+        assertFalse(returns.waits(0))
+        returns.rose(0, 1080)
+        assertFalse(returns.look(30_000, 1080))
+        assertFalse(returns.look(60_000, 720))
+        assertTrue(returns.waits(60_000 + RETURN_STEADY_MS - 1))
+        assertFalse(returns.waits(60_000 + RETURN_STEADY_MS))
+        returns.rose(1_000_000, 1080)
+        returns.look(1_010_000, 720)
+        assertTrue(returns.waits(1_010_000 + 2 * RETURN_STEADY_MS - 1))
+        returns.rose(3_000_000, 1080)
+        returns.look(3_010_000, 720)
+        assertFalse("A long film still has another", returns.waits(3_010_000 + RETURN_MOST_MS))
+        returns.rose(5_000_000, 1080)
+        assertTrue("It lasted", returns.look(5_000_000 + RETURN_STEADY_MS, 1080))
+        returns.rose(6_000_000, 1080)
+        returns.look(6_010_000, 720)
+        assertFalse("From the start again", returns.waits(6_010_000 + RETURN_STEADY_MS))
+    }
+
+    @Test fun copiesWithNoProofAreOpenedAgainLaterAndFewTimes() {
+        val wait = ComparisonWait(this)
+        wait.unproven(0, again = true)
+        assertTrue(wait.waits(COMPARE_AGAIN_MS - 1))
+        assertFalse(wait.waits(COMPARE_AGAIN_MS))
+        wait.unproven(50_000, again = true)
+        assertTrue(wait.waits(50_000 + 2 * COMPARE_AGAIN_MS - 1))
+        assertFalse(wait.waits(50_000 + 2 * COMPARE_AGAIN_MS))
+        wait.unproven(200_000, again = true)
+        assertTrue(wait.waits(Long.MAX_VALUE - 1))
+        wait.renew()
+        assertFalse(wait.waits(0))
     }
 }
 
