@@ -1490,6 +1490,48 @@ it('a film that only told its length is silent too', async () => {
   expect(shown()).toEqual([A, B])
 })
 
+it('a file to download never opens beside a silent 4K', async () => {
+  files[0]!.resolution = 2160
+  Object.assign(files[1]!, { toFetch: true })
+  const { files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+})
+
+it.each([
+  ['loads nothing until she taps', 1, false],
+  ['refused to play the film', 2, true],
+])(
+  'the silence of a film counts from her tap when the browser %s',
+  async (_, networkState, refuses) => {
+    files[0]!.resolution = 2160
+    const { player, video, files: shown } = await open(sharpFilm)
+    let rests = networkState
+    Object.defineProperties(video, {
+      networkState: { get: () => rests },
+      readyState: { value: refuses ? 1 : 0 },
+      paused: { configurable: true, value: true },
+    })
+    await pass(1000)
+    if (refuses) {
+      video.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+      await act(async () => player().loaded(video))
+    } else video.dispatchEvent(new Event('suspend'))
+    await pass(10_000)
+    // Data that comes before the tap does not start the wait either.
+    if (refuses) video.dispatchEvent(new Event('progress'))
+    await pass(10_000)
+    expect(resolved).toHaveLength(1)
+    Object.defineProperty(video, 'paused', { value: false })
+    rests = 2
+    video.dispatchEvent(new Event('play'))
+    await pass(2999)
+    expect(resolved).toHaveLength(1)
+    await pass(1)
+    expect(shown()).toEqual([A, B])
+  },
+)
+
 it('leaving a film cancels what opens beside its silent 4K', async () => {
   files[0]!.resolution = 2160
   holds.set(B!, new Promise(() => {}))

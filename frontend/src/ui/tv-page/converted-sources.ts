@@ -5,6 +5,7 @@ import { sameFile } from './cast-files'
 import {
   eligibleChallenger,
   keepsLanguage,
+  opensBeside,
   speaks,
   guessedFirst,
   unnamedTrack,
@@ -623,13 +624,13 @@ export function titleSources(
   ) {
     // The next one may be of another quality than the one she picked.
     if (held || end || ahead.some((file) => 'error' in file)) return
-    if (fits) {
-      const ofTurn = await fitting(first, cancel, fits)
-      if (!ofTurn || cancel.signal.aborted) return
-      if (ofTurn.passes) return outOfTurn(ofTurn.detail, first, cancel)
-    }
+    const ofTurn = await besideTurn(first, cancel, fits)
+    if (!ofTurn || cancel.signal.aborted) return
+    if (ofTurn !== 'next') return outOfTurn(ofTurn, first, cancel)
     const file = await nextListed(cancel, true)
     if (cancel.signal.aborted) return
+    // A server that did not answer is asked again when the file has its turn.
+    if ('error' in file && isPassing(file.error)) return
     ahead.push(file)
     if ('error' in file) return
     return direct(file, first) ? file : null
@@ -649,30 +650,38 @@ export function titleSources(
   const spent = new Set<string | number>()
   const idOf = ({ fileId, next }: Found['detail']) => fileId ?? next!
 
-  /** The first file left that may open beside `first`, by what the list says of
-   * it. `passes`: others come before it in the queue. */
-  async function fitting(
+  /** What to ask for beside `first`, by what the list says: the next of the queue,
+   * or a file by its name. On `next` the server goes on by itself past a file that
+   * does not open, and would start the download of one that is not ready: with such
+   * a file in the list, or a list that is not whole, only a name is asked for. */
+  async function besideTurn(
     first: Found,
     cancel: AbortController,
-    fits: (detail: SourceDetail) => boolean,
+    fits?: (detail: SourceDetail) => boolean,
   ) {
     const among = (listed: readonly SourceDetail[] = []) => {
-      const left = listed.filter(
-        (detail) =>
-          detail.next > Math.max(row, first.detail.next ?? 0) &&
-          !early.has(idOf(detail)),
-      )
+      const left = listed.filter((detail) => hasTurn(detail, first))
       const detail = left.find(
-        (each) => fits(each) && mayServe(each, first) && !each.unplayable,
+        (each) =>
+          mayStandFor(each, first) &&
+          (!fits || (fits(each) && mayServe(each, first))),
       )
-      return detail && { detail, passes: detail !== left[0] }
+      return { detail, isNext: detail === left[0] }
     }
-    const found = among(first.listed)
-    if (found || !first.more) return found
-    // The server answered with add-ons still searching. A list asks no link.
-    const list = await files.availability?.(cancel)
-    return among(list?.sourceDetails)
+    const { detail, isNext } = among(first.listed)
+    if (first.more) {
+      // Add-ons are still searching. A list asks no link.
+      if (detail) return detail
+      const list = await files.availability?.(cancel)
+      return among(list?.sourceDetails).detail
+    }
+    if (first.listed?.some(({ toFetch }) => toFetch)) return detail
+    return !fits || (detail && isNext) ? 'next' : detail
   }
+
+  const hasTurn = (detail: SourceDetail, first: Found) =>
+    detail.next > Math.max(row, first.detail.next ?? 0) &&
+    !early.has(idOf(detail))
 
   async function outOfTurn(
     detail: SourceDetail,
@@ -727,16 +736,15 @@ export function titleSources(
   }
   const mayStandFor = (detail: Found['detail'], first: Found) =>
     !sameFile(first, detail) &&
-    eligibleChallenger(detail, body.maxResolution) &&
+    opensBeside(detail, isOut, body.maxResolution) &&
     !detail.assumedAudio
+  const isOut = (fileId: string) =>
+    Boolean(restricted?.has(fileId)) || conversions.denied(fileId)
 
   /** Whether a file of the list, with no link yet, may take the place of `first`:
    * it is not known to speak another language, or several. */
   function mayServe(detail: SourceDetail, first: Found) {
-    const { audio = [], ambiguousAudio, selfSufficient, fileId } = detail
-    if (fileId && (restricted?.has(fileId) || conversions.denied(fileId)))
-      return false
-    if (!mayStandFor(detail, first)) return false
+    const { audio = [], ambiguousAudio, selfSufficient } = detail
     if (selfSufficient || !audio.length) return true
     const heard = [first.film?.voices.language() ?? first.audio ?? '']
     return !ambiguousAudio && audio.length === 1 && keepsLanguage(audio, heard)

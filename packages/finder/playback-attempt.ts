@@ -51,6 +51,29 @@ export function secondsHeld({ buffered }: Pick<HTMLMediaElement, 'buffered'>) {
   return buffered.length ? seconds : undefined
 }
 
+/** Whether the browser loads nothing until she acts, as on an iPhone: it rests by
+ * itself, with no picture, and nobody asked it to play. */
+const restsForHer = (video: HTMLMediaElement) =>
+  video.paused &&
+  video.readyState < 2 &&
+  // NETWORK_IDLE: a file that says nothing is still NETWORK_LOADING.
+  video.networkState === 1
+
+/** Tells `waits` whether the file waits for her gesture, as that changes, and
+ * gives what stops it. */
+export function hearsGesture(
+  video: HTMLMediaElement,
+  waits: (on: boolean) => void,
+) {
+  const look = () => waits(restsForHer(video))
+  const events = ['suspend', 'loadstart', 'progress', 'play']
+  for (const event of events) video.addEventListener(event, look)
+  look()
+  return () => {
+    for (const event of events) video.removeEventListener(event, look)
+  }
+}
+
 export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   const stop = new AbortController()
   const seen = new Set<string | number>()
@@ -67,6 +90,8 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   let converts = false
   /** The film was given up as silent, and only `silent` opens beside it. */
   let quiet = false
+  /** The page waits for her gesture: the silence is not the file's. */
+  let holding = false
 
   function promote(value: T) {
     clearTimeout(timer)
@@ -160,6 +185,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     phase = 'probing'
     const { signal } = stop
     while (!signal.aborted && remaining > 0) {
+      if (quiet && holding) return exhausted()
       const wasQuiet = quiet
       const file = await next()
       if (signal.aborted) return
@@ -197,6 +223,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
 
   function arm(delay: number) {
     clearTimeout(timer)
+    if (holding) return
     timer = setTimeout(
       () => {
         phase = 'waiting'
@@ -213,13 +240,23 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   return {
     /** The browser said that data came, and holds `seconds` of film. With
      * ranges, only more of them counts. With none, the event alone does in a
-     * film: browsers send it as bytes arrive, and an index fills no range. */
+     * film: browsers send it as bytes arrive, and an index fills no range. They
+     * drop ranges too, as after a seek: what comes next counts from there. */
     progress(seconds: number | undefined) {
       if (converts || phase !== 'opening') return
       if (!(episode || adapter.silent)) return
-      if (seconds === undefined ? episode : !(seconds > buffered)) return
+      const isMore = seconds === undefined ? !episode : seconds > buffered
       buffered = seconds ?? buffered
-      arm(EPISODE_IDLE_MS)
+      if (isMore) arm(EPISODE_IDLE_MS)
+    },
+    /** While the page waits for her gesture nothing counts as silence, and the
+     * whole wait starts after it. */
+    hold(on: boolean) {
+      if (on === holding) return
+      holding = on
+      if (converts || !(episode || adapter.silent)) return
+      if (phase === 'waiting' && quiet) phase = 'opening'
+      if (phase === 'opening') arm(EPISODE_IDLE_MS)
     },
     probe() {
       if (phase !== 'opening') return

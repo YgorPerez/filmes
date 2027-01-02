@@ -54,6 +54,19 @@ export function eligibleChallenger(
   )
 }
 
+/** What a listed file must be to open beside another, on the site and the TV
+ * page alike, before a link of it is asked for. Nothing is downloaded beside
+ * what plays (#4669), and a file refused before is not asked for again. */
+export const opensBeside = (
+  file: Parameters<typeof eligibleChallenger>[0] &
+    Pick<SourceDetail, 'fileId' | 'toFetch'>,
+  refused: (fileId: string) => boolean,
+  ...limits: [cap?: number, exact?: number, output?: number]
+) =>
+  !file.toFetch &&
+  !(file.fileId && refused(file.fileId)) &&
+  eligibleChallenger(file, ...limits)
+
 export function keepsLanguage(
   candidate: readonly string[] | undefined,
   current: readonly string[] | undefined,

@@ -16,6 +16,7 @@ import {
   eligibleChallenger,
   outputResolution,
   keepsLanguage,
+  opensBeside,
   guessedFirst,
   preferred,
   speaks,
@@ -28,6 +29,7 @@ import {
   isEnough,
   playbackAttempt,
   PROBE_LIMIT,
+  hearsGesture,
   secondsHeld,
 } from './playback-attempt'
 import { neededHeight } from './start-rule'
@@ -4820,11 +4822,13 @@ function useSource(
         : exact.current?.height
     const visible = output()
     const seen = new Set([first.fileId, ...asideFiles()])
+    const out = [failedFiles, preparing, setAside, blocked, passedOver]
+    const refused = (id: string) => out.some((ids) => ids.current.has(id))
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (
-          !eligibleChallenger(d, cap, exactHeight, visible) ||
+          !opensBeside(d, refused, cap, exactHeight, visible) ||
           !d.fileId ||
           seen.has(d.fileId)
         )
@@ -4832,11 +4836,6 @@ function useSource(
         seen.add(d.fileId)
         return (
           first.sources.includes(d.next) &&
-          // Nothing is downloaded beside what plays (#4669).
-          !d.toFetch &&
-          ![failedFiles, preparing, setAside, blocked, passedOver].some(
-            (files) => files.current.has(d.fileId!),
-          ) &&
           !slow.current.passes(d) &&
           keepsLanguage(d.audio, first.audio, wanted) &&
           accepts(d)
@@ -9342,6 +9341,8 @@ function useSource(
     /** For an episode canplay alone cannot cancel the alternative. */
     pictured: () => startup.current?.ready(false),
     arrived: (seconds?: number) => startup.current?.progress(seconds),
+    /** Whether the page waits for her gesture to load or play the file. */
+    waitsForHer: (on: boolean) => startup.current?.hold(on),
     refuseBeside,
     tracksRead,
     leavesUnheard,
@@ -11262,6 +11263,7 @@ export function usePlayer(
     converting,
     pictured,
     arrived,
+    waitsForHer,
     refuseBeside,
     tracksRead,
     besideOver,
@@ -11331,14 +11333,27 @@ export function usePlayer(
     return () => window.clearInterval(timer)
   }, [video])
   const comes = useEffectEvent(arrived)
+  const gesture = useEffectEvent(waitsForHer)
+  /** The element whose play the browser refused until she taps it. */
+  const refusedPlay = useRef<HTMLVideoElement>(undefined)
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
     const pictured = () => ready()
     const progress = () => comes(secondsHeld(video))
+    const stopHearing = hearsGesture(video, (waits) =>
+      gesture(waits || refusedPlay.current === video),
+    )
+    const plays = () => {
+      refusedPlay.current = undefined
+      gesture(false)
+    }
+    video.addEventListener('play', plays)
     video.addEventListener('progress', progress)
     video.addEventListener('canplay', pictured)
     return () => {
+      stopHearing()
+      video.removeEventListener('play', plays)
       video.removeEventListener('progress', progress)
       video.removeEventListener('canplay', pictured)
     }
@@ -11612,10 +11627,13 @@ export function usePlayer(
         const reason = result && !result.paused && result.answer
         if (!reason || current.current !== video) return
         video.focus()
-        if (reason === 'NotAllowedError')
+        if (reason === 'NotAllowedError') {
+          refusedPlay.current = video
+          waitsForHer(true)
           whenReady(video, () => {
             if (isOpen(video) && life.playing) controls.awaitingTap()
           })
+        }
       })
   }
   async function restart(at?: number) {

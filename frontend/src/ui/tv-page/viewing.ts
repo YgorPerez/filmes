@@ -2,6 +2,7 @@ import {
   deliveryMeasurement,
   deliveryOutcome,
   type DeliveryResult,
+  holdsTwo,
   mayOpenBeside,
 } from '@filmes/finder/playback-outcome'
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
@@ -32,6 +33,7 @@ import { startClock } from '@filmes/finder/start-intent'
 import {
   isEnough,
   playbackAttempt,
+  hearsGesture,
   secondsHeld,
 } from '@filmes/finder/playback-attempt'
 import { neededHeight } from '@filmes/finder/start-rule'
@@ -1527,6 +1529,7 @@ export class Viewing {
       !first.detail.camera &&
       this._player.promote &&
       this._files!.beside &&
+      holdsTwo() &&
       this._slow?.holdsTwo,
     )
   }
@@ -1545,7 +1548,9 @@ export class Viewing {
    * needs. No link of another is asked for. */
   private _besideSilence(first: Found, position: number, needed: number) {
     const fits = (detail: Partial<SourceDetail>) =>
-      isEnough(detail.resolution, needed) && this._opensBeside(detail, first)
+      isEnough(detail.resolution, needed) &&
+      !(detail.fileId && this._broken.has(detail.fileId)) &&
+      this._opensBeside(detail, first)
     const { next } = this._challenger(first, position, undefined, fits)
     return async (stop: AbortController) => {
       const files = await next(stop)
@@ -1553,14 +1558,24 @@ export class Viewing {
     }
   }
 
-  /** Tells `came` of the data that arrives for the file in the foreground, and
+  /** Tells `attempt` of the data that arrives for the file in the foreground, and
    * gives what stops that. */
-  private _hearsArrival(came: (seconds?: number) => void) {
+  private _hearsArrival({
+    progress,
+    hold,
+  }: Pick<
+    ReturnType<typeof playbackAttempt<Found, Prepared, string>>,
+    'progress' | 'hold'
+  >) {
     const video = this._player.video?.()
     if (!video) return
-    const progress = () => came(secondsHeld(video))
-    video.addEventListener('progress', progress)
-    return () => video.removeEventListener('progress', progress)
+    const came = () => progress(secondsHeld(video))
+    const stopGesture = hearsGesture(video, hold)
+    video.addEventListener('progress', came)
+    return () => {
+      stopGesture()
+      video.removeEventListener('progress', came)
+    }
   }
 
   private async _startFile(first: Found, position: number, mine: number) {
@@ -1614,8 +1629,7 @@ export class Viewing {
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
-      if (silent)
-        stopHearing = this._hearsArrival((held) => attempt.progress(held))
+      if (silent) stopHearing = this._hearsArrival(attempt)
       const began = performance.now()
       const converted = first.film && this._starts?.stage('conversion')
       void openAt(this._player, first, position).then((failed) => {

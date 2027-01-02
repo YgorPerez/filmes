@@ -103,6 +103,7 @@ function controlledVideo(
 function copyHeight(alternative: string, next: number) {
   if (alternative === 'uhd' && next === 1) return 2160
   if (alternative === 'uhd-low') return next === 1 ? 2160 : 720
+  if (alternative === 'uhd-lower-ready') return [2160, 720, 1080][next - 1]
   if (alternative === 'uhd-twice') return next === 3 ? 1080 : 2160
   if (alternative === 'rises') return next === 1 ? 1080 : 2160
   if (alternative === 'rises-unknown') return next === 1 ? undefined : 2160
@@ -117,6 +118,13 @@ function copyId(alternative: string, next: number) {
   return alternative === 'stops-link' ? String(next).repeat(64) : undefined
 }
 
+/** The copies that the debrid has to download before they play. */
+const FETCHED: Record<string, number> = {
+  'uhd-next-fetched': 2,
+  'uhd-lower-ready': 3,
+  'uhd-none-ready': 2,
+}
+
 function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
@@ -127,6 +135,8 @@ function listedCopies(alternative: string) {
     'silent-winner': [1, 2, 3],
     'uhd-twice': [1, 2, 3],
     'uhd-low': [1, 2, 3, 4, 5],
+    'uhd-next-fetched': [1, 2, 3],
+    'uhd-lower-ready': [1, 2, 3],
   }
   return (rows[alternative] ?? [1, 2]).map((next) => ({
     next,
@@ -136,6 +146,7 @@ function listedCopies(alternative: string) {
     codec: 'H.264',
     audio: audio(next),
     camera: (next === 2 && alternative === 'camera') || undefined,
+    toFetch: FETCHED[alternative] === next || undefined,
     release: 'Private.AAC',
   }))
 }
@@ -188,6 +199,13 @@ function copyResolver(
         next: from + 1,
         sourceDetails: listedCopies(alternative),
       })
+    if (alternative.startsWith('uhd-down') && resolving.length === 2) {
+      if (alternative === 'uhd-down-502')
+        return new Response('<html>', { status: 502 })
+      throw alternative === 'uhd-down-timeout'
+        ? new DOMException('', 'TimeoutError')
+        : new TypeError()
+    }
     copies++
     if (
       copies === 2 &&
@@ -1455,6 +1473,158 @@ test('a film on the TV goes past another 4K to the 1080p, which the queue keeps 
   expect(probes[0]!.getAttribute('src')).toBe('https://private.example/3.mp4')
   keys.to(undefined)
   await stage.close()
+})
+
+/** A play on the TV whose first file says nothing: a film, an episode, and a
+ * film that is converted. */
+const silentPlays = [
+  ['a film', false, false],
+  ['an episode', true, false],
+  ['a conversion', false, true],
+] as const
+function silentPlay(alternative: string, episode: boolean, converted: boolean) {
+  const browser = browserStage(60, episode, alternative, converted)
+  browser.video.load = () => {}
+  return browser
+}
+
+test.each(silentPlays)(
+  'beside %s on the TV, a file that the debrid would download is passed over for a ready one',
+  async (_, episode, converted) => {
+    const { stage, keys, screen, probes, resolving } = silentPlay(
+      'uhd-next-fetched',
+      episode,
+      converted,
+    )
+    await advance(3600)
+    expect(resolving).toHaveLength(2)
+    expect(probes.map((probe) => probe.getAttribute('src'))).toEqual([
+      'https://private.example/3.mp4',
+    ])
+    expect(screen.firstChild).toBe(probes[0])
+    keys.to(undefined)
+    await stage.close()
+  },
+)
+
+test.each(silentPlays)(
+  'beside %s on the TV, with only a file to download left, nothing is asked for',
+  async (_, episode, converted) => {
+    const { stage, keys, resolving } = silentPlay(
+      'uhd-none-ready',
+      episode,
+      converted,
+    )
+    await advance(4500)
+    expect(resolving).toHaveLength(1)
+    keys.to(undefined)
+    await stage.close()
+  },
+)
+
+test('a film on the TV asks for no 1080p to download past a ready 720p', async () => {
+  const { stage, keys, resolving } = silentFilm('uhd-lower-ready')
+  await advance(4500)
+  expect(resolving).toHaveLength(1)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test.each(
+  silentPlays.flatMap(([name, episode, converted]) =>
+    ['502', 'timeout', 'offline'].map(
+      (how) => [name, how, episode, converted] as const,
+    ),
+  ),
+)(
+  'a request beside %s that got no answer (%s) is made again when the 4K fails',
+  async (_, how, episode, converted) => {
+    const { stage, keys, video, resolving } = silentPlay(
+      'uhd-down-' + how,
+      episode,
+      converted,
+    )
+    await advance(3900)
+    expect(resolving).toHaveLength(2)
+    const opens = vi.fn<() => void>()
+    video.load = opens
+    breaks(video)
+    await advance(1000)
+    // An episode past its first seconds also asks for what opens beside this one.
+    expect(resolving).toHaveLength(episode ? 4 : 3)
+    expect(opens).toHaveBeenCalled()
+    expect(video.src).toBe('https://private.example/direct.mp4')
+    keys.to(undefined)
+    await stage.close()
+  },
+)
+
+test('a film on the TV asks no second time beside a silence for the 1080p that broke', async () => {
+  const { stage, keys, screen, probes, resolving } = silentFilm('uhd-twice')
+  await advance(3600)
+  expect(screen.firstChild).toBe(probes[0])
+  const winner = probes[0]! as HTMLVideoElement
+  winner.load = () => {}
+  breaks(winner)
+  await advance(8000)
+  // The other 4K has its turn, silent too, and the 1080p is not asked for.
+  expect(resolving).toHaveLength(3)
+  expect(probes).toHaveLength(1)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a 1080p whose link did not open beside the silent 4K keeps its turn, by a new link', async () => {
+  const { stage, keys, video, screen, probes, resolving } =
+    silentFilm('uhd-twice')
+  await advance(3420)
+  breaks(probes[0] as HTMLVideoElement)
+  await advance(500)
+  expect(screen.firstChild).toBe(video)
+  expect(resolving).toHaveLength(2)
+  // Both 4Ks fail, and the queue still has the 1080p.
+  for (const asked of [3, 4]) {
+    breaks(video)
+    await advance(500)
+    expect(resolving).toHaveLength(asked)
+  }
+  expect(video.src).toBe('https://private.example/direct.mp4')
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a browser of the TV that loads nothing by itself is no silent 4K', async () => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm()
+  const at = (networkState: number, event: string) => {
+    Object.defineProperty(video, 'networkState', {
+      configurable: true,
+      value: networkState,
+    })
+    video.dispatchEvent(new Event(event))
+  }
+  Object.defineProperty(video, 'readyState', { value: 0 })
+  await advance(1000)
+  at(1, 'suspend')
+  await advance(10_000)
+  expect(resolving).toHaveLength(1)
+  at(2, 'loadstart')
+  await advance(2900)
+  expect(resolving).toHaveLength(1)
+  await advance(600)
+  expect(screen.firstChild).toBe(probes[0])
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('leaving a film on the TV cancels what is asked for beside its silent 4K', async () => {
+  const { stage, keys, probes, resolving } = silentFilm()
+  await advance(3250)
+  expect(resolving[1]!.aborted).toBe(false)
+  keys.to(undefined)
+  await stage.close()
+  await advance(5000)
+  expect(resolving[1]!.aborted).toBe(true)
+  expect(probes).toHaveLength(0)
 })
 
 test('a film on the TV whose 4K breaks beside a silent file goes on at once', async () => {
