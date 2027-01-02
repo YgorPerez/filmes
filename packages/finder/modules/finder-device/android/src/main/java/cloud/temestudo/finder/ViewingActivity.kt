@@ -4786,6 +4786,8 @@ open class ViewingActivity : Activity() {
         val started = SystemClock.elapsedRealtime()
         val turn = Turn(first)
         var incomplete = false
+        /** A restoration can expire before the link reaches trySlow. */
+        var openingRestore: String? = null
         /** The files of the quality that had their turn: on trial, or with no link to open. */
         val tried = mutableSetOf<String>()
         /** The next opening waits for the film's own reading. */
@@ -4940,6 +4942,7 @@ open class ViewingActivity : Activity() {
     private var restoreHeight: Int? = null
     private var triedRestore = false
     private val restoreAttempts = mutableMapOf<String, Int>()
+    private val unopenedRestores = mutableSetOf<String>()
     private val deferredUpgrades = mutableSetOf<String>()
     /** The files known to be above it. */
     private val higherFiles = mutableSetOf<String>()
@@ -4967,6 +4970,7 @@ open class ViewingActivity : Activity() {
         lowered = null
         restoreHeight = null
         restoreAttempts.clear()
+        unopenedRestores.clear()
         higherFiles.clear()
     }
 
@@ -5201,6 +5205,7 @@ open class ViewingActivity : Activity() {
 
     /** Those whose hosts answered before the others, by how much they sent, and then those whose links are there. */
     private fun ofItsQuality(slow: SlowSearch) = ofQuality(besides(slow), inTurn(slow), slow.wanted)
+        .filterNot { slow.restore != null && it.getString("fileId") in unopenedRestores }
         .sortedWith(compareByDescending<JSONObject> { arrived(slow, it.getString("fileId")) }
             .thenBy { slow.ways[it.getString("fileId")]?.opened == null })
 
@@ -5283,6 +5288,7 @@ open class ViewingActivity : Activity() {
             return
         }
         val turn = if (now.late) emptyList() else slowOnes(slow)
+        if (slow.restore != null && turn.isNotEmpty()) slow.openingRestore = turn.single().getString("fileId")
         val waiting = waitingBeside()
         // It opened already, which the best one of the list still has to.
         turn.firstNotNullOfOrNull { waiting[it.getString("fileId")] }?.let { (opened, video) ->
@@ -5331,6 +5337,7 @@ open class ViewingActivity : Activity() {
     private fun trySlow(now: Picking, slow: SlowSearch, source: Source, raced: Boolean) {
         if (!comparisonAllowed()) return
         val file = source.data.optString("fileId")
+        slow.openingRestore = null
         slow.tried += file
         now.trying = file
         slow.turn.file = file
@@ -5429,7 +5436,15 @@ open class ViewingActivity : Activity() {
             if (!slow.incomplete) keepSlow(from)
             return
         }
-        if (slow.tried.isEmpty()) return
+        // A link that never opened gets one turn per descent. Cancellation by the viewer
+        // goes through dropSlow instead and leaves that link eligible.
+        slow.openingRestore?.let { file ->
+            if (now.timeUp) trace.note("slow", "network_timeout", "route" to from.route)
+            unopenedRestores.add(file)
+        }
+        // No answer came for this link, which says nothing of the next copy. A refused account still stops them all.
+        slow.ways.values.removeAll { isUnanswered((it.error as? AlternativeFailure)?.code) }
+        if (slow.tried.isEmpty() && slow.openingRestore == null) return
         for (file in slow.tried) restoreAttempts[file] = (restoreAttempts[file] ?: 0) + 1
         if (ofItsQuality(slow).isNotEmpty()) {
             triedRestore = false
@@ -5522,6 +5537,7 @@ open class ViewingActivity : Activity() {
         val height = pictureHeight ?: playingResolution(source.data, source.next)
         if (slow.below != null) {
             restoreAttempts.clear()
+            unopenedRestores.clear()
             restoreHeight = slow.height
             lowered = slow.below
             seeHigher(source.data)

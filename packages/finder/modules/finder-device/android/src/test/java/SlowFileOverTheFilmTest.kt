@@ -1599,6 +1599,58 @@ class SlowFileOverTheFilmTest {
         assertEquals(1, PacedPlayer.concurrent)
     }
 
+    @Test fun restoreOpeningTimesOutBeforeTheTrial() = restoreLinks(NEVER, 500)
+    @Test fun restoreOpeningIgnoresALateAnswerDuringTheNextRequest() = restoreLinks(SLOW_LIMIT_MS + 26_000, 6_000)
+    @Test fun restoreOpeningStopsWhenNeitherLinkAnswers() = restoreLinks(NEVER, NEVER)
+
+    @Test fun restoreOpeningContinuesAfterAnUnavailableLink() = restoreLinks(500, 500, error = "no_source")
+    @Test fun restoreOpeningContinuesAfterAGatewayFailure() = restoreLinks(500, 500, error = "gateway_error")
+    @Test fun restoreOpeningStopsWhenTheAccountIsRefused() = restoreLinks(500, 500, error = "invalid_key", asksSecond = false)
+
+    private fun restoreLinks(firstMs: Long, secondMs: Long, error: String? = null, asksSecond: Boolean = true) {
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        files = listOf(playing, second, lower)
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing, second)
+        val before = PacedPlayer.players.count { it.opened == playing.url }
+        val requests = mutableListOf<Pair<String, Long>>()
+        val due = mutableListOf<Pair<Long, () -> Unit>>()
+        repeat(500) {
+            pass(500)
+            val now = SystemClock.elapsedRealtime()
+            val asked = viewing.opening()
+            viewing.beside -= asked.toSet()
+            for ((body, answer) in asked) {
+                val file = files.single { it.id == body.getString("expectedFile") }
+                requests += file.id to now
+                assertTrue("No extra request after exhaustion", requests.size <= 2)
+                due += now + (if (file == playing) firstMs else secondMs) to {
+                    answer(if (error != null && file == playing) JSONObject().put("error", error) else source(file))
+                }
+            }
+            val arrived = due.filter { it.first <= now }
+            due -= arrived.toSet()
+            arrived.forEach { it.second() }
+            assertNotEquals(playing.url, viewing.player().url)
+        }
+        assertEquals(listOfNotNull(playing.id, second.id.takeIf { asksSecond }), requests.map { it.first })
+        if (!asksSecond) {
+            assertEquals(lower.url, viewing.player().url)
+            return
+        }
+        val interval = requests.last().second - requests.first().second
+        val wait = if (error != null) firstMs else SLOW_LIMIT_MS
+        assertTrue(interval >= wait + 2 * SLOW_WINDOW_MS)
+        if (error == null && firstMs != NEVER) assertTrue(firstMs in interval until interval + secondMs)
+        assertEquals(before, PacedPlayer.players.count { it.opened == playing.url })
+        assertEquals(if (secondMs == NEVER) lower.url else second.url, viewing.player().url)
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
     @Test fun restoreRotatesPastAnIncompatibleEdition() = restoreCopies("edition", "aligned")
     @Test fun restoreRotatesPastAnIncompleteWindow() = restoreCopies("unknown", "aligned")
     @Test fun restoreRotatesBackAfterEveryCopyWasInconclusive() = restoreCopies("unknown", "unknown", "aligned")

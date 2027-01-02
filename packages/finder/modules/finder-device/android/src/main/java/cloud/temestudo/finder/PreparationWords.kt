@@ -47,7 +47,8 @@ internal fun lookOf(answer: JSONObject?): Preparing? {
 }
 
 /** Whether the request got no answer to go by, which says nothing of the file. */
-internal fun isUnanswered(answer: JSONObject?) = answer?.optString("error") in UNANSWERED
+internal fun isUnanswered(answer: JSONObject?) = isUnanswered(answer?.optString("error"))
+internal fun isUnanswered(code: String?) = code in UNANSWERED
 private val UNANSWERED = setOf("network_error", "network_timeout", "network_offline", "gateway_error")
 
 /** The looks of one search, one after another. */
