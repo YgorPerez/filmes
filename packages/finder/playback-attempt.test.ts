@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { playbackAttempt } from './playback-attempt.ts'
+import { playbackAttempt, REST_MS } from './playback-attempt.ts'
 
 type File = { name: string; height: number; hers?: boolean }
 const UHD = { name: 'UHD', height: 2160 }
@@ -247,7 +247,7 @@ void test('a range that only shrinks is no data', async () => {
 void test('the silence of a film does not count while the page waits for her gesture', async () => {
   const play = film([HD], [HD])
   await play.advance(1000)
-  play.attempt.hold(true)
+  play.attempt.hold('refused')
   play.attempt.progress(undefined)
   await play.advance(20_000)
   assert.deepEqual(play.asked, [])
@@ -261,11 +261,67 @@ void test('the silence of a film does not count while the page waits for her ges
 void test('with the gesture awaited again, no other file opens after the one that failed', async () => {
   const play = film([HD, SD], [])
   await play.advance(3000)
-  play.attempt.hold(true)
+  play.attempt.hold('refused')
   await play.open('HD', false)
   await play.advance(5000)
   assert.deepEqual(play.asked, ['HD'])
   play.attempt.hold(false)
   await play.advance(3000)
   assert.deepEqual(play.asked, ['HD', 'SD'])
+})
+
+for (const [name, play] of [
+  ['a film', () => film([HD], [HD])],
+  ['an episode', () => episode(UHD, [HD])],
+] as const)
+  void test(`a browser that rests by itself holds the silence of ${name} for ten seconds`, async () => {
+    const opened = play()
+    await opened.advance(1000)
+    opened.attempt.hold('rests')
+    // Saying it again renews nothing.
+    await opened.advance(REST_MS - 1)
+    opened.attempt.hold('rests')
+    assert.deepEqual(opened.asked, [])
+    await opened.advance(1)
+    assert.deepEqual(opened.asked, ['HD'])
+  })
+
+void test('a rest is no wait for her any more once its ten seconds passed', async () => {
+  const play = film([HD, SD], [])
+  play.attempt.hold('rests')
+  await play.advance(REST_MS)
+  play.attempt.hold('rests')
+  await play.open('HD', false)
+  assert.deepEqual(play.asked, ['HD', 'SD'])
+})
+
+void test('a rest that began after data has the whole wait of a silence', async () => {
+  const play = film([HD], [HD])
+  play.attempt.hold('rests')
+  await play.advance(REST_MS - 500)
+  play.attempt.hold(false)
+  play.attempt.hold('rests')
+  await play.advance(500)
+  assert.deepEqual(play.asked, [])
+  await play.advance(3000)
+  assert.deepEqual(play.asked, ['HD'])
+})
+
+void test('a play that the browser refused waits for her with no limit, also after a rest', async () => {
+  const play = film([HD], [HD])
+  play.attempt.hold('rests')
+  await play.advance(5000)
+  play.attempt.hold('refused')
+  await play.advance(60_000)
+  assert.deepEqual(play.asked, [])
+})
+
+void test('a rest counts nothing once the film was left', async () => {
+  const play = film([HD], [HD])
+  play.attempt.hold('rests')
+  play.attempt.cancel()
+  play.attempt.hold(false)
+  play.attempt.hold('rests')
+  await play.advance(60_000)
+  assert.deepEqual(play.asked, [])
 })

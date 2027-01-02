@@ -688,9 +688,16 @@ export function titleSources(
     first: Found,
     cancel: AbortController,
   ) {
-    early.add(idOf(detail))
+    const id = idOf(detail)
+    early.add(id)
     const file = await files.pick(detail, undefined, cancel)
     if (cancel.signal.aborted) return
+    // As in the queue: a server that did not answer is asked for no other name,
+    // and this one may be asked for again.
+    if (typeof file === 'string' && isPassing(file)) {
+      early.delete(id)
+      return
+    }
     return typeof file === 'object' && direct(file, first) ? file : null
   }
 

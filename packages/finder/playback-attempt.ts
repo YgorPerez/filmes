@@ -59,13 +59,23 @@ const restsForHer = (video: HTMLMediaElement) =>
   // NETWORK_IDLE: a file that says nothing is still NETWORK_LOADING.
   video.networkState === 1
 
+/** How long the browser may rest by itself before that counts as silence. A rest
+ * is read from the state of the element, and can be a mistake: with no limit
+ * nothing would ever open beside such a file. Ten seconds is a choice, not a
+ * measurement. */
+export const REST_MS = 10_000
+
+/** Why the page waits for her gesture: the browser `rests` by itself, or it
+ * `refused` to play, which is no guess and has no limit. */
+export type Hold = 'rests' | 'refused' | false
+
 /** Tells `waits` whether the file waits for her gesture, as that changes, and
  * gives what stops it. */
 export function hearsGesture(
   video: HTMLMediaElement,
-  waits: (on: boolean) => void,
+  waits: (why: Hold) => void,
 ) {
-  const look = () => waits(restsForHer(video))
+  const look = () => waits(restsForHer(video) && 'rests')
   const events = ['suspend', 'loadstart', 'progress', 'play']
   for (const event of events) video.addEventListener(event, look)
   look()
@@ -91,7 +101,13 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   /** The film was given up as silent, and only `silent` opens beside it. */
   let quiet = false
   /** The page waits for her gesture: the silence is not the file's. */
-  let holding = false
+  let holding: Hold = false
+  /** Runs from the first rest of the file, and no other one renews it. */
+  let resting: ReturnType<typeof setTimeout> | undefined
+  /** The file rested again after data came, with `resting` under way. */
+  let again = false
+  /** `REST_MS` passed: a rest of this file is no wait for her any more. */
+  let doubted = false
 
   function promote(value: T) {
     clearTimeout(timer)
@@ -143,6 +159,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
 
   function cancel() {
     clearTimeout(timer)
+    clearTimeout(resting)
     phase = 'done'
     stop.abort()
     if (held) adapter.discard?.(held.value)
@@ -221,6 +238,22 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     void available()
   }
 
+  function rests() {
+    again = resting !== undefined
+    resting ??= setTimeout(() => {
+      doubted = true
+      // A rest that began later still has the whole wait of a silence.
+      if (holding === 'rests') changeHold(false, again ? EPISODE_IDLE_MS : 0)
+    }, REST_MS)
+  }
+
+  function changeHold(why: Hold, delay = EPISODE_IDLE_MS) {
+    holding = why
+    if (converts || !(episode || adapter.silent)) return
+    if (phase === 'waiting' && quiet) phase = 'opening'
+    if (phase === 'opening') arm(delay)
+  }
+
   function arm(delay: number) {
     clearTimeout(timer)
     if (holding) return
@@ -250,13 +283,13 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       if (isMore) arm(EPISODE_IDLE_MS)
     },
     /** While the page waits for her gesture nothing counts as silence, and the
-     * whole wait starts after it. */
-    hold(on: boolean) {
-      if (on === holding) return
-      holding = on
-      if (converts || !(episode || adapter.silent)) return
-      if (phase === 'waiting' && quiet) phase = 'opening'
-      if (phase === 'opening') arm(EPISODE_IDLE_MS)
+     * whole wait starts after it. A rest holds it for `REST_MS` at most. */
+    hold(why: Hold) {
+      if (phase === 'done' || phase === 'playing') return
+      const now = why === 'rests' && doubted ? false : why
+      if (now === holding) return
+      if (now === 'rests') rests()
+      changeHold(now)
     },
     probe() {
       if (phase !== 'opening') return

@@ -101,7 +101,7 @@ function controlledVideo(
 }
 
 function copyHeight(alternative: string, next: number) {
-  if (alternative === 'uhd' && next === 1) return 2160
+  if (/^uhd(-more|-fetch-down)?$/u.test(alternative) && next === 1) return 2160
   if (alternative === 'uhd-low') return next === 1 ? 2160 : 720
   if (alternative === 'uhd-lower-ready') return [2160, 720, 1080][next - 1]
   if (alternative === 'uhd-twice') return next === 3 ? 1080 : 2160
@@ -123,6 +123,7 @@ const FETCHED: Record<string, number> = {
   'uhd-next-fetched': 2,
   'uhd-lower-ready': 3,
   'uhd-none-ready': 2,
+  'uhd-fetch-down': 2,
 }
 
 function listedCopies(alternative: string) {
@@ -137,6 +138,7 @@ function listedCopies(alternative: string) {
     'uhd-low': [1, 2, 3, 4, 5],
     'uhd-next-fetched': [1, 2, 3],
     'uhd-lower-ready': [1, 2, 3],
+    'uhd-fetch-down': Array.from({ length: 30 }, (_, at) => at + 1),
   }
   return (rows[alternative] ?? [1, 2]).map((next) => ({
     next,
@@ -188,16 +190,26 @@ function copyResolver(
   ) {
     resolving.push(signal)
     await wait(200)
-    const { manual, from } = JSON.parse(sent as string) as {
+    const { manual, from, list } = JSON.parse(sent as string) as {
       manual?: boolean
       from: number
+      list?: boolean
     }
+    const sourceDetails = listedCopies(alternative)
+    if (list)
+      return Response.json({
+        sources: sourceDetails.map(({ next }) => next),
+        sourceDetails,
+      })
+    // The second request is the first one beside the silent file.
+    if (alternative === 'uhd-fetch-down' && resolving.length === 2)
+      return new Response('<html>', { status: 502 })
     // A file asked for by name leaves the queue where it is.
     if (manual && /^uhd|^foreign-then/u.test(alternative))
       return Response.json({
         url: `https://private.example/${from + 1}.mp4`,
         next: from + 1,
-        sourceDetails: listedCopies(alternative),
+        sourceDetails,
       })
     if (alternative.startsWith('uhd-down') && resolving.length === 2) {
       if (alternative === 'uhd-down-502')
@@ -213,7 +225,7 @@ function copyResolver(
     )
       return Response.json({ error: alternative }, { status: 409 })
     if (copies === 2 && alternative === 'network') throw new TypeError()
-    if (copies > listedCopies(alternative).length)
+    if (copies > sourceDetails.length)
       return new Response(null, { status: 404 })
     return Response.json({
       url: 'https://private.example/direct.mp4',
@@ -221,7 +233,9 @@ function copyResolver(
       fileId: copyId(alternative, copies),
       ...(alternative.startsWith('stops') && { originalAudio: ['en'] }),
       ...(silent && copies === 1 && { download: 'private', remux: true }),
-      sourceDetails: listedCopies(alternative),
+      ...(alternative === 'uhd-more'
+        ? { more: true, sourceDetails: sourceDetails.slice(0, 1) }
+        : { sourceDetails }),
     })
   }
 }
@@ -1508,6 +1522,44 @@ test.each(silentPlays)(
 )
 
 test.each(silentPlays)(
+  'beside %s on the TV, a list that is not whole is read before a file is asked for by its name',
+  async (_, episode, converted) => {
+    const { stage, keys, probes, resolving } = silentPlay(
+      'uhd-more',
+      episode,
+      converted,
+    )
+    await advance(3800)
+    // The first file, the whole list, and the 1080p of it.
+    expect(resolving).toHaveLength(3)
+    expect(probes.map((probe) => probe.getAttribute('src'))).toEqual([
+      'https://private.example/2.mp4',
+    ])
+    keys.to(undefined)
+    await stage.close()
+  },
+)
+
+test.each(silentPlays)(
+  'beside %s on the TV, a server that does not answer is asked for one file, which keeps its turn',
+  async (_, episode, converted) => {
+    const { stage, keys, video, probes, resolving } = silentPlay(
+      'uhd-fetch-down',
+      episode,
+      converted,
+    )
+    await advance(6000)
+    expect(resolving).toHaveLength(2)
+    expect(probes).toHaveLength(0)
+    breaks(video)
+    await advance(5000)
+    expect(probes[0]?.getAttribute('src')).toBe('https://private.example/3.mp4')
+    keys.to(undefined)
+    await stage.close()
+  },
+)
+
+test.each(silentPlays)(
   'beside %s on the TV, with only a file to download left, nothing is asked for',
   async (_, episode, converted) => {
     const { stage, keys, resolving } = silentPlay(
@@ -1605,13 +1657,32 @@ test('a browser of the TV that loads nothing by itself is no silent 4K', async (
   Object.defineProperty(video, 'readyState', { value: 0 })
   await advance(1000)
   at(1, 'suspend')
-  await advance(10_000)
+  await advance(9900)
   expect(resolving).toHaveLength(1)
   at(2, 'loadstart')
   await advance(2900)
   expect(resolving).toHaveLength(1)
   await advance(600)
   expect(screen.firstChild).toBe(probes[0])
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a browser of the TV that rests by mistake opens the ready file after ten seconds, and downloads none', async () => {
+  const { stage, keys, video, probes, resolving } =
+    silentFilm('uhd-next-fetched')
+  Object.defineProperties(video, {
+    networkState: { value: 1 },
+    readyState: { value: 0 },
+  })
+  video.dispatchEvent(new Event('suspend'))
+  await advance(9900)
+  expect(resolving).toHaveLength(1)
+  await advance(900)
+  expect(resolving).toHaveLength(2)
+  expect(probes.map((probe) => probe.getAttribute('src'))).toEqual([
+    'https://private.example/3.mp4',
+  ])
   keys.to(undefined)
   await stage.close()
 })

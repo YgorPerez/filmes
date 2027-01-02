@@ -30,6 +30,7 @@ import {
   playbackAttempt,
   PROBE_LIMIT,
   hearsGesture,
+  type Hold,
   secondsHeld,
 } from './playback-attempt'
 import { neededHeight } from './start-rule'
@@ -9342,7 +9343,7 @@ function useSource(
     pictured: () => startup.current?.ready(false),
     arrived: (seconds?: number) => startup.current?.progress(seconds),
     /** Whether the page waits for her gesture to load or play the file. */
-    waitsForHer: (on: boolean) => startup.current?.hold(on),
+    waitsForHer: (why: Hold) => startup.current?.hold(why),
     refuseBeside,
     tracksRead,
     leavesUnheard,
@@ -11342,7 +11343,7 @@ export function usePlayer(
     const pictured = () => ready()
     const progress = () => comes(secondsHeld(video))
     const stopHearing = hearsGesture(video, (waits) =>
-      gesture(waits || refusedPlay.current === video),
+      gesture(refusedPlay.current === video ? 'refused' : waits),
     )
     const plays = () => {
       refusedPlay.current = undefined
@@ -11629,7 +11630,7 @@ export function usePlayer(
         video.focus()
         if (reason === 'NotAllowedError') {
           refusedPlay.current = video
-          waitsForHer(true)
+          waitsForHer('refused')
           whenReady(video, () => {
             if (isOpen(video) && life.playing) controls.awaitingTap()
           })

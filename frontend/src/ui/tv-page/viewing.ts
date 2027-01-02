@@ -1525,22 +1525,11 @@ export class Viewing {
       !this._casting &&
       this._title.episodeId === undefined &&
       !first.film &&
-      !this._isChosen(first) &&
       !first.detail.camera &&
       this._player.promote &&
       this._files!.beside &&
       holdsTwo() &&
       this._slow?.holdsTwo,
-    )
-  }
-
-  /** Whether she picked `file`. By its ID: another link, or its other way to
-   * play, makes another object of the same file. */
-  private _isChosen(file: Found) {
-    const { fileId } = file.detail
-    return (
-      file === this._chosen ||
-      (fileId !== undefined && fileId === this._chosen?.detail.fileId)
     )
   }
 
