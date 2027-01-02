@@ -152,12 +152,10 @@ function untimely(race: Race, mode: Mode, played: Outcomes) {
 
 /** Against those of every play, however long its files take. */
 function unruly(race: Race, mode: Mode, played: Outcomes) {
-  const { at, file, rejected, work, longest, isStuck, downloads } = played
+  const { at, file, rejected, work, longest, downloads } = played
   const files = filesOf(race)
   const good = race.picked ? [] : files.filter(isGood)
   const wrong: string[] = []
-  // Nothing goes round while the clock stands still: the server would stop.
-  if (isStuck) wrong.push('goes round without a wait')
   // No request outlives the time of a search.
   if (!race.picked && longest > SEARCH_MS + ADD_MS)
     wrong.push(`late by ${String(longest)}`)

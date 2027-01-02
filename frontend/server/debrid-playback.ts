@@ -2416,13 +2416,15 @@ const leftUnlessFetching = (
 const isWaitedFor = ({ hash }: Candidate, { now }: Ways) =>
   now.some(({ client }) => isFollowed(client, hash))
 
-/** A file left for its language says which ones failed before it. */
+/** A file left for its language says which one it is, and which failed before it. */
 function leftForLanguage(
   error: unknown,
+  selected: Candidate,
   failed: readonly Candidate[],
   rejected: ReadonlySet<string>,
 ) {
   if (!(error instanceof ReconsiderFile)) return
+  error.file = selected
   error.failed = failed
   error.rejected = rejected
 }
@@ -2508,7 +2510,7 @@ async function firstOpening(
       return { ...opened, skipped, rejected }
     } catch (error) {
       if (error instanceof TooEarly) throw new Tried(skipped, false)
-      leftForLanguage(error, candidates.slice(0, skipped), rejected)
+      leftForLanguage(error, selected, candidates.slice(0, skipped), rejected)
       const slow = passOver(error, selected, rest, opening, { attempted, all })
       if (slow === 'next') continue
       if (slow) return slow
@@ -2530,7 +2532,7 @@ async function firstOpening(
         opening,
         { attempted, waited },
       ).catch((given: unknown) => {
-        leftForLanguage(given, candidates.slice(0, skipped), rejected)
+        leftForLanguage(given, selected, candidates.slice(0, skipped), rejected)
         throw given
       })
       if (other) return { ...other, skipped, rejected }
@@ -3058,13 +3060,17 @@ type Advanced = ReturnType<typeof advanceFile>
 /** The file to pass over when the list was arranged again for nothing: the same
  * reason for the same file, with nothing else found meanwhile, would go round
  * for ever, and the whole server with it. That is a bug, and the log says of
- * which kind. */
+ * which kind. Of a file that nobody names, no turn could be told from the next:
+ * the search ends. */
 function stuckAt(
   error: ReconsiderFile<Candidate>,
   { beside, search }: Opening,
   seen: Set<string>,
 ) {
-  if (!error.file) return undefined
+  if (!error.file) {
+    console.error('Finder resolver list goes round', error.message)
+    throw new Tried(seen.size, false)
+  }
   const id = playbackFile(error.file)
   const why = [error.message, id, beside?.foundFor(search)?.id].join(' ')
   if (!seen.has(why)) {
@@ -3813,6 +3819,7 @@ function goesBeforeOpened(
 ) {
   // Nobody knows that a file which names no language is in hers.
   if (!isUnstated(slow) && !languages.mayReplace(slow, file)) return true
+  if (languages.speaksAnother(slow) && languages.speaksHers(file)) return false
   const isSharper = slow.resolution === 2160 && file.resolution !== 2160
   // One in her language, of the height that a play starts at, waits for no 4K (#6240).
   const isEnough = isHighIn({ opensAt }, file) && languages.speaksHers(file)
@@ -4010,6 +4017,18 @@ async function resolveThrough(
   const mayBeHers = (file: Candidate) =>
     isAsked(file, options) &&
     !(other && new FileTrackChecks([file], options, search).missed(file))
+  const languageOf = (file: Candidate) =>
+    new FileTrackChecks([file], options, search)
+  const isAnother = (file: Candidate) => languageOf(file).speaksAnother(file)
+  const isHers = (file: Candidate) => languageOf(file).speaksHers(file)
+  /** Whether `slow`, which is higher, has its turn before `file`: one known to be in
+   * another language holds none that is known to be in hers (#6242). */
+  const holds = (slow: Candidate, file: Candidate) =>
+    !isAnother(slow) || !isHers(file)
+  /** Whether `file`, which opened and nobody could tell, is no better than hers. */
+  const isNoBetter = (file: Candidate, than: Candidate) =>
+    !holds(file, than) ||
+    (search.unread.has(playbackFile(file)) && !isHers(file) && isHers(than))
   /** The files of a list that need no download and that the play may still open. The
    * turn of a file and the start of a download both ask here (#6242). */
   const readyLeft = (list: RankedCandidates) => {
@@ -4028,6 +4047,10 @@ async function resolveThrough(
         ).tooLate(file),
     )
   }
+  /** Whether one that is ready is known to be in hers, below the height a play starts
+   * at: a reserve that began for less would only take the place of another. */
+  const hasHersBelow = (list: RankedCandidates) =>
+    readyLeft(list).some((file) => !isHighIn(list, file) && isHers(file))
   /** What is ready was set aside for a file that only waits to be downloaded: it goes
    * alone. Not one that was read and has not her language: it is the last (#2703). */
   let isReadyAlone = false
@@ -4143,9 +4166,9 @@ async function resolveThrough(
     const open = left && addsNone() ? readyOf(left, options, looks) : left
     if (!open) return undefined
     const all = readyFirst(open)
-    const isHigh = (file: Candidate) => isHighIn(list, file)
-    const isHighOnly = late.has(opensBetter) || reserve?.opensHigh
-    const leads = isHighOnly ? all.leads.filter(isHigh) : all.leads
+    const leads = all.leads.filter(
+      (file) => isHighIn(list, file) || !opensBetter(file),
+    )
     const [lead] = leads
     if (!lead) return undefined
     // The first file of a list goes when no service said that it must download it.
@@ -4160,8 +4183,12 @@ async function resolveThrough(
   }
   /** A slow one at the height a play starts at, which an account has: one that is
    * being added may not come, and holds nothing that is ready. */
-  const opensBetter = (slow: Candidate) =>
+  const isBetter = (slow: Candidate) =>
     isHighIn(heard!, slow) && !reserve?.unheld.has(playbackFile(slow))
+  /** Whether one of those, or of the reserve, goes before the lower `file`. */
+  const opensBetter = (file: Candidate) =>
+    late.has((slow) => isBetter(slow) && holds(slow, file)) ||
+    reserve?.opensHigh((slow) => holds(slow, file)) === true
   const opensHigh = (list: RankedCandidates) =>
     openable(list)?.leads.some((file) => isHighIn(list, file))
   /** The rounds that tried a file again. */
@@ -4218,6 +4245,8 @@ async function resolveThrough(
     }
     reserve?.waits(true)
     for (;;) {
+      // It may have opened before anyone waited for it.
+      if (opensLate()) return { list: before }
       // The reserve read the next one while the play was busy.
       const newest = reserve?.newest
       if (newest && newest !== before && opensHigh(newest))
@@ -4229,8 +4258,8 @@ async function resolveThrough(
       const account = awaited(before)
       const slow = late.next()
       const isComing = !isReleased && (list || account)
-      const holds = reserve?.opensHigh || openable(before, true)
-      if (!isComing && !slow && !links && !holds) {
+      const isHeld = reserve?.opensHigh() || openable(before, true)
+      if (!isComing && !slow && !links && !isHeld) {
         // Nothing else comes: what had to wait for it has its turn.
         isQuiet = true
         const list = [before, ...waiting].find((one) => openable(one, true))
@@ -4277,6 +4306,7 @@ async function resolveThrough(
           looks.has(file) &&
           !triedOf(list).has(playbackFile(file)) &&
           isUntold(file, list.waysOf(file)),
+        { isHers, holds, isNoBetter },
       )
     : undefined
   /** Opens one of the lower files of `list`, apart from what goes on. */
@@ -4401,11 +4431,18 @@ async function resolveThrough(
       if (!candidates) continue
       // Nothing better is left to open: no file opens twice.
       const mayBring = more !== undefined && !time.release.aborted
-      const isLow = !candidates.leads.some(
+      const higher = candidates.leads.filter(
         (file) => isHighIn(found, file) && (mayBring || found.playsNow(file)),
       )
+      const isLow = !higher.length
+      /** All that is higher is known to be in another language, which holds none in
+       * hers. */
+      const isHersLeft = () =>
+        higher.every(isAnother) &&
+        !late.has((slow) => isBetter(slow) && !isAnother(slow)) &&
+        !reserve?.opensHigh((file) => !isAnother(file))
       // An HD that a later list brought still goes first.
-      if (reserve?.opened && isLow)
+      if (reserve?.opened && (isLow || (reserve.opensHers && isHersLeft())))
         return won((await reserve.last()) ?? reserve.opened)
       const [lead] = candidates.leads
       if (lead && !isAsked(lead, options)) reserve?.begins()
@@ -4458,7 +4495,17 @@ async function resolveThrough(
                 downloads,
                 unheld: reserve?.unheld,
                 takesNone,
-                takes: reserve?.takes,
+                takes:
+                  reserve &&
+                  ((id) => {
+                    const file = found.compatible.find(
+                      (one) => playbackFile(one) === id,
+                    )
+                    // What is ready in hers opens beside one in another language.
+                    if (file && isAnother(file) && hasHersBelow(found))
+                      reserve.begins()
+                    return reserve.takes(id)
+                  }),
                 others,
                 isEarly: (file, fetches) => {
                   const hasMore = later.resume !== undefined
@@ -4471,8 +4518,7 @@ async function resolveThrough(
                   reserve?.isFull === true ||
                   (reserve?.isOpening === true && !found.playsNow(file)) ||
                   (!isHighIn(found, file) &&
-                    (late.has(opensBetter) ||
-                      reserve?.opensHigh === true ||
+                    (opensBetter(file) ||
                       (!time.release.aborted &&
                         !candidates.leads.includes(file)))),
                 // What ends here is not the end of the play: the loop says it.
@@ -4482,6 +4528,7 @@ async function resolveThrough(
               }),
             ).work
           : open(given, asked, { downloads })
+      const turnOver = new AbortController()
       const work = options.preparationWidth
         ? resolve(candidates, options)
         : unlessReady(candidates, options, ranked, resolve)
@@ -4491,9 +4538,10 @@ async function resolveThrough(
           reserve?.plays.promise,
           // Nothing higher is left: what opens first plays.
           isLow ? reserve?.low.promise : undefined,
+          reserve?.opensHersOnce(isHersLeft, turnOver.signal),
         ]),
         (error) => serial && addless.has(error.client),
-      )
+      ).finally(() => turnOver.abort())
       if ('result' in end) {
         const { result } = end
         if ('ready' in result) {
@@ -4673,7 +4721,7 @@ class Reserve {
   readonly unheld = new Set<string>()
   readonly #opening = new Map<
     string,
-    { since: number; isHigh: boolean; adds: boolean }
+    { file: Candidate; since: number; isHigh: boolean; adds: boolean }
   >()
   /** What the play itself is opening now. */
   readonly #busy = new Map<string, number>()
@@ -4681,6 +4729,7 @@ class Reserve {
   readonly #files = new Map<Resolved, string>()
   #changed = Promise.withResolvers<void>()
   #opened: Resolved | undefined
+  #openedFile: Candidate | undefined
   #isHigh = false
   /** Another list may still come. */
   #isComing = false
@@ -4708,12 +4757,32 @@ class Reserve {
       list: RankedCandidates,
       file: Candidate,
     ) => boolean,
+    /** Whether the file is known to be in her language, and whether a higher one goes
+     * before it. */
+    private readonly languages: {
+      isHers: (file: Candidate) => boolean
+      holds: (high: Candidate, file: Candidate) => boolean
+      isNoBetter: (high: Candidate, file: Candidate) => boolean
+    },
   ) {
     void this.#run()
   }
   /** The file that opened, which waits for the end of the search. */
   get opened() {
     return this.#opened
+  }
+  /** Whether that one is known to be in her language. */
+  get opensHers() {
+    return !!this.#openedFile && this.languages.isHers(this.#openedFile)
+  }
+  /** That one, once `isLeft` and it is in her language: what is above it may turn out
+   * to be in another one only when it is read. Never after `over`. */
+  async opensHersOnce(isLeft: () => boolean, over: AbortSignal) {
+    while (!over.aborted && !this.#isOver) {
+      if (this.#opened && this.opensHers && isLeft()) return this.#opened
+      await this.#changed.promise
+    }
+    return new Promise<never>(() => {})
   }
   /** Whether the play asked for `file` before an account said that it has it. */
   isLate(list: RankedCandidates, file: Candidate) {
@@ -4725,9 +4794,12 @@ class Reserve {
       isReadyIn(list, file)
     )
   }
-  /** Whether it opens one with the height that a play starts at. */
-  get opensHigh() {
-    return [...this.#opening.values()].some(({ isHigh }) => isHigh)
+  /** Whether it opens one with the height that a play starts at, among those that
+   * count. */
+  opensHigh(counts: (file: Candidate) => boolean = () => true) {
+    return [...this.#opening.values()].some(
+      ({ isHigh, file }) => isHigh && counts(file),
+    )
   }
   get isOpening() {
     return this.#opening.size > 0
@@ -4812,7 +4884,10 @@ class Reserve {
     while (!this.#isOver && !signal.aborted) {
       const next = this.#next()
       // With nothing else left, one that is ready at the height still goes first.
-      const isBetter = !this.#isHigh && (next || this.#beganHigh())
+      const opened = this.#openedFile
+      const isNext =
+        next && !(opened && this.languages.isNoBetter(next.file, opened))
+      const isBetter = !this.#isHigh && (isNext || this.#beganHigh(opened))
       if (this.#opened && this.#isLast && !isBetter) break
       if (next) this.#begin(next)
       else if (this.#isLast && !this.#opening.size && !this.#isPending) break
@@ -4878,9 +4953,13 @@ class Reserve {
     const now = Date.now()
     return [...this.#busy.values()].every((since) => now - since >= SILENCE_MS)
   }
-  #beganHigh() {
+  /** Whether a higher one that just began goes before `file`. */
+  #beganHigh(file: Candidate | undefined) {
     return [...this.#opening.values()].some(
-      ({ isHigh, since }) => isHigh && Date.now() - since < RESERVE_SHARE_MS,
+      ({ isHigh, since, file: high }) =>
+        isHigh &&
+        Date.now() - since < RESERVE_SHARE_MS &&
+        !(file && !this.languages.holds(high, file)),
     )
   }
   #next(): ToOpen | undefined {
@@ -4891,14 +4970,17 @@ class Reserve {
     const recent = opening.filter(
       ([, { since }]) => now - since < RESERVE_SHARE_MS,
     )
-    if (recent.some(([, { isHigh }]) => isHigh)) return undefined
     // None gives its place: what was read of it would be read again.
     if (opening.length >= MOST_IN_RESERVE || this.isFull) return undefined
     for (const list of this.#lists)
       for (const file of list.compatible)
         // One lower that just began holds back no better one.
         if (
-          (!recent.length || isHighIn(list, file)) &&
+          recent.every(([, one]) =>
+            one.isHigh
+              ? !this.languages.holds(one.file, file)
+              : isHighIn(list, file),
+          ) &&
           this.#mayOpen(list, file)
         )
           return { list, file }
@@ -5005,7 +5087,7 @@ class Reserve {
     this.#tried.add(id)
     const { work, failed, unspoken } = this.open(list, file, adds)
     const isHigh = isHighIn(list, file)
-    const one = { since: Date.now(), isHigh, adds }
+    const one = { file, since: Date.now(), isHigh, adds }
     this.#opening.set(id, one)
     void work
       .then(
@@ -5014,6 +5096,7 @@ class Reserve {
           if (this.setsAside(opened)) return
           if (this.#opened && !isHigh) return
           this.#opened = opened
+          this.#openedFile = file
           this.#files.set(opened, id)
           this.#isHigh = isHigh
           this.low.resolve(opened)

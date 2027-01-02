@@ -1,6 +1,6 @@
 // A thread of its own, which its test can end when nothing runs in it any more.
 import { fileURLToPath } from 'node:url'
-import { parentPort } from 'node:worker_threads'
+import { parentPort, workerData } from 'node:worker_threads'
 import { runnerImport } from 'vite'
 
 // The timers of a play do not keep a thread alive by themselves, as a server does.
@@ -10,5 +10,10 @@ const { module } = await runnerImport<typeof import('./real-clock-play')>(
   { configFile: false, logLevel: 'silent' },
 )
 parentPort!.postMessage('began')
-parentPort!.postMessage(await module.playAll())
+const plays = {
+  all: module.playAll,
+  unread: () => module.playUnread(false),
+  disagrees: () => module.playUnread(true),
+}
+parentPort!.postMessage(await plays[workerData as keyof typeof plays]())
 clearInterval(alive)
