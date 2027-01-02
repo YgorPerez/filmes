@@ -24,6 +24,7 @@ import {
 } from './direct-tracks'
 import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
+import { seekPublications, withPublications } from './publications/proof'
 import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
 import {
@@ -447,6 +448,7 @@ export async function discoverUntil(
   )
   const mapping = episodeMapping(media)
   if (!mapping) return primary
+  seekPublications(media, mapping)
   const mapped = { ...media, ...mapping.provider }
   const alternate = () => {
     signal.throwIfAborted()
@@ -603,9 +605,8 @@ async function discoverListing(
         const count = reply.value.length
         if (!count) empty++
         files.observe(reply.value)
-        reply.value = matchedFiles(media, reply.value, mapping).filter(
-          files.matches,
-        )
+        const listed = withPublications(media, reply.value, mapping)
+        reply.value = matchedFiles(media, listed, mapping).filter(files.matches)
         counts[i] = {
           ...counts[i],
           ...rows,

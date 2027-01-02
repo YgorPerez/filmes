@@ -185,6 +185,10 @@ Um início entra na conta uns 5 minutos depois do último relatório dele. O som
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.
 
+## Datas de publicação (#6362)
+
+Quando saíram os torrents dos episódios ambíguos fica em `FILMES_PUBLICATIONS` (na imagem, `/data/publications.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor perguntar de novo. Guarda até 5 mil torrents, sem Pessoa nem Casa. Para desligar uma fonte, ponha o nome dela em `FILMES_PUBLICATIONS_OFF` (`nyaa`, `animetosho`, ou os dois com vírgula); o que ela já respondeu continua valendo. Uma recusa sai no log como `outside: <fonte> publications: <motivo>`.
+
 ## Tempo das Legendas de cada arquivo (#5463)
 
 O tempo que uma referência forte confirmou para uma Legenda num arquivo, e os tempos das falas do próprio arquivo, ficam na tabela `file_times` do `subtitles.sqlite`, ao lado do `users.sqlite`. Não é dado de usuário: não diz pessoa, Casa, título nem dia. Não tem backup nem prazo, porque um arquivo não muda e, perdido, o tempo se aprende de novo. Guarda 10 mil arquivos (uns 6 KB cada), com até 60 Legendas em cada um; os primeiros aprendidos saem primeiro. Para esquecer um arquivo com tempo errado, apague a linha dele (`file` é `<hash>-<tamanho>`).

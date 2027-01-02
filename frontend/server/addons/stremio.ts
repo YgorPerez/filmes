@@ -20,7 +20,12 @@ export type Media = {
   film: string
   season?: unknown
   episode?: unknown
-  catalogEpisode?: { episode: string; airDate?: string }
+  /** `previousAirDate`: when the episode before it in the season aired. */
+  catalogEpisode?: {
+    episode: string
+    airDate?: string
+    previousAirDate?: string
+  }
   from: number
   quality?: number
 }
@@ -52,6 +57,9 @@ export type Stream = {
   /** A mapped episode must never fall back to another file by position. */
   exactFilename?: true
   catalogEpisode?: Media['catalogEpisode']
+  /** The episode an ambiguous name was proved to be by its publication
+   * (`publications/proof.ts`); `release` then says it too. */
+  publishedAs?: string
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import {
@@ -19,7 +20,7 @@ import {
   cdn,
   lower,
 } from '../../test/direct-http'
-import { expect, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -28,6 +29,10 @@ import { stremioAddon } from '../../server/addons/stremio'
 import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
 import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
+import {
+  closePublications,
+  keepReleases,
+} from '../../server/publications/store'
 import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
 import { tvOrigin, tvOwner } from '../../test/finder'
@@ -1538,5 +1543,77 @@ test.each([
         expect.objectContaining({ matched: 2, selected: 1 }),
       ]),
     })
+  },
+)
+
+test.each([
+  ['site', 'a'],
+  ['device', 'c'],
+] as const)(
+  'the week of Final Declaration proves an untitled S02E13 on %s',
+  async (client, letter) => {
+    const fixture = useFixture()
+    onTestFinished(closePublications)
+    {
+      using db = new DatabaseSync(fixture.database)
+      db.exec(`
+        INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+        INSERT INTO episodios VALUES
+          ('tt54016007','tt7441658',5,12,'Before It',2026,24),
+          ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+      `)
+    }
+    const days = { tt54016007: '2026-12-19', tt54016008: '2026-12-26' }
+    const name = (episode: number) =>
+      `[G] Black Clover - S02E${episode} [Japanese].mkv`
+    const { site, device } = await casa(fixture, [], {
+      held: [
+        [
+          letter,
+          {
+            name: name(13),
+            filename: name(13),
+            filenames: [name(13)],
+            language: 'ja',
+            alone: true,
+          },
+        ],
+      ],
+    })
+    {
+      using db = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS respostas (fonte, chave, corpo, obtido_em, expira_em, PRIMARY KEY (fonte, chave))',
+      )
+      db.prepare(
+        "INSERT INTO respostas VALUES ('tmdb','calendar-tt7441658-5',?,'2026-11-01','2027-05-01')",
+      ).run(JSON.stringify(days))
+    }
+    const ask = {
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      requestedAudio: 'ja',
+      capabilities: reader,
+    }
+    const play = () => (client === 'site' ? site(ask) : device(ask))
+    expect(await play()).not.toHaveProperty('url')
+    const published = (by: string, episode: number, date: string) => ({
+      source: 'animetosho' as const,
+      hash: hashOf(by),
+      title: name(episode),
+      published: Date.parse(date),
+      size: null,
+      files: 1,
+    })
+    keepReleases('animetosho black clover s02e13', [
+      published(letter, 13, days.tt54016008),
+      published('b', 12, days.tt54016007),
+    ])
+    const played = await play()
+    expect(played.status).toBe(200)
+    expect(JSON.stringify(played)).toContain(
+      '[G] Black Clover - S02E13 tt54016008 [Japanese].mkv',
+    )
   },
 )

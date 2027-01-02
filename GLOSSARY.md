@@ -462,6 +462,10 @@ Quanto tempo o conversor do debrid levou para dar o primeiro trecho de um filme 
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando a reprodução de qualquer cliente (o app no celular e na TV, o site, a página da TV e o Chromecast) abre um arquivo de um Serviço de debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do Real-Debrid, quando é ele que abre. O que o cliente diz das faixas não entra (#5010). O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
 
+**Data de publicação** [publication, `PublishedRelease`, `published`]:
+O momento em que um torrent apareceu no Nyaa ou no AnimeTosho. Com o grupo e o número de arquivos, prova qual de dois episódios é um `S02E13` sem título [`publishedAs`] (#6362). Não é a data em que o episódio foi ao ar [`airDate`].
+_Evitar_: lançamento (é a lista Lançamentos), estreia
+
 **Idioma não declarado** [unstated language, `unstatedAudio`, `isUnstated`]:
 O de uma Fonte de reprodução cujo anúncio não diz idioma nenhum, quando o título não é em inglês e o pedido também não. Só as Faixas do arquivo dizem qual é, e o servidor as lê antes de tocar. Até lá, a fonte vem depois das que declaram o idioma pedido na mesma qualidade, e antes das de qualidade menor. Num título em inglês, ou de idioma original desconhecido, o mesmo anúncio conta como inglês, por suposição [`assumedAudio`] (#3778).
 

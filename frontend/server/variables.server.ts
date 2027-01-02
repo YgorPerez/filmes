@@ -16,6 +16,7 @@ import {
 import { createEnv } from '@t3-oss/env-core'
 import { Schema } from 'effect'
 import { addonAddress } from './addons/address'
+import { SOURCES as PUBLICATION_SOURCES } from './publications/store'
 
 /** A variable that, when it is there, is `shape`. The words are ours: Effect's own would say the value. */
 const variable = (shape: string, fits: (value: string) => boolean) =>
@@ -98,6 +99,14 @@ export const VARIABLES = {
     'on or off',
     (value) => value === 'on' || value === 'off',
   ),
+  /** The sources of publication dates that are off (#6362). */
+  FILMES_PUBLICATIONS_OFF: variable(
+    `a comma list of ${PUBLICATION_SOURCES.join(', ')}`,
+    (value) =>
+      value
+        .split(',')
+        .every((name) => PUBLICATION_SOURCES.some((s) => s === name.trim())),
+  ),
   FILMES_VAPID_CHAVE: pushKey,
 
   // Files and folders. One that is not there yet is made, or `/saude` says so.
@@ -110,6 +119,7 @@ export const VARIABLES = {
   FILMES_MARKERS_DB: text,
   FILMES_CHECK_ENTRIES: text,
   FILMES_FILE_TRACKS: text,
+  FILMES_PUBLICATIONS: text,
   FILMES_PLAYBACK_STAGES: text,
   FILMES_TV_CODES: text,
 

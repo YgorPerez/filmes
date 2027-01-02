@@ -246,3 +246,14 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Dá conta o torrent que, na última medida de pelo menos 4 segundos, mandou do arquivo 25% mais do que a média do filme, a mesma folga do #5442. Se deixa de mandar, valem os 8 segundos. Sem a duração do filme ou o tamanho do arquivo, também.
   - Os 15 segundos valem para uma parada só e para várias curtas somadas em 30 segundos. Continuam iguais a espera depois de um pulo, a volta de uma troca por qualidade e a troca por lentidão (#4998), que só entra com uma fonte que prova que dá conta.
   - No site nada muda: ele só deixa a fonte depois de 15 segundos sem dados, e antes disso só troca por outra que já toca.
+- **A semana de publicação decide um `S02E13` sem título.** Decisão do Dono de 2027-01-02 (#6362, pesquisa no #6356). Um nome que serve a dois episódios vale como o mais novo quando passa nas três condições: o torrent tem um arquivo só; saiu de 1 dia antes a 7 dias depois de o episódio ir ao ar; e o mesmo grupo publicou o episódio anterior na semana dele. O arquivo aceito vale como qualquer outro: toca sozinho e fica no lugar de sempre na ordem. Sem uma das três, é recusado, como antes. As datas vêm do Nyaa e do AnimeTosho.
+  - O risco que o Dono aceitou: na amostra de 615 nomes de 19 títulos, 347 eram do episódio antigo, e nenhum passou. Só 39 desses eram arquivos únicos com data, então a taxa real de erro pode chegar a uns 8%.
+  - O pedido do episódio antigo nunca usa a data. Um pacote, um arquivo sem data e um nome que contradiz o episódio (outro número, outro ano, uma faixa) também são recusados.
+  - Do agente, da mesma data:
+    - A semana conta em dias UTC inteiros. O dia antes cobre o fuso do Japão e quem publica cedo. Se as duas fontes conhecem o torrent, as duas datas têm de caber.
+    - O grupo é o `[Grupo]` do começo ou o `-GRUPO` do fim, sem diferença de maiúsculas nem pontuação. Sem grupo, nada se prova.
+    - O episódio anterior é o de número anterior na mesma temporada, na semana em que ele mesmo foi ao ar: uma semana sem episódio não atrapalha. O primeiro episódio de uma temporada não tem anterior e fica recusado.
+    - O Nyaa não diz quantos arquivos há. Sem o AnimeTosho, o arquivo é único se o tamanho do torrent é o dele, até onde vai o arredondamento do Nyaa.
+    - O começo nunca espera uma data. O primeiro play do episódio sai como saía antes e faz a pergunta; o próximo, de qualquer Casa, já usa a resposta.
+    - Só um episódio ambíguo faz perguntar, e com a data dele e a do anterior no Catálogo. Vai um pedido por vez a cada fonte, com 6 segundos entre eles. Uma falha deixa a fonte parada por 15 minutos, o dobro a cada falha seguida, até 1 dia. Uma fonte parada não muda a outra.
+    - O arquivo aceito leva o identificador do episódio no nome que o Finder guarda dele, e por isso a Legenda é a do episódio novo.

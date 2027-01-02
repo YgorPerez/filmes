@@ -2912,9 +2912,12 @@ async function selectedEpisode(
     console.error('engine: episode lookup:', show.output.error.code)
     return
   }
-  return unambiguousEpisodes(show.output.episodes).find(
-    (e) => e.season === season && e.number === episode,
-  )
+  const numbered = unambiguousEpisodes(show.output.episodes)
+  const at = (number: number) =>
+    numbered.find((e) => e.season === season && e.number === number)
+  const selected = at(Number(episode))
+  const previousAirDate = at(Number(episode) - 1)?.airDate
+  return selected && { ...selected, previousAirDate }
 }
 
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
@@ -2922,8 +2925,8 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
   const selected = await selectedEpisode(engine, request)
   if (!selected) return false
   if (episodeMapping(request)) {
-    const { episode, airDate } = selected
-    request.catalogEpisode = { episode, airDate }
+    const { episode, airDate, previousAirDate } = selected
+    request.catalogEpisode = { episode, airDate, previousAirDate }
   }
   return true
 }
