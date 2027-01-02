@@ -1277,7 +1277,10 @@ it('a film goes on in the ready 1080p too, without five seconds for the 4K', asy
   files[1]!.resolution = 2160
   const late = Promise.withResolvers<void>()
   holds.set(B!, late.promise)
-  const { player, files: shown } = await open()
+  const { player, files: shown } = await open({
+    ...film,
+    profile: episode.profile,
+  })
   await act(async () => void player().play(1, true))
   await pass()
   expect(shown()[0]).toBe(C)

@@ -1280,7 +1280,7 @@ test('a ready 1080p plays on the TV without waiting for the silent 4K', async ()
   await stage.close()
 })
 
-test('an episode on Cast plays the ready 1080p at its place without waiting for the silent 4K', async () => {
+test('an episode on Cast, which has no 4K, plays the 1080p at its place and stays in it', async () => {
   const { link, writes } = await baseline(true, 'uhd', 4, {
     episodeId: 'tt9000601',
     season: 1,

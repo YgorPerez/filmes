@@ -246,3 +246,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Dá conta o torrent que, na última medida de pelo menos 4 segundos, mandou do arquivo 25% mais do que a média do filme, a mesma folga do #5442. Se deixa de mandar, valem os 8 segundos. Sem a duração do filme ou o tamanho do arquivo, também.
   - Os 15 segundos valem para uma parada só e para várias curtas somadas em 30 segundos. Continuam iguais a espera depois de um pulo, a volta de uma troca por qualidade e a troca por lentidão (#4998), que só entra com uma fonte que prova que dá conta.
   - No site nada muda: ele só deixa a fonte depois de 15 segundos sem dados, e antes disso só troca por outra que já toca.
+- **Um 1080p pronto começa sem esperar o 4K, no site e no navegador da TV.** Vale do debrid ou de um link direto, em filme e episódio, também para continuar depois de uma falha. Aplica a regra da spec #6240 e emenda a espera de cinco segundos do #2499: ela só continua para um arquivo abaixo de 1080p, ou abaixo do limite da reprodução. O 4K que chega depois não reinicia nada. A regra é a mesma do app (`packages/finder/start-rule.ts`). O Chromecast não toca 4K, e nele nada muda. Do agente, 2027-01-02 (#6248):
+  - Num episódio, o arquivo que abriu e ainda não mostrou movimento tem 1 segundo antes de dar lugar ao 1080p pronto ao lado. Numa TV que demora mais do que isso para o primeiro quadro, o 1080p entra no mesmo ponto. A troca é uma só, mesmo que o 4K ande depois.
+  - Num episódio, o 1080p é pedido junto com um 4K na recuperação, sem esperar 3 segundos.
+  - Num filme, um arquivo pronto abaixo de 1080p só espera por um que esteja à frente dele na ordem.
+  - Um 1080p em outro idioma ainda espera um arquivo melhor no idioma dela.
+  - Numa rede com franquia, o site não abre ao lado um arquivo maior que o que já está abrindo.
