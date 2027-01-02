@@ -65,6 +65,18 @@ export function atLastHeight<
   return there
 }
 
+/** The files with those at the last height first. It is a preference that nobody
+ * stated: the others stay, and play when none of these is ready (#6242). */
+export function lastHeightFirst<
+  T extends Parameters<typeof atLastHeight>[0][number],
+>(files: T[], asked: Asked, holds?: (file: T) => boolean) {
+  const there = atLastHeight(files, asked, holds)
+  // The file that she picked is no preference.
+  if (asked.pickedFile) return there
+  const those = new Set(there)
+  return [...those, ...files.filter((file) => !those.has(file))]
+}
+
 /** The most entries read for one choice by the last height. */
 const MOST_READ = 3
 /** The time for all of them. After it the list of the account is believed. */
@@ -76,12 +88,17 @@ const READ_MS = 1500
  * which ones the choice goes by, with what is known so far. */
 export async function heldFiles<T extends Parameters<typeof playbackFile>[0]>(
   choose: (holds: (file: T) => boolean) => void,
-  read: (file: T) => Promise<boolean>,
+  read: (file: T, signal: AbortSignal) => Promise<boolean>,
 ) {
   const known = new Map<string, boolean>()
   const said = (file: T) => known.get(playbackFile(file)) ?? true
   const { promise: over, resolve } = Promise.withResolvers<true>()
-  const timer = setTimeout(() => resolve(true), READ_MS)
+  // Whoever opens the file then asks anew: the look that hung is no answer.
+  const stop = new AbortController()
+  const timer = setTimeout(() => {
+    resolve(true)
+    stop.abort(new DOMException('Looked too long', 'TimeoutError'))
+  }, READ_MS)
   while (known.size < MOST_READ) {
     const asked = new Map<string, T>()
     choose((file) => {
@@ -93,7 +110,7 @@ export async function heldFiles<T extends Parameters<typeof playbackFile>[0]>(
     if (!asked.size) break
     await Promise.all(
       [...asked].map(async ([id, file]) =>
-        known.set(id, await Promise.race([read(file), over])),
+        known.set(id, await Promise.race([read(file, stop.signal), over])),
       ),
     )
   }

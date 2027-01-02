@@ -1,5 +1,10 @@
 import { DatabaseSync } from 'node:sqlite'
-import { audioTrack, matroska, videoTrack } from '../../test/matroska'
+import {
+  audioTrack,
+  hevcSetup,
+  matroska,
+  videoTrack,
+} from '../../test/matroska'
 import {
   names,
   link,
@@ -19,7 +24,7 @@ import {
   cdn,
   lower,
 } from '../../test/direct-http'
-import { expect, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -28,8 +33,9 @@ import { stremioAddon } from '../../server/addons/stremio'
 import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
 import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
-import { playbackFile } from '../../server/playback-file'
-import { forgetAddonAnswers } from '../../server/sources'
+import { playbackFile, tracksFile } from '../../server/playback-file'
+import { closeFileTracks, recordTracks } from '../../server/file-tracks'
+import { forgetAddonAnswers, PATIENCE_MS } from '../../server/sources'
 import { tvOrigin, tvOwner } from '../../test/finder'
 import * as owners from './owners'
 import { serveVideo } from './video-proxy'
@@ -1522,3 +1528,445 @@ test.each([
     })
   },
 )
+
+test('without debrid an HD reply during a failed probe beats 720p from the first list (#6242)', async () => {
+  const late = Promise.withResolvers<void>()
+  const original = (path: string, name: string) =>
+    link(path, { name, title: 'Filme Portuguese H264 AAC', filename: path })
+  const { device, asked } = await casa(
+    useFixture(),
+    [original('dead.mp4', '1080p'), original('low.mp4', '720p')],
+    {
+      probe: ({ url }) => {
+        if (url !== at('dead.mp4')) return video()
+        late.resolve()
+        return found({ status: 404 })
+      },
+    },
+  )
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+    await late.promise
+    return Response.json({ streams: [original('hd.mp4', '1080p')] })
+  })
+  expect(
+    await device({
+      play: 'late-hd-original',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264'],
+        audio: ['AAC'],
+        nativeContainers: ['mp4'],
+      },
+    }),
+  ).toMatchObject({ url: at('hd.mp4') })
+  expect(asked.map(({ url }) => url)).toEqual([at('dead.mp4'), at('hd.mp4')])
+})
+
+test('without debrid a late original HD link cancels a silent UHD probe (#6242)', async () => {
+  vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+  const started = Promise.withResolvers<void>()
+  const silent = Promise.withResolvers<Response>()
+  let pending: AbortSignal | undefined
+  const original = (path: string, name: string) =>
+    link(path, { name, title: 'Filme Portuguese H264 AAC', filename: path })
+  const { device, asked } = await casa(
+    useFixture(),
+    [original('uhd.mkv', '2160p')],
+    {
+      probe: ({ url, method }, signal) => {
+        if (url === at('uhd.mkv')) {
+          pending = signal
+          started.resolve()
+          return silent.promise
+        }
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language: 'por' }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    },
+  )
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+    await started.promise
+    return Response.json({ streams: [original('hd.mkv', '1080p')] })
+  })
+  const playing = device({
+    play: 'late-hd-width-two',
+    audio: 'original',
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+    },
+  })
+  await started.promise
+  for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+  const cancelled = pending?.aborted
+  silent.resolve(found({ status: 404 }))
+  expect(await playing).toMatchObject({ url: at('hd.mkv') })
+  expect(cancelled).toBe(true)
+  expect(
+    asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+  ).toEqual([at('uhd.mkv'), at('hd.mkv')])
+})
+
+test.each([true, false])(
+  'without debrid a complete UHD listing still races the other numbering (catalog first: %s) (#6242)',
+  async (catalog) => {
+    vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+    const fixture = useFixture()
+    using db = new DatabaseSync(fixture.database)
+    db.exec(`
+    INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+    INSERT INTO idiomas_originais VALUES ('original-ja','tt7441658','Q5287','ja','japonês','Wikidata','2026-11-20');
+  `)
+    const silent = Promise.withResolvers<Response>()
+    let pending: AbortSignal | undefined
+    const { device, asked } = await casa(fixture, [], {
+      probe: ({ url, method }, signal) => {
+        if (url === at('uhd.mkv')) {
+          pending = signal
+          return silent.promise
+        }
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language: 'ja' }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const primary = Promise.withResolvers<Response>()
+    const alternate = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    const serve = fetch
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(input)
+      if (url.host !== 'torrentio.test') return serve(input, init)
+      started.resolve()
+      return decodeURIComponent(url.pathname).includes(':5:13')
+        ? primary.promise
+        : alternate.promise
+    })
+    const answer = (canonical: boolean, hd: boolean) => {
+      const name = canonical
+        ? 'Black Clover S05E13 Final Declaration.mkv'
+        : 'Black Clover S02E13 Final Declaration 183.mkv'
+      const provider = canonical ? primary : alternate
+      provider.resolve(
+        Response.json({
+          streams: [
+            link(hd ? 'hd.mkv' : 'uhd.mkv', {
+              name: hd ? '1080p Japanese' : '2160p Japanese',
+              title: name,
+              filename: name,
+            }),
+          ],
+        }),
+      )
+    }
+    const playing = device({
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      play: 'episode-width-' + String(catalog),
+      requestedAudio: 'ja',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264'],
+        audio: ['AAC'],
+        nativeContainers: ['mkv'],
+      },
+    })
+    await started.promise
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    answer(catalog, false)
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    expect(pending).toBeDefined()
+    answer(!catalog, true)
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    const cancelled = pending?.aborted
+    silent.resolve(found({ status: 404 }))
+    expect(await playing).toMatchObject({ url: at('hd.mkv') })
+    expect(cancelled).toBe(true)
+    expect(
+      asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+    ).toEqual([at('uhd.mkv'), at('hd.mkv')])
+  },
+)
+
+test.each([
+  'original',
+  'initial',
+  'deep',
+  'initial-deep',
+  'supported-deep',
+  'other-audio',
+  'unsupported',
+  'serial',
+  'low',
+  'blocked',
+])(
+  'without debrid an HD torrent races a silent UHD link (%s) (#6242)',
+  async (mode) => {
+    vi.stubEnv('FILMES_PREPARATION_WIDTH', mode === 'serial' ? '1' : '2')
+    const started = Promise.withResolvers<void>()
+    const silent = Promise.withResolvers<Response>()
+    let pending: AbortSignal | undefined
+    const initial = mode.startsWith('initial')
+    const wins = ['original', 'initial', 'serial', 'supported-deep'].includes(
+      mode,
+    )
+    const peer = {
+      ...torrent('b', mode === 'low' ? '720p' : '1080p'),
+      title:
+        mode === 'other-audio'
+          ? 'Filme English H264 AAC'
+          : mode.endsWith('deep')
+            ? 'Filme Portuguese x265 10bit AAC'
+            : 'Filme Portuguese H264 AAC',
+    }
+    const { device, asked } = await casa(
+      useFixture(),
+      [
+        link('uhd.mkv', {
+          name: '2160p',
+          title: 'Filme Portuguese H264 AAC',
+          filename: 'uhd.mkv',
+        }),
+        ...(initial ? [peer] : []),
+      ],
+      {
+        probe: ({ method }, signal) => {
+          if (method === 'HEAD') {
+            pending = signal
+            started.resolve()
+            return silent.promise
+          }
+          return new Response(
+            matroska([
+              videoTrack('V_MPEG4/ISO/AVC', 3840, 2160),
+              audioTrack({ codec: 'A_AAC', language: 'por' }),
+            ]),
+            { headers: { 'content-type': 'video/x-matroska' } },
+          )
+        },
+      },
+    )
+    const serve = fetch
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+      if (!initial) await started.promise
+      return Response.json({ streams: initial ? [] : [peer] })
+    })
+    const playing = device({
+      play: 'late-peer-' + mode,
+      failedFiles:
+        mode === 'blocked'
+          ? [playbackFile({ hash: hashOf('b'), index: 0 })]
+          : [],
+      torrents: mode !== 'unsupported',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264', 'HEVC'],
+        tenBits: mode === 'supported-deep' ? ['HEVC'] : [],
+        audio: ['AAC'],
+        nativeContainers: ['mkv'],
+      },
+    })
+    await Promise.race([started.promise, playing])
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    const cancelled = pending?.aborted
+    const finished = await Promise.race([
+      playing.then(() => true),
+      new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
+    ])
+    silent.resolve(
+      new Response(null, { headers: { 'content-type': 'video/x-matroska' } }),
+    )
+    const result = await playing
+    expect(finished).toBe(wins)
+    expect(cancelled).toBe(pending ? wins : undefined)
+    expect(result).toMatchObject(
+      wins
+        ? { status: 200, torrent: { infoHash: hashOf('b') } }
+        : {
+            url: at('uhd.mkv'),
+            ...(mode.endsWith('deep') ? { remaining: 0 } : {}),
+          },
+    )
+    expect(
+      asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+    ).toEqual(pending ? [at('uhd.mkv')] : [])
+  },
+)
+
+for (const initial of [true, false])
+  for (const only of [true, false]) {
+    test.each([
+      'guess',
+      'named',
+      'heard',
+      'wrong-track',
+      'link-original',
+      'link-dub',
+      'link-unknown',
+      'link-deep',
+      'link-deep-supported',
+      'link-deep-8bit',
+      'link-hidden-deep',
+    ])(
+      `an English original needs matching audio and a decoder (%s, initial ${initial}, acceptedAudio ${only}) (#6242)`,
+      async (mode) => {
+        vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+        const started = Promise.withResolvers<void>()
+        const silent = Promise.withResolvers<Response>()
+        let pending: AbortSignal | undefined
+        const direct = mode.startsWith('link-')
+        const deep = mode.includes('deep')
+        const title = mode.startsWith('link-deep')
+          ? 'Film English x265 10bit AAC'
+          : mode === 'named' || mode === 'wrong-track'
+            ? 'Film English H264 AAC'
+            : 'Film H264 AAC'
+        const other = direct
+          ? link('hd.mkv', { title, filename: 'hd.mkv' })
+          : { ...torrent('b'), title }
+        const fixture = useFixture()
+        // With a single original the language order needs no preliminary addon lookup.
+        if (only) {
+          using db = new DatabaseSync(fixture.database)
+          db.exec(
+            "DELETE FROM idiomas_originais WHERE filme_id='tt9055801' AND codigo='pt'",
+          )
+        }
+        const { device } = await casa(
+          fixture,
+          [
+            link('uhd.mkv', {
+              name: '2160p',
+              title: 'Film English H264 AAC',
+              filename: 'uhd.mkv',
+            }),
+            ...(initial ? [other] : []),
+          ],
+          {
+            probe: ({ url, method }, signal) => {
+              if (url === at('uhd.mkv') && method === 'HEAD') {
+                pending = signal
+                started.resolve()
+                return silent.promise
+              }
+              const language =
+                url === at('uhd.mkv') || mode === 'link-original' || deep
+                  ? 'eng'
+                  : 'spa'
+              return new Response(
+                method === 'HEAD'
+                  ? null
+                  : mode === 'link-unknown' && url === at('hd.mkv')
+                    ? new Uint8Array()
+                    : matroska([
+                        deep && url === at('hd.mkv')
+                          ? videoTrack(
+                              'V_MPEGH/ISO/HEVC',
+                              1920,
+                              1080,
+                              hevcSetup(mode === 'link-deep-8bit' ? 8 : 10),
+                            )
+                          : videoTrack('V_MPEG4/ISO/AVC', 3840, 2160),
+                        audioTrack({ codec: 'A_AAC', language }),
+                      ]),
+                { headers: { 'content-type': 'video/x-matroska' } },
+              )
+            },
+          },
+        )
+        onTestFinished(closeFileTracks)
+        if (mode === 'heard' || mode === 'wrong-track')
+          recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
+            source: 'header',
+            video: { codec: 'h264', width: 1920, height: 1080 },
+            audio: [
+              {
+                language: mode === 'heard' ? 'en' : 'es',
+                codec: 'aac',
+                channels: 2,
+                role: 'main',
+                default: true,
+              },
+            ],
+          })
+        const serve = fetch
+        vi.stubGlobal(
+          'fetch',
+          async (input: string | URL, init?: RequestInit) => {
+            if (new URL(input).host !== 'brazuca.test')
+              return serve(input, init)
+            if (!initial) await started.promise
+            return Response.json({ streams: initial ? [] : [other] })
+          },
+        )
+        const playing = device({
+          film: 'tt9055801',
+          audio: 'original',
+          play: 'evidence-' + mode + String(initial) + String(only),
+          ...(only ? { acceptedAudio: ['original'] } : {}),
+          capabilities: {
+            video: ['H.264', 'HEVC'],
+            tenBits: mode === 'link-deep-supported' ? ['HEVC'] : [],
+            skipUnplayable: only,
+            audio: ['AAC'],
+            nativeContainers: ['mkv'],
+          },
+        })
+        await Promise.race([started.promise, playing])
+        for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+        const finished = await Promise.race([
+          playing.then(() => true),
+          new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
+        ])
+        const aborted = pending?.aborted
+        silent.resolve(
+          new Response(null, {
+            headers: { 'content-type': 'video/x-matroska' },
+          }),
+        )
+        const result = await playing
+        const wins = [
+          'named',
+          'heard',
+          'link-original',
+          'link-deep-supported',
+          'link-deep-8bit',
+        ].includes(mode)
+        expect(finished).toBe(wins)
+        expect(aborted).toBe(pending ? wins : undefined)
+        expect(result).toMatchObject(
+          wins && !direct
+            ? { torrent: { infoHash: hashOf('b') } }
+            : {
+                url: at(wins ? 'hd.mkv' : 'uhd.mkv'),
+                ...(deep && !wins ? { remaining: 0 } : {}),
+              },
+        )
+      },
+    )
+  }

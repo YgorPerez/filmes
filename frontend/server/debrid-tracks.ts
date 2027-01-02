@@ -54,6 +54,8 @@ type Listed = StatedRelease & {
   audio: string[]
   /** The ones its tracks were found to have. */
   heard?: string[]
+  /** `audio` is only a guess. */
+  assumedAudio?: true
   /** Its listing says "Multi" or "Dual". */
   saysMulti?: boolean
   /** Its listing names no language, and it is no English for that. */
@@ -146,6 +148,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       routes: (file: F) => readonly DebridClient[]
       held: (file: F) => boolean
     },
+    /** One that the service has to download is not read in this request: no time
+     * of the search is over for it. */
+    private readonly fetches: (file: F) => boolean = () => false,
   ) {
     this.#files = ranked
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
@@ -225,10 +230,14 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether nobody is to read the unstated file any more. */
+  /** Whether nobody is to read the unstated file any more. One that is prepared
+   * plays only by what its tracks say, so the time of the play is its one limit
+   * (#6242). */
   #late(file: F): boolean {
     return (
+      this.asked.preparationWidth === undefined &&
       this.#toRead(file) &&
+      !this.fetches(file) &&
       (this.#reads >= MOST_READ ||
         this.search.enough.aborted ||
         this.search.over())
@@ -245,7 +254,65 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       !this.#behind.has(file) &&
       !this.#proven.has(file) &&
       !this.search.unread.has(playbackFile(file)) &&
+      !this.fetches(file) &&
       this.search.over()
+    )
+  }
+
+  /** Whether the play leaves the file out because the search ended before it: it
+   * plays only what is known to have the language. */
+  tooLate(file: F) {
+    return (
+      this.asked.requestedAudio !== undefined &&
+      (this.missed(file) ||
+        (this.asked.verifyOriginal === true && this.#late(file)))
+    )
+  }
+
+  /** Whether its tracks say that the play leaves it out: no other language was asked
+   * for. Where only proof will do, so does one that opened and nobody could tell, here
+   * or in the reserve. The order of the files and who opens them both ask this: one
+   * that stayed in the list and is refused each time would have no end. */
+  leftOut(file: F) {
+    return (
+      this.asked.requestedAudio !== undefined &&
+      (this.#behind.has(file) ||
+        (this.asked.verifyOriginal === true &&
+          this.#doubts(file) &&
+          this.search.unread.has(playbackFile(file))))
+    )
+  }
+
+  /** Leaves out again one that an earlier list, or play, read. */
+  leavesOut(file: F) {
+    observeCandidate(file, 'wrongLanguage')
+    return new ReconsiderFile<F>('other language')
+  }
+
+  /** Whether the file is known to be in none of her languages: its tracks were read,
+   * or its listing names another one. One that says nothing is not. */
+  speaksAnother(file: F) {
+    if (!this.#languages || this.#proven.has(file)) return false
+    // A slow one comes from an earlier list, and was read since.
+    const tracks = this.#yields(file) && tracksByFile([file]).get(file)
+    if (this.#behind.has(file) || (tracks && this.#heard(tracks) === 'lacks'))
+      return true
+    const said = this.#said(file)
+    return said.length > 0 && !speaksAny(said, this.#languages)
+  }
+
+  /** What is known of the file by its listing, which is no guess. */
+  #said(file: F) {
+    const isGuess = file.assumedAudio || file.saysMulti || isUnstated(file)
+    return linkAudio(file) ?? file.heard ?? (isGuess ? [] : file.audio)
+  }
+
+  /** Whether the file is known to have her language, by its tracks or by its
+   * listing. */
+  speaksHers(file: F) {
+    if (!this.#languages || this.#proven.has(file)) return true
+    return (
+      !this.speaksAnother(file) && speaksAny(this.#said(file), this.#languages)
     )
   }
 
@@ -334,21 +401,19 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       this.asked.requestedAudio === undefined
         ? files
         : files.filter((file) => {
-            if (
-              this.asked.verifyOriginal &&
-              (this.#unread.has(file) || this.#late(file))
-            ) {
-              observeCandidate(file, 'missedInspection')
-              return false
-            }
             if (lacks(file)) {
               observeCandidate(file, 'wrongLanguage')
               return false
             }
-            if (this.#forPeers.has(file)) return false
-            if (!this.missed(file)) return true
-            observeCandidate(file, 'missedInspection')
-            return false
+            if (
+              (this.asked.verifyOriginal && this.#unread.has(file)) ||
+              this.leftOut(file) ||
+              this.tooLate(file)
+            ) {
+              observeCandidate(file, 'missedInspection')
+              return false
+            }
+            return !this.#forPeers.has(file)
           })
     const sunk = sink(
       kept,
@@ -545,6 +610,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** When an unstated file that is opened to be read is given up: undefined once
    * the search is over, for what is left then is all there is. */
   limitOf(file: F) {
+    if (this.asked.preparationWidth !== undefined) return undefined
     if (!this.#toRead(file) || this.search.over()) return undefined
     const limit = this.search.limit()
     if (!this.#othersMay(file)) return limit
@@ -591,10 +657,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * have her language, and it would play all the same. */
   #reading(file: F) {
     if (!this.#doubts(file) || this.#behind.has(file)) return false
-    if (this.#unread.has(file) || this.#late(file)) return false
-    if (this.#reads >= MOST_READ) return false
+    if (this.#unread.has(file)) return false
+    if (this.asked.preparationWidth !== undefined) return true
+    if (this.#late(file) || this.#reads >= MOST_READ) return false
     return (
-      this.asked.preparationWidth !== undefined ||
       this.asked.requestedAudio !== undefined ||
       this.#othersMay(file) ||
       this.#givesWay(file)

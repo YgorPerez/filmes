@@ -30,6 +30,7 @@ export async function unlessStalled<A>(
   {
     ends,
     alternativeMs,
+    isWaiting,
     client,
     file,
     givesWay,
@@ -38,6 +39,8 @@ export async function unlessStalled<A>(
   }: {
     ends: number
     alternativeMs?: number
+    /** Whether it waits for what has a time of its own: it then has until the half. */
+    isWaiting?: () => boolean
     client: DebridClient
     /** Its id, by which a second silent one is told from it. */
     file: string
@@ -48,13 +51,19 @@ export async function unlessStalled<A>(
   },
   open: (signal: AbortSignal) => Promise<A>,
 ) {
-  const share = alternativeMs ?? (ends - Date.now()) / 2
+  const half = (ends - Date.now()) / 2
+  const share = alternativeMs ?? half
   if (alternativeMs === undefined && share < SILENCE_MS) return open(work)
   const stall = new AbortController()
   const over = Promise.withResolvers<never>()
   const opens = open(AbortSignal.any([work, stall.signal]))
-  const timer = setTimeout(() => {
+  let timer: ReturnType<typeof setTimeout>
+  const look = (isHalf: boolean) => {
     if (work.aborted) return
+    if (!isHalf && isWaiting?.()) {
+      timer = setTimeout(() => look(true), half - share)
+      return
+    }
     if (!givesWay()) return stays?.()
     // Starting a speculative alternative before SILENCE_MS is not evidence
     // of an account outage, even if two viewers do it at once.
@@ -68,7 +77,8 @@ export async function unlessStalled<A>(
     const stop = () => stall.abort(error)
     if (keeps) keeps({ opens, stop })
     else stop()
-  }, share)
+  }
+  timer = setTimeout(() => look(share >= half), share)
   try {
     return await Promise.race([opens, over.promise])
   } finally {

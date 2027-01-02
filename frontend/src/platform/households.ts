@@ -51,7 +51,7 @@ import {
   torrentSources,
   type Preparation,
 } from '../../server/debrid-playback'
-import { atLastHeight } from '../../server/last-height'
+import { lastHeightFirst } from '../../server/last-height'
 import { takeUses } from '../../server/debrid-files'
 import { learnBeside } from '../../server/learn-tracks'
 import { keptPlace } from '../../server/side-search'
@@ -3817,32 +3817,69 @@ async function torrentAttempt(
   body: Record<string, unknown>,
   options: ReturnType<typeof sourceOptions>,
   title: string,
-  found: Pick<TorrentSources, 'choices' | 'more' | 'toCome'>,
+  found: TorrentSources,
   debrid?: string,
 ): Promise<{ answer?: Response; handoff?: Response }> {
-  const choices = found.choices
-    .filter((c) => !options.blocked?.has(playbackFile(c)))
-    .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+  const choicesOf = (list: TorrentSources) =>
+    list.choices
+      .filter((c) => !options.blocked?.has(playbackFile(c)))
+      .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+  const choices = choicesOf(found)
   if (listing(body)) {
     const list = playbackOptions(choices, request.household, body, undefined)
     return { answer: response(list) }
   }
   const own = choices.filter((c) => mayOpen(c, options))
   if (!own.length) return {}
-  const eligible = atLastHeight(
-    own.filter(
-      (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
-    ),
-    options,
-  )
-  preferLastFile(eligible, options)
+  const eligible = (files: typeof own, minimum = 0) => {
+    const allowed = lastHeightFirst(
+      files.filter(
+        (c) =>
+          (c.resolution ?? 0) >= minimum &&
+          playsAlone(c, options) &&
+          compatibleTorrent(c, request, options),
+      ),
+      options,
+    )
+    preferLastFile(allowed, options)
+    return allowed
+  }
+  let current = found
+  const listed = new Set(choices.map(playbackFile))
+  async function more(
+    recover: NonNullable<TorrentSources['recover']>,
+    cold: boolean,
+  ) {
+    const next = await recover(cold ? undefined : 'refill')
+    if (next.error !== undefined) {
+      console.warn('Finder resolver preparation discovery', next.error)
+      return undefined
+    }
+    current = next
+    const fresh = choicesOf(next).filter(
+      (file) => !listed.has(playbackFile(file)),
+    )
+    for (const file of fresh) listed.add(playbackFile(file))
+    choices.push(...fresh)
+    const available = fresh.filter((file) => mayOpen(file, options))
+    own.push(...available)
+    return eligible(available, 0)
+  }
   const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
-    eligible,
+    eligible(own, found.minimum),
     options,
+    {
+      opensAt: found.opensAt ?? 0,
+      // Nobody began the other numbering while this one still answers.
+      more: (cold) =>
+        current.recover && cold !== Boolean(current.more)
+          ? more(current.recover, cold)
+          : undefined,
+    },
   )
   const step = {
-    remaining: filesToTry(options, found, options.step ? left : own),
-    more: found.more,
+    remaining: filesToTry(options, current, options.step ? left : own),
+    more: current.more,
     rejectedFiles,
   }
   if (linked) {
@@ -3885,18 +3922,22 @@ async function torrentPlayback(
   const attempt = (found: Parameters<typeof torrentAttempt>[5]) =>
     torrentAttempt(engine, request, body, options, title, found, debrid)
   // A browser can hand torrents to the app if neither numbering plays here.
-  const { answer, handoff } = await attempt(sources)
-  if (answer) return answer
-  const none = () => handoff ?? response({ error: 'no_source' }, 404)
-  if (!('recover' in sources) || !sources.recover) return none()
-  const next = await sources.recover()
-  if (next.error !== undefined) {
-    if (!handoff) return addonFailure(next.error)
-    console.warn('Finder resolver alternate discovery', next.error)
-    return handoff
+  let current = sources
+  let handoff: Response | undefined
+  while (true) {
+    const result = await attempt(current)
+    if (result.answer) return result.answer
+    handoff ??= result.handoff
+    if (!current.recover)
+      return handoff ?? response({ error: 'no_source' }, 404)
+    const next = await current.recover()
+    if (next.error !== undefined) {
+      if (!handoff) return addonFailure(next.error)
+      console.warn('Finder resolver alternate discovery', next.error)
+      return handoff
+    }
+    current = next
   }
-  const recovered = await attempt(next)
-  return recovered.answer ?? handoff ?? recovered.handoff ?? none()
 }
 
 /** Whether the device plays the file with no debrid: a link (#3602), or a
