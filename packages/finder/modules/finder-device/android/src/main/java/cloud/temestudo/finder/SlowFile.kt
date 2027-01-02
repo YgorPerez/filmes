@@ -30,10 +30,11 @@ internal const val SLOW_BELOW_ASKED = 5
 /** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
 internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
-/** A copy that did not take over is opened again beside the film after this long, then twice as long, and this many times
- * in all: each opening takes the network from the film, and nothing is searched for on a timer (#6240). */
+/** A copy that did not take over is opened again beside the film after this long, then twice as long, up to
+ * [RETURN_STEADY_MS]: each opening takes the network from the film (#6240). */
 internal const val COMPARE_AGAIN_MS = 30_000L
-internal const val COMPARISONS = 3
+/** How much a copy reads on mobile data to show that it keeps up: nothing is compared there. */
+internal const val BRIEF_BUFFER_MS = 5_000
 /** The link of a copy kept for the stop is asked for anew after this long: one that nobody reads is good for half an hour. */
 internal const val KEPT_LINK_MS = 600_000L
 /** A return that lasts this long ended the trouble. One that falls before it failed, and no other begins for as long. */
@@ -246,7 +247,10 @@ internal class SlowReturns {
     fun waits(now: Long) = now < until
 }
 
-/** Until when what did not take over is not opened again: [COMPARISONS] times in all. */
+/** How long what failed [times] in a row waits for its next turn. */
+internal fun nextTurn(times: Int) = (COMPARE_AGAIN_MS shl (times - 1).coerceIn(0, 5)).coerceAtMost(RETURN_STEADY_MS)
+
+/** Until when what did not take over is not opened again, ever more apart. */
 internal open class Retries {
     var turns = 0
         private set
@@ -255,11 +259,8 @@ internal open class Retries {
     /** [again]: a later moment may still do. */
     fun failed(now: Long, again: Boolean = true) {
         turns++
-        until = if (again && turns < COMPARISONS) now + (COMPARE_AGAIN_MS shl (turns - 1)) else Long.MAX_VALUE
+        until = if (again) now + nextTurn(turns) else Long.MAX_VALUE
     }
-
-    /** One more, for a link that is still good. */
-    fun renew() { until = 0 }
 
     fun waits(now: Long) = now < until
 }
@@ -280,10 +281,10 @@ internal class RiseRetries {
         failures++
         // A few copies have their first turn at once. However many there are, the next ones come ever more apart.
         if (failures >= SLOW_FILES_TRIED)
-            until = maxOf(until, now + (COMPARE_AGAIN_MS shl minOf(failures - SLOW_FILES_TRIED, 5)).coerceAtMost(RETURN_STEADY_MS))
+            until = maxOf(until, now + nextTurn(failures - SLOW_FILES_TRIED + 1))
     }
 
-    /** With no second decoder no copy ever proves that it is the film. */
+    /** On a device with no second decoder no copy ever proves that it is the film. */
     fun neverProves() { until = Long.MAX_VALUE }
 
     /** It took over: what it failed before counts no more. */
@@ -304,7 +305,8 @@ internal class RiseRetries {
 
     /** On [network], the Wi-Fi it plays by: copies are only opened there, so time away from it says nothing. */
     fun on(network: String?) {
-        if (network == null || network == this.network) return
+        // What was last seen may still be the mobile data it has just left.
+        if (network == null || network == "cellular" || network == this.network) return
         if (this.network != null) forget()
         this.network = network
     }
@@ -536,6 +538,7 @@ internal class FilmFirst(private val before: Double) {
 /** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
  * that lasts as [isOther] says is not the film. One [proven] kept up beside the film before it stopped. */
 internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val restoring: Boolean = false, val proven: Boolean = false,
+                         /** It reads no more than it takes to show that it keeps up. */ brief: Boolean = false,
                          private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
@@ -544,6 +547,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     class WrongLength : Exception()
 
     private val pace = CandidatePace(restoring)
+    val mostMs = if (brief) BRIEF_BUFFER_MS else TRIAL_BUFFER_MS
     var compare: ((FileBeside.Shown, RaceCancel) -> Unit)? = null
     /** A new position needs a baseline sample and another reading within the original budget. */
     val readingMs get() = (if (restoring) left else minOf(left, READING_MS)) + LOOK_MS
@@ -571,7 +575,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
         // Load control can reach its limit before Media3 publishes the idle state.
         // One that waits for the film does not load either, and is full only at that limit. After a seek its decoder may still
         // be on its way to the picture, and nothing more arrives (#5886).
-        look(held, full = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+        look(held, full = held >= mostMs || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
     }
 
     fun look(held: Long, full: Boolean) {

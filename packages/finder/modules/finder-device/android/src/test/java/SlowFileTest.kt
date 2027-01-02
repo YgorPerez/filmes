@@ -388,7 +388,7 @@ class SlowFileTest {
         assertEquals("Nobody looked", 1_000L, time.look(2_000_000, true))
     }
 
-    @Test fun eachCopyAboveTheFilmHasFewTurnsEverMoreApart() {
+    @Test fun eachCopyAboveTheFilmHasTurnsEverMoreApart() {
         val rises = RiseRetries()
         rises.failed("a", 0)
         assertTrue(rises.waits("a", COMPARE_AGAIN_MS - 1))
@@ -397,7 +397,8 @@ class SlowFileTest {
         rises.failed("a", 30_000)
         assertTrue(rises.waits("a", 30_000 + 2 * COMPARE_AGAIN_MS - 1))
         rises.failed("a", 100_000)
-        assertTrue("Never again", rises.waits("a", Long.MAX_VALUE - 1))
+        assertTrue(rises.waits("a", 100_000 + 4 * COMPARE_AGAIN_MS - 1))
+        assertFalse(rises.waits("a", 100_000 + 4 * COMPARE_AGAIN_MS))
         assertTrue("The others wait too", rises.waits("b", 100_000 + COMPARE_AGAIN_MS - 1))
         assertFalse(rises.waits("b", 100_000 + COMPARE_AGAIN_MS))
         rises.failed("b", 200_000)
@@ -412,12 +413,14 @@ class SlowFileTest {
         rises.neverProves()
         rises.on("wifi:a")
         rises.on(null)
+        // The last look was on the mobile data she came back from.
+        rises.on("cellular")
         assertTrue(rises.waits("a", Long.MAX_VALUE - 1))
         rises.on("wifi:b")
         assertFalse(rises.waits("a", 0))
     }
 
-    @Test fun copiesWithNoProofAreOpenedAgainLaterAndFewTimes() {
+    @Test fun copiesWithNoProofAreOpenedAgainEverLater() {
         val wait = ComparisonWait(this)
         wait.failed(0, again = true)
         assertTrue(wait.waits(COMPARE_AGAIN_MS - 1))
@@ -425,10 +428,11 @@ class SlowFileTest {
         wait.failed(50_000, again = true)
         assertTrue(wait.waits(50_000 + 2 * COMPARE_AGAIN_MS - 1))
         assertFalse(wait.waits(50_000 + 2 * COMPARE_AGAIN_MS))
-        wait.failed(200_000, again = true)
+        repeat(20) { wait.failed(200_000, again = true) }
+        assertTrue(wait.waits(200_000 + RETURN_STEADY_MS - 1))
+        assertFalse("Never for good", wait.waits(200_000 + RETURN_STEADY_MS))
+        wait.failed(200_000, again = false)
         assertTrue(wait.waits(Long.MAX_VALUE - 1))
-        wait.renew()
-        assertFalse(wait.waits(0))
     }
 }
 

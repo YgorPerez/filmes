@@ -2245,7 +2245,10 @@ open class ViewingActivity : Activity() {
         val now = picking ?: return
         picking = null
         if (now.slow?.restore != null) resizeComparison = null
-        now.slow?.drop()
+        now.slow?.let {
+            it.keep()
+            it.drop()
+        }
         // It would hold what this one had in memory until its time is over.
         now.clock?.hold()
         endTrial(now)
@@ -2418,13 +2421,25 @@ open class ViewingActivity : Activity() {
         val large = !SecondPicture.small(film) || (playingResolution(source.data, source.next) ?: 0) > 1080
         val uhd = if (large) {
             if (slow?.compare == null) return null
-            SecondPicture.uhd(this, film, playback.file?.decoder, minOf(ceiling, activeResolution() ?: 0)) ?: return null
+            SecondPicture.uhd(this, film, playback.file?.decoder, minOf(ceiling, activeResolution() ?: 0))?.also { besideUhd = it } ?: return null
         } else null
         if (!large && !SecondPicture.fits(this, film)) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
         return FileBeside(playback, view, source.url, source.video, emptyList(), source.said, place, limitMs, silentMs, slow, uhd, done)
     }
+
+    private var besideUhd: SecondPicture.Uhd? = null
+
+    /** Whether this device may show a file of [height] beside the film: now, or once memory and decoders are free again. */
+    private fun hasSecondDecoder(height: Int?): Boolean {
+        val film = titleView?.player?.currentTracks?.available(C.TRACK_TYPE_VIDEO)?.singleOrNull { it.group.isTrackSelected(it.index) }?.format
+        if (film?.let(SecondPicture::small) != false && (height ?: 0) <= 1080) return SecondPicture.has(this)
+        return besideUhd?.unable != true && SecondPicture.hasUhd(this, media?.file?.decoder, minOf(ceiling, activeResolution() ?: 0))
+    }
+
+    /** A better picture needs the second decoder to prove itself. While the device has it taken, nothing is read for one. */
+    private fun decoderTaken(height: Int?) = SecondPicture.taken(this) && hasSecondDecoder(height)
 
     /** [source] gets ready with one decoder: in memory, for the film's player to go on with (#5003), or read to the disk. */
     private fun alone(source: Source, place: () -> FilmPlace?, limitMs: Long, slow: SlowTrial? = null, done: (Result<FileTrial.Ready>) -> Unit): Trial =
@@ -3743,7 +3758,16 @@ open class ViewingActivity : Activity() {
     private fun stopComparisons() {
         // Keep the adaptive group available for the next window check. A pending restoration still stops.
         pinVariant?.invoke() ?: stopImproving()
-        if (picking?.slow?.let { it.restore != null || !it.offWifi && !onWifi() } == true) dropSlow()
+        val now = picking ?: return
+        val slow = now.slow ?: return
+        if (slow.restore != null) dropSlow() else if (!onWifi()) onlySmaller(now, slow)
+    }
+
+    /** Off Wi-Fi the search goes on, for a smaller copy alone. */
+    private fun onlySmaller(now: Picking, slow: SlowSearch) {
+        if (slow.below != null || now.taking || now.back != null) return
+        slow.incomplete = true
+        goDown(now)
     }
 
     private fun stopImproving() {
@@ -3909,7 +3933,7 @@ open class ViewingActivity : Activity() {
         val player = titleView?.player ?: return stopImproving()
         if (!plentyAhead() || heldBy(player) < OTHER_READY_MS * player.playbackParameters.speed || !player.playWhenReady || player.playbackState == Player.STATE_BUFFERING ||
             picking != null || backupSearch != null || toTv?.going == true) return stopImproving()
-        if (improving == null && betterFirst == null && waitsForNetwork()) return
+        if (improving == null && betterFirst == null && (waitsForNetwork() || decoderTaken(better.first().optInt("resolution")))) return
         improvingFound?.let { waiting ->
             val work = improving
             if (work == null || work.cancelled) improvingFound = null
@@ -4052,7 +4076,7 @@ open class ViewingActivity : Activity() {
         class Trial(reason: String, val retry: Boolean) : HandoffRefusal(reason)
     }
 
-    /** What [renderedChange] says with no second decoder: no later window proves more. */
+    /** What [renderedChange] says with no second decoder. Only on a device that has none does no later window prove more. */
     private val ONE_DECODER = "one_decoder"
 
     private fun transientWindow(reason: String) = reason in listOf("unknown", "stale", "renderer", "network", "output",
@@ -4101,7 +4125,7 @@ open class ViewingActivity : Activity() {
             return HandoffRefusal.Alignment("audio")
         return when (val scene = renderedChange(ready)) {
             "aligned" -> null
-            ONE_DECODER -> HandoffRefusal.Alignment("unknown", provable = false)
+            ONE_DECODER -> HandoffRefusal.Alignment("unknown", hasSecondDecoder(playingResolution(source.data, source.next)))
             else -> HandoffRefusal.Alignment(scene)
         }
     }
@@ -4811,8 +4835,6 @@ open class ViewingActivity : Activity() {
         val started = SystemClock.elapsedRealtime()
         val turn = Turn(first)
         var incomplete = false
-        /** The film stopped off Wi-Fi: a smaller copy may open in its place, and nothing is compared (#6240). */
-        var offWifi = false
         /** The file on trial has sent nothing for [SLOW_SILENT_MS]. */
         var mute = false
         /** A copy was ready and nothing proved its scene. [provable]: a later comparison still may. */
@@ -4835,6 +4857,8 @@ open class ViewingActivity : Activity() {
         var askedBelow = 0
         var entering: String? = null
         fun drop(which: (String) -> Boolean = { true }) = ways.filterKeys { it != entering && which(it) }.values.forEach { it.stop.cancel() }
+        /** The search ends with a copy on trial that is fit for the stop: it is kept for that. */
+        var keep: () -> Unit = {}
         /** The file on trial gives way to another. */
         var giveWay: () -> Unit = {}
         /** The file on trial, by its own reading, and since when its turn runs. */
@@ -5052,10 +5076,11 @@ open class ViewingActivity : Activity() {
         picking?.let { change ->
             slowWatch.again()
             val slow = change.slow ?: return
-            // She paused or jumped: it is looked at anew from there.
+            // She paused: it is looked at anew from there.
             val unsafe = slow.restore != null && (stands || held < CANDIDATE_HELD_MS * player.playbackParameters.speed)
             if (unsafe) tookTheNetwork()
-            if (!player.playWhenReady || spared || unsafe || !slow.offWifi && !onWifi()) dropSlow()
+            if (!player.playWhenReady || unsafe) dropSlow()
+            else if (!onWifi() && slow.below == null) stopComparisons()
             else if (!change.taking && change.back == null) {
                 slow.first.look(now, player.currentPosition, held, stands, slow.timed?.needsProof == true)
                 slow.time.look(now, player.currentPosition, held, player.playbackParameters.speed, stands)
@@ -5077,13 +5102,13 @@ open class ViewingActivity : Activity() {
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
         val warning = slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
             // Once it stops, what was opened beside it needs no proof.
-            defer = speedWatch.almost(now, held) ||
-                (!onWifi() || comparisonWait?.let { it.from === source && it.waits(now) } == true) && !filmStopped())
+            defer = speedWatch.almost(now, held) || !filmStopped() && !mayPrepare(source, now))
         if (returns.look(played, playingResolution(source.data, source.next))) slowWatch.returned()
         if (!counts || source.manual || isPicked(source)) return
         if (warning) return leaveSlow(source, player.duration.takeIf { it > 0 })
         if (!onWifi() || stands || exact != null) return
-        if (!slowWatch.headroom(now, held, left, player.playbackParameters.speed) || waitsForNetwork() || returns.waits(played)) return
+        if (!slowWatch.headroom(now, held, left, player.playbackParameters.speed) || waitsForNetwork() || returns.waits(played) ||
+            restoreHeight?.let(::decoderTaken) == true) return
         deferredUpgrades.removeAll { !rises.waits(it, played) }
         val restore = restoreHeight
         if (restore == null) {
@@ -5262,7 +5287,7 @@ open class ViewingActivity : Activity() {
     /** The files of the title that may still be tried, best first: once the provider or the account failed, those asked for before. */
     private fun besides(slow: SlowSearch) =
         // Nothing is downloaded beside the film (#4669).
-        othersThan(prepared ?: slow.from, slow.wanted, slow.restore != null).filter { !it.optBoolean(TO_FETCH) && (!it.has("torrent") || torrentEngine != null) }
+        othersThan(prepared ?: slow.from, slow.wanted, slow.restore != null).filter { !it.optBoolean(TO_FETCH) && mayOpenBeside(it) }
             .filter { !refused(slow) || asked(slow, it.getString("fileId")) }
 
     /** [file] is on its way, or ready beside the film. */
@@ -5306,20 +5331,31 @@ open class ViewingActivity : Activity() {
 
     /** [source] does not keep up: another file gets ready while the film goes on. */
     private fun leaveSlow(source: Source, length: Long?, restore: Int? = null) {
-        val smaller = if (onWifi()) null else {
-            val wanted = heard(source)?.takeIf(::namesLanguage) ?: wantedAudio
-            if (heldHeight(source) != null) return
-            nextDown(othersThan(source, wanted), playingResolution(source.data, source.next), wanted) ?: return
-        }
+        // Off Wi-Fi only a smaller copy may open, and nothing is compared (#6240).
+        val smaller = if (onWifi()) null else smallerThan(source) ?: return
         val now = slowChange(source, length, restore)
         picking = now
-        now.slow?.let {
-            it.below = smaller
-            it.offWifi = smaller != null
-        }
+        now.slow?.below = smaller
         race?.rest()
         timeSlow(now)
         nextSlow(now)
+    }
+
+    private fun smallerThan(source: Source): Int? {
+        if (heldHeight(source) != null) return null
+        val wanted = heard(source)?.takeIf(::namesLanguage) ?: wantedAudio
+        return nextDown(othersThan(source, wanted).filter(::mayOpenBeside), playingResolution(source.data, source.next), wanted)
+    }
+
+    /** The engine has no way to hold a torrent back, and it cannot be kept: on mobile data it waits for the stop. */
+    private fun mayOpenBeside(file: JSONObject) = !file.has("torrent") || torrentEngine != null && (onWifi() || filmStopped())
+
+    /** Whether a copy may get ready beside the film of [source]: on mobile data one of a smaller picture, once, and elsewhere
+     * as often as a comparison may have its turn. */
+    private fun mayPrepare(source: Source, now: Long): Boolean {
+        val kept = rescue?.takeIf { it.from === source }
+        if (!onWifi()) return kept?.below == null && smallerThan(source) != null
+        return kept?.old == true || comparisonWait?.let { it.from === source && it.waits(now) } != true
     }
 
     private fun slowChange(source: Source, length: Long?, restore: Int? = null): Picking {
@@ -5425,7 +5461,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] gets ready beside the film, and takes over if it keeps up. One the race holds stays the race's. */
     private fun trySlow(now: Picking, slow: SlowSearch, source: Source, raced: Boolean, kept: Boolean = false) {
-        if (!slow.offWifi && !comparisonAllowed()) return
+        if (slow.below == null && !comparisonAllowed()) return
         val file = source.data.optString("fileId")
         slow.openingRestore = null
         slow.tried += file
@@ -5440,7 +5476,8 @@ open class ViewingActivity : Activity() {
         }
         // Its player holds this for as long as it plays: the length alone, and not the search with the other files.
         val length = slow.length
-        val timed = SlowTrial(slow.first, { isOther(source, it, length) }, restoring = slow.restore != null, proven = kept) { media?.speed ?: 1f }
+        val timed = SlowTrial(slow.first, { isOther(source, it, length) }, restoring = slow.restore != null, proven = kept,
+            brief = !onWifi() && !kept && !filmStopped()) { media?.speed ?: 1f }
         val from = slow.from
         timed.compare = { shown, stop -> compareFiles(from, source, shown, stop) }
         slow.timed = timed
@@ -5452,7 +5489,7 @@ open class ViewingActivity : Activity() {
         var tells: (Result<FileTrial.Ready>) -> Unit = {}
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
-            if (ended || replacing || picking !== now || slow.timed !== timed || !slow.offWifi && !comparisonAllowed()) return leave(opened)
+            if (ended || replacing || picking !== now || slow.timed !== timed || slow.below == null && !comparisonAllowed()) return leave(opened)
             val tried = now.trial
             now.trial = null
             val error = opened.exceptionOrNull()
@@ -5472,6 +5509,7 @@ open class ViewingActivity : Activity() {
             val refusal = opened.refusal(source, slow.length, voice, rescues)
             if (ready != null && refusal == null) {
                 if (toTv?.going == true || controls.prepared?.media3?.playWhenReady == false) {
+                    if (rescues) keepRescue(slow, source, raced, second = shown != null && shown.memory == null)
                     leave(shown)
                     return dropSlow()
                 }
@@ -5484,7 +5522,7 @@ open class ViewingActivity : Activity() {
             if (unproven) {
                 slow.unproven = true
                 val second = ready?.player?.memory == null && ready?.player != null
-                if (second && transientWindow(checkNotNull(refusal).reason)) slow.provable = true
+                if (transientWindow(checkNotNull(refusal).reason) && (second || refusal !is HandoffRefusal.Alignment || refusal.provable)) slow.provable = true
                 keepRescue(slow, source, raced, second)
             }
             leave(opened)
@@ -5511,6 +5549,10 @@ open class ViewingActivity : Activity() {
                 mediaStatus(error), audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             dropSlowTry(now, source, reason, refusal is HandoffRefusal.Alignment || unproven)
         }
+        slow.keep = {
+            if (slow.restore == null && slow.timed === timed && now.trial != null && (kept || timed.keeps == true))
+                keepRescue(slow, source, raced, second = now.trial is FileBeside)
+        }
         slow.giveWay = {
             now.trial?.cancel()
             tells(Result.failure(if (timed.silent) FileBeside.Silent() else SlowTrial.TooSlow()))
@@ -5522,13 +5564,18 @@ open class ViewingActivity : Activity() {
     }
 
     /**
-     * A copy that kept up beside [from], in her voice and as long as the film, whose scene could not be compared while the
-     * film moved. Its player is gone and its link stays, for when the film stops. Of the quality [below], if it is of one.
+     * A copy that kept up beside [from], in her voice and as long as the film, for when the film stops. Of the quality [below],
+     * if it is of one. Its player is gone and its link stays.
+     *
+     * It leaves for good only once it broke, once what was learned of the file rules it out, or once another took its place. All
+     * the rest (a pause, a jump, another network, little memory, a comparison that proved nothing) only ends its reading.
      */
     private class Rescue(val from: Source, val source: Source, val voice: String?, val wanted: String?, val below: Int?,
                          /** It had a second decoder, as the next one may have. */ val second: Boolean,
                          /** What holds its link open. */ val way: OnItsWay?) {
-        val since = SystemClock.elapsedRealtime()
+        private val since = SystemClock.elapsedRealtime()
+        /** Its link may be refused by now: a new one takes its place if the film is slow again. */
+        val old get() = SystemClock.elapsedRealtime() - since >= KEPT_LINK_MS
     }
     private var rescue: Rescue? = null
 
@@ -5538,40 +5585,34 @@ open class ViewingActivity : Activity() {
         left.way?.stop?.cancel()
     }
 
+    /** Whether the film of [source] may go on in [kept] as things are. Off Wi-Fi only a smaller copy may open. */
+    private fun fits(kept: Rescue, source: Source) = (kept.below != null || onWifi()) && heard(source) == kept.voice &&
+        (kept.below == null || heldHeight(source) == null)
+
     private fun keepRescue(slow: SlowSearch, source: Source, raced: Boolean, second: Boolean) {
         // The engine has no way to hold a torrent back, and would take the network from the film.
         if (source.torrent != null) return
         val file = source.data.optString("fileId")
-        rescue?.let { if (it.from === slow.from && (it.below != null || !slow.offWifi) && it.source.data.optString("fileId") != file) return }
+        rescue?.let { if (it.from === slow.from && !it.old && fits(it, slow.from) && it.source.data.optString("fileId") != file) return }
         dropRescue()
         // The link of one that the race holds stays the race's.
         val way = if (raced) null else slow.ways.remove(file)?.also { it.handOver() }
         rescue = Rescue(slow.from, source, slow.voice, slow.wanted, slow.below, second, way)
     }
 
-    /** The film of [source] stopped: the copy kept for that has the first turn, and no proof to give. Another one follows if it
-     * does not open any more. Whether it began. */
+    /** The film of [source] stopped, where it was or where she jumped to: the copy kept for that has the first turn, and no proof
+     * to give. Another one follows if it does not open any more, or is silent there. Whether it began. */
     private fun takeRescue(source: Source): Boolean {
         val kept = rescue ?: return false
         if (kept.from !== source) {
             if (!replacing) dropRescue()
             return false
         }
-        if (SystemClock.elapsedRealtime() - kept.since >= KEPT_LINK_MS) {
-            // The next slow look opens it again with a new link.
-            dropRescue()
-            comparisonWait?.renew()
-            return false
-        }
         val change = picking
-        // Off Wi-Fi only a smaller copy may open.
-        if (replacing || prepared !== source || !filmStopped() || kept.below == null && !onWifi() || stallWatch.spares(SystemClock.elapsedRealtime(), 0, others = false) ||
+        if (replacing || prepared !== source || !filmStopped() || !fits(kept, source) || source.manual || isPicked(source) || toTv?.going == true ||
             change != null && (change.slow == null || change.taking || change.back != null || change.shows)) return false
         val file = kept.source.data.optString("fileId")
-        // What she chose meanwhile, and what was learned of the file, come first.
-        if (source.manual || isPicked(source) || toTv?.going == true || heard(source) != kept.voice ||
-            kept.below != null && heldHeight(source) != null ||
-            othersThan(source, kept.wanted).none { it.getString("fileId") == file }) {
+        if (othersThan(source, kept.wanted).none { it.getString("fileId") == file }) {
             dropRescue()
             return false
         }
@@ -5586,7 +5627,6 @@ open class ViewingActivity : Activity() {
         if (now.trial != null) slow.tried -= now.trying.orEmpty()
         endTrial(now)
         slow.below = kept.below
-        slow.offWifi = !onWifi()
         slow.rests = false
         // The time of the search was for a film that went on.
         now.late = false

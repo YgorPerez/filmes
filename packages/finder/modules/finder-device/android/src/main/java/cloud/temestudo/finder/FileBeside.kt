@@ -46,9 +46,10 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null, 
     /** Whether it reads on, with [heldUs] ahead of its place and [bytes] in memory. */
     fun reads(heldUs: Long, bytes: Int): Boolean {
         val fits = bytes < room
-        stopped = !fits && heldUs < HELD_US
+        val most = if (live || slow == null) HELD_US else slow.mostMs * 1000L
+        stopped = !fits && heldUs < most
         if (slow?.waits == true && (heldUs >= SlowTrial.LEAST_US || bytes >= HELD_BYTES)) return false
-        return fits && heldUs < HELD_US
+        return fits && heldUs < most
     }
 
     @Volatile var live = false
@@ -98,10 +99,22 @@ internal object SecondPicture {
     /** On the TCL a second picture up to here cost the film nothing, and with one in 4K the film broke or stopped for a second. */
     const val WIDTH = 1920
     const val HEIGHT = 1088
-    /** A decoder it had promised did not open, since the app did. */
-    @Volatile private var refused = false
+    /** How often a decoder it had promised did not open, since the app did. The system may only have needed it for a while. */
+    @Volatile private var refusals = 0
+    @Volatile private var refusedUntil = 0L
+    private val refused get() = SystemClock.elapsedRealtime() < refusedUntil
 
-    fun refuse() { refused = true }
+    fun refuse() {
+        refusals++
+        refusedUntil = SystemClock.elapsedRealtime() + nextTurn(refusals)
+    }
+
+    /** Whether this device has a second decoder at all, whatever is free now. */
+    fun has(context: Context) = !context.getSystemService(ActivityManager::class.java).isLowRamDevice &&
+        MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false).any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
+
+    /** It cannot be had now. */
+    fun taken(context: Context) = refused || shortOfMemory(context)
 
     fun small(format: Format) = format.width <= WIDTH && format.height <= HEIGHT
 
@@ -111,10 +124,8 @@ internal object SecondPicture {
 
     /** The size of [film] is known, unlike what a file says of itself before it opens. */
     fun fits(context: Context, film: Format?): Boolean {
-        if (refused || film == null || film.height <= 0 || !small(film)) return false
-        if (shortOfMemory(context)) return false
-        return MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false)
-            .any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
+        if (film == null || film.height <= 0 || !small(film)) return false
+        return !taken(context) && has(context)
     }
 
     /** A published performance point must cover even the larger frame at the sum of both rates.
@@ -129,26 +140,33 @@ internal object SecondPicture {
 
     /** Check the foreground chip before Media3 is allowed to allocate the second instance. */
     class Uhd(private val context: Context, private val film: Format, private val decoder: String) {
+        /** The chip never shows the two, however much memory is free. */
+        @Volatile var unable = false
+            private set
+
         fun allows(info: androidx.media3.exoplayer.mediacodec.MediaCodecInfo, other: Format): Boolean {
             if (refused || android.os.Build.VERSION.SDK_INT < 29 || info.name != decoder || !info.hardwareAccelerated ||
                 info.mimeType != film.sampleMimeType || !info.isFormatSupported(film) || !info.isFormatSupported(other)) return false
             val memory = context.getSystemService(ActivityManager::class.java)
             val state = ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
             if (memory.isLowRamDevice || state.lowMemory) return false
-            val points = info.capabilities?.videoCapabilities?.supportedPerformancePoints ?: return false
-            return pair(film, other, info.maxSupportedInstances, state.availMem - state.threshold) { width, height, rate ->
+            val points = info.capabilities?.videoCapabilities?.supportedPerformancePoints.orEmpty()
+            fun fits(free: Long) = pair(film, other, info.maxSupportedInstances, free) { width, height, rate ->
                 val load = android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(width, height, rate)
                 points.any { it.covers(load) }
             }
+            unable = !fits(Long.MAX_VALUE)
+            return !unable && fits(state.availMem - state.threshold)
         }
     }
 
-    fun uhd(context: Context, film: Format, decoder: String?, output: Int): Uhd? {
-        if (refused || decoder == null || output < 2160 || android.os.Build.VERSION.SDK_INT < 29 ||
-            listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL).any { it.contains("TCL", true) } ||
-            shortOfMemory(context)) return null
-        return Uhd(context, film, decoder)
-    }
+    fun uhd(context: Context, film: Format, decoder: String?, output: Int): Uhd? =
+        if (decoder == null || !hasUhd(context, decoder, output) || taken(context)) null else Uhd(context, film, decoder)
+
+    /** As [has], for a picture in 4K. */
+    fun hasUhd(context: Context, decoder: String?, output: Int) = decoder != null && output >= 2160 &&
+        android.os.Build.VERSION.SDK_INT >= 29 && !context.getSystemService(ActivityManager::class.java).isLowRamDevice &&
+        listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL).none { it.contains("TCL", true) }
 
     /** One of [tracks] is a picture, and none is small enough. */
     fun tooLarge(tracks: Tracks): Boolean {
