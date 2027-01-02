@@ -23,7 +23,7 @@ function film(at: number, { paused = false, autoSkip = true } = {}) {
     view,
     video,
     without: () => view.rerender(page()),
-    async reaches(time: number) {
+    reaches: async (time: number) => {
       video.currentTime = time
       await act(async () => video.dispatchEvent(new Event('timeupdate')))
       return video.currentTime
