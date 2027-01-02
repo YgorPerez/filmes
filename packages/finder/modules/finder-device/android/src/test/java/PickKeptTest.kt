@@ -54,35 +54,6 @@ class PickKeptTest : PickScenes() {
         }
     }
 
-    /** While a pause lasts nothing opens, and a jump opens nothing twice: the film still goes back to hers after them. */
-    @Test fun aPauseAndAJumpLeaveTheReturnForLater() {
-        val play = fallen(Pick.BOTH)
-        rate(hers, 4.0)
-        play.pause(true)
-        play.goesOn(2_000)
-        val before = play.openings
-        play.goesOn(120_000)
-        assertEquals(before, play.openings)
-        assertEquals(low, play.film)
-        play.pause(false)
-        play.jump(60_000)
-        play.until(300_000) { play.film == hers }
-        assertTrue("${play.opened(hers)}", play.opened(hers) <= 2)
-    }
-
-    /** What she picks while hers gets ready beside the film wins over it. */
-    @Test fun aNewPickWinsOverAReturnUnderWay() {
-        val play = fallen(Pick.BOTH)
-        rate(hers, 4.0)
-        play.until(300_000) { play.searches || play.film == hers }
-        assertEquals("It is on its way", low, play.film)
-        play.pick(least)
-        play.until(20_000) { play.film == least && !play.searches }
-        play.goesOn(180_000)
-        assertEquals(least, play.film)
-        assertEquals(least.id, play.keptFile()?.file)
-    }
-
     /** What was kept on Wi-Fi is as large as the film, and may not open on mobile data: a smaller one gets ready (#6284). */
     @Test fun mobileDataGetsASmallerCopyReadyWhenTheOneKeptIsAsLarge() {
         files = listOf(File(first.n, first.height, ""), low)

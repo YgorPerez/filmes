@@ -3785,8 +3785,7 @@ open class ViewingActivity : Activity() {
             if (search.cancelled || playingSource !== source) return@raceBeside
             if (found == null) {
                 backupSearch = null
-                // What she picked is looked at again later, as after a search beside it.
-                if (picked(source)) waitToFall(source) else keepSlow(source)
+                keepSlow(source)
                 return@raceBeside
             }
             val (data, video) = found
@@ -5795,10 +5794,9 @@ open class ViewingActivity : Activity() {
             if (slow.unproven) (comparedBefore(slow) ?: ComparisonWait(from).also { comparisonWait = it })
                 .failed(SystemClock.elapsedRealtime(), slow.provable)
             if (slow.incomplete) return
-            if (!picked(from)) return keepSlow(from)
             // The network may carry them later: what she picked is not left to stand on one look at each.
-            failedFiles.removeAll(slowFiles.intersect(slow.behind))
-            return waitToFall(from)
+            if (picked(from)) failedFiles.removeAll(slowFiles.intersect(slow.behind))
+            return keepSlow(from)
         }
         // A link that did not open waits as any other failure: it may be on its way to the service, or nobody answered. One
         // refused for good is out by its file. What the viewer does goes through dropSlow.
@@ -5814,18 +5812,17 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private fun waitToFall(from: Source) =
-        (fallWait?.takeIf { it.from === from } ?: ComparisonWait(from).also { fallWait = it }).failed(SystemClock.elapsedRealtime())
-
     private fun waitsToFall(from: Source, now: Long) = fallWait?.let { it.from === from && it.waits(now) } == true
 
     /** One list-only check per play. Only an alternative already in this list can become eligible.
-     * The next slow window still has to prove the file beside the film (#5588). */
+     * The next slow window still has to prove the file beside the film (#5588). What she picked is looked at again later (#6253). */
     private fun keepSlow(source: Source) {
         val file = source.data.optString("fileId")
         val listed = listedFiles()
         val kept = KeptFile(file, listed)
-        slowKept = kept
+        if (picked(source))
+            (fallWait?.takeIf { it.from === source } ?: ComparisonWait(source).also { fallWait = it }).failed(SystemClock.elapsedRealtime())
+        else slowKept = kept
         if (checkedPreparation || prepared !== source) return
         val waiting = listed.filter { it.fileId != file && (it.toFetch || it.fileId in preparedFiles) }.mapNotNull { it.fileId }.toSet()
         if (waiting.isEmpty()) return
@@ -5834,7 +5831,7 @@ open class ViewingActivity : Activity() {
         val version = resolution
         requestAlternative(resolverBody(titleId, 0, null, false, emptySet()).put("list", true)) { response ->
             if (ended || version != resolution || checkingPreparation !== kept || prepared !== source ||
-                slowKept !== kept || picking != null || replacing || toTv?.going == true) return@requestAlternative
+                slowKept?.let { it !== kept } == true || picking != null || replacing || toTv?.going == true) return@requestAlternative
             checkingPreparation = null
             val voices = voicesAfter(source)?.left ?: listOfNotNull(originals().firstOrNull() ?: heard(source))
             val ready = voices.flatMap { raceCandidates(response, null, blockedFiles, ceiling, it) }
@@ -5850,6 +5847,8 @@ open class ViewingActivity : Activity() {
                 preparedFiles.remove(id)
                 laterFiles.remove(id)
                 slowKept = null
+                fallWait = null
+                slowWatch.again()
             }
         }
     }

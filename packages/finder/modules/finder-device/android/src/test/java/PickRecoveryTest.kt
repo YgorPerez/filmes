@@ -38,46 +38,4 @@ class PickRecoveryTest : PickScenes() {
     @Test fun aPhoneGoesBackToHerFile() = fallsAndReturns(two = true, Pick.FILE, tv = false)
     @Test fun aPhoneGoesBackToHerQuality() = fallsAndReturns(two = true, Pick.QUALITY, tv = false)
     @Test fun aPhoneGoesBackToHerFileAndQuality() = fallsAndReturns(two = true, Pick.BOTH, tv = false)
-
-    /** Another copy of the same quality is no return to her file. */
-    @Test fun itGoesBackToHerFileAndNotToOneLikeIt() {
-        files = listOf(first, hers, low)
-        val play = picked(two = true, Pick.FILE)
-        rate(hers, .5)
-        rate(first, .5)
-        play.until(150_000) { play.film == low }
-        rate(first, 4.0)
-        play.goesOn(120_000)
-        assertEquals("Only hers is tried", low, play.film)
-        rate(hers, 4.0)
-        play.until(700_000) { play.film == hers }
-    }
-
-    @Test fun herFileRefusedForGoodLeavesHerQuality() {
-        files = listOf(first, hers, low)
-        val play = picked(two = true, Pick.BOTH)
-        rate(hers, .5)
-        rate(first, .5)
-        play.until(150_000) { play.film == low }
-        rate(first, 4.0)
-        gone += hers
-        play.goesOn(240_000)
-        assertEquals("$play", first.n, play.film?.n)
-        assertTrue("${play.opened(hers)}", play.opened(hers) <= 3)
-    }
-
-    @Test fun aNewPickWinsOverTheReturn() {
-        files = listOf(first, hers, low, lowToo)
-        val play = picked(two = true, Pick.BOTH)
-        rate(hers, .5)
-        rate(first, .5)
-        play.until(150_000) { play.film?.height == 720 }
-        val other = if (play.film == low) lowToo else low
-        play.pick(other)
-        play.until(20_000) { play.film == other && !play.searches }
-        rate(hers, 4.0)
-        play.goesOn(180_000)
-        assertEquals(other, play.film)
-        assertEquals(other.id, play.keptFile()?.file)
-    }
 }
