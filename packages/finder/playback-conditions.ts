@@ -65,6 +65,9 @@ function atRisk(
 
 // As in PlaybackTimeline.kt, defer the summary while earlier ticks could still
 // precede it. Once an ordinal is reported it cannot be moved or reused.
+// A quiet film is summed up each 10 s in the minute after its start or a risk,
+// then each 60 s: every report carries the whole timeline, and at 10 s it lost
+// the start after 29 minutes (#6272).
 export function observeConditions(
   video: HTMLVideoElement & { webkitAudioDecodedByteCount?: number },
   record: (event: Conditions) => void,
@@ -118,7 +121,7 @@ export function observeConditions(
       last = at
       return
     }
-    if (at - last >= 10000) {
+    if (at - last >= (at - detailedUntil < 60000 ? 10000 : 60000)) {
       // A throttled timer may skip a whole interval.
       if (summary) finish()
       summary = sample

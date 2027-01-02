@@ -137,7 +137,8 @@ internal class PlaybackConditions(since: Long) {
             recordedAt = now
             return
         }
-        if (now - recordedAt >= 10_000) {
+        // Same cadence as playback-conditions.ts.
+        if (now - recordedAt >= if (now - detailedUntil < 60_000) 10_000 else 60_000) {
             if (summary != null) finish(timeline)
             summary = sample
             recordedAt = now

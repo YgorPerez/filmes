@@ -541,6 +541,23 @@ class PlaybackStartsTest {
         assertEquals(0, samples.last().getInt("reserveMs"))
     }
 
+    @Test fun aQuietFilmIsSummedUpLessOftenAndKeepsItsStart() {
+        val timeline = PlaybackTimeline(0, 0)
+        val sampler = timeline.observeConditions(0)
+        fun watch(seconds: IntRange, held: Long = 30_000) {
+            for (second in seconds) sampler.observe(timeline, second * 1000L, false, false, held, null, second, second, true)
+        }
+        fun told() = timeline.snapshot().getJSONArray("entries").let { all -> List(all.length()) { all.getJSONObject(it) } }
+        watch(1..200)
+        watch(201..201, held = 0)
+        watch(202..345)
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 25, 35, 45, 55, 115, 175) + (197..206) + listOf(216, 226, 236, 246, 256, 316),
+            told().map { it.getInt("at") / 1000 })
+        watch(346..7200)
+        assertEquals(1_000, told()[0].getInt("at"))
+        assertFalse(told().any { it.getString("type") == "gap" })
+    }
+
     @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
         for (event in listOf("candidate", "resumed", "mediaError")) {
             val timeline = PlaybackTimeline(0, 0)
