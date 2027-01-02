@@ -238,6 +238,8 @@ export type SourceOptions = Omit<
   /** Files below the height a play starts at that this request opened apart. What
    * was read of one takes it ahead of no better file. */
   reserved?: ReadonlySet<string>
+  /** The accounts that took no file of this request: the others still may. */
+  addless?: ReadonlyMap<DebridClient, unknown>
   /** The play this request is part of, from a client that asks for the late
    * files afterwards: it may be answered before every addon (#3239), and its
    * files keep their numbers. Any other client waits for all, as it always
@@ -675,8 +677,9 @@ type Opening = {
   waits?: (file: Candidate) => boolean
   /** Whether it would be added while somebody may still have what is ready. */
   isEarly?: (file: Candidate) => boolean
-  /** Hears of an account that took no file. */
-  takesNone?: (failed: KeyFailed) => void
+  /** Hears of an account that took no file. Whether one that was not `asked` may
+   * still take it. */
+  takesNone?: (failed: KeyFailed, asked: readonly Way[]) => boolean
   /** Those of `consumed` that a service downloads: none of them was refused. */
   coming?: Set<string>
   /** Told once a service accepted a download. */
@@ -697,7 +700,7 @@ type Opening = {
   cachedOnly: boolean
   /** Whether something ready, or a list that still comes, has its turn after
    * `selected`. */
-  goesOn?: (selected?: Candidate) => boolean
+  goesOn?: (selected?: Candidate, isComing?: boolean) => boolean
   /** A service already downloads a file for the play: none is added to it. */
   readyOnly?: boolean
   /** Which accounts a check leaves alone meanwhile. */
@@ -1640,9 +1643,13 @@ async function openThrough(
     if (opening.languages.leftOut(selected))
       opening.lacking?.add(playbackFile(selected))
     comesLater(error, selected, opening)
-    if (error instanceof KeyFailed && isOfAdd(error)) opening.takesNone?.(error)
+    // Another account, not asked yet, may still take the file.
+    const isLeft =
+      error instanceof KeyFailed &&
+      isOfAdd(error) &&
+      opening.takesNone?.(error, through.ways.now) === true
     if (error instanceof ReconsiderFile) error.file = selected
-    else opening.consumed?.add(playbackFile(selected))
+    else if (!isLeft) opening.consumed?.add(playbackFile(selected))
     throw error
   } finally {
     ended?.(isOpen)
@@ -2424,7 +2431,7 @@ async function firstOpening(
       if (
         failure === 'preparing' &&
         !forPeers(error, selected, options) &&
-        opening.goesOn?.(selected)
+        opening.goesOn?.(selected, true)
       )
         return options.step
           ? advanceFile(selected, failure, attempted, 0)
@@ -2515,7 +2522,7 @@ async function rankedCandidates(
   const read = (more?: ReadMore) =>
     numberedList(
       media,
-      { ...options, debrid, keys: clients.map(asRanked) },
+      { ...options, debrid, keys: clients.map((client) => asRanked(client)) },
       from,
       deadline,
       whole,
@@ -2713,6 +2720,7 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
+        addless: options.addless,
         release: time.release,
         more: (list) => (list.minimum ? list.resume?.() : undefined),
       },
@@ -3869,6 +3877,14 @@ async function resolveThrough(
   const downloads = () => void (isDownloading = true)
   /** The accounts that took no file: what they have is still read. */
   const addless = new Map<DebridClient, KeyFailed>()
+  /** Whether an account that was not `asked` may still take the file. */
+  const takesNone = (failed: KeyFailed, asked: readonly Way[]) => {
+    addless.set(failed.client, failed)
+    return clients.some(
+      (client) =>
+        !addless.has(client) && !asked.some((way) => way.client === client),
+    )
+  }
   /** Nothing is added while a service downloads, nor once no account takes it. */
   const addsNone = () =>
     last?.why === 'preparing' || clients.every((client) => addless.has(client))
@@ -3892,7 +3908,7 @@ async function resolveThrough(
     const found = await rankedCandidates(
       media,
       clients,
-      serial ? { ...options, reserved: reserve?.tried } : options,
+      serial ? { ...options, reserved: reserve?.tried, addless } : options,
       from,
       false,
       time,
@@ -3907,6 +3923,12 @@ async function resolveThrough(
       const now = ways.now
         .map((way) => (isMissing ? { ...way, id: undefined } : way))
         .filter(({ client, id }) => id !== undefined || !addless.has(client))
+        // It opens what it has, and is not asked to add it again.
+        .map((way) =>
+          addless.has(way.client) && way.id !== ''
+            ? { ...way, inventoryOnly: true }
+            : way,
+        )
       return { ...ways, now }
     }
     return { ...found, waysOf }
@@ -3938,7 +3960,7 @@ async function resolveThrough(
     ])
   /** What may open now of a list that came. Nothing below the height a play starts
    * at does while a better file still opens: the reserve has those (#6240). */
-  function openable(list: RankedCandidates) {
+  function openable(list: RankedCandidates, fetches = !reserve?.isOpening) {
     if (reserve?.isFull) return undefined
     const tried = triedOf(list)
     for (const file of list.compatible)
@@ -3953,11 +3975,16 @@ async function resolveThrough(
     )
     if (isEarly(next) && !(isFresh && list.playsNow(lead))) return undefined
     const isHigh = (file: Candidate) => isHighIn(list, file)
-    const waits = late.has(isHigh) || reserve?.opensHigh
-    if (!waits) return next
+    // Nothing is downloaded while the reserve opens what is ready.
+    if (!fetches && !list.playsNow(lead)) return undefined
+    if (!late.has(opensBetter) && !reserve?.opensHigh) return next
     const leads = next.leads.filter(isHigh)
     return leads.length ? { ...next, leads } : undefined
   }
+  /** A slow one at the height a play starts at, which an account has: one that is
+   * being added may not come, and holds nothing that is ready. */
+  const opensBetter = (slow: Candidate) =>
+    isHighIn(heard!, slow) && !reserve?.unheld.has(playbackFile(slow))
   const opensHigh = (list: RankedCandidates) =>
     openable(list)?.leads.some((file) => isHighIn(list, file))
   /** The rounds that tried a file again. */
@@ -4012,7 +4039,7 @@ async function resolveThrough(
       links = undefined
       return 'more' as const
     }
-    reserve?.starts()
+    reserve?.waits(true)
     for (;;) {
       // The reserve read the next one while the play was busy.
       const newest = reserve?.newest
@@ -4021,9 +4048,9 @@ async function resolveThrough(
       if (openable(before)) return { list: before }
       const account = awaited(before)
       const slow = late.next()
-      const high = reserve?.opensHigh
       const isComing = !isReleased && (list || account)
-      if (!isComing && !slow && !links && !high) return undefined
+      const holds = reserve?.opensHigh || openable(before, true)
+      if (!isComing && !slow && !links && !holds) return undefined
       const more = () => 'more' as const
       const events = [
         list,
@@ -4053,7 +4080,9 @@ async function resolveThrough(
         (file) => isAsked(file, options),
         ranked,
         openLow,
-        () => !addsNone() && !isDownloading,
+        // The play reads the whole list of the account before it adds there.
+        ({ client }) =>
+          !addsNone() && !isDownloading && !play.lists.reading(client.account),
         () => late.count(),
       )
     : undefined
@@ -4070,7 +4099,8 @@ async function resolveThrough(
           now: list
             .waysOf(file)
             .now.filter(({ id }) => id !== undefined)
-            .map((way) => ({ ...way, inventoryOnly: true })),
+            // One in the cache of the service costs no download.
+            .map((way) => ({ ...way, inventoryOnly: way.id !== '' })),
           later: async () => [],
         }),
       }),
@@ -4090,8 +4120,7 @@ async function resolveThrough(
               ? {
                   downloads,
                   coming,
-                  takesNone: (failed: KeyFailed) =>
-                    addless.set(failed.client, failed),
+                  takesNone,
                 }
               : { readyOnly: true as const }),
             lacking: unspoken,
@@ -4143,7 +4172,9 @@ async function resolveThrough(
     // Every list spends the same search budget and none outlives this play.
     while (true) {
       const fetching = addsNone()
-      const turn = next ? { list: next } : await nextTurn()
+      const turn = next
+        ? { list: next }
+        : await nextTurn().finally(() => reserve?.waits(false))
       if (!turn) return await finish()
       if ('plays' in turn) return won(turn.plays)
       const found = turn.list
@@ -4158,20 +4189,31 @@ async function resolveThrough(
       next = undefined
       if (!candidates) continue
       // Nothing better is left to open: no file opens twice.
-      const isLow = !candidates.leads.some((file) => isHighIn(found, file))
+      const mayBring = more !== undefined && !time.release.aborted
+      const isLow = !candidates.leads.some(
+        (file) => isHighIn(found, file) && (mayBring || found.playsNow(file)),
+      )
       // An HD that a later list brought still goes first.
       if (reserve?.opened && isLow)
         return won((await reserve.last()) ?? reserve.opened)
       opened = candidates
       const { consumed } = candidates
-      const tries = () => consumed.size + stalled.size + lacking.size
+      const refusing = addless.size
+      const tries = () =>
+        consumed.size + stalled.size + lacking.size + addless.size
       const before = tries()
-      /** Another file may still play in the place of one that is slow. */
-      const leavesOthers = (selected: Candidate) => {
+      /** Another file may still play in the place of one that is slow, or that
+       * `isComing`: only one that is ready, since a service downloads already. */
+      const leavesOthers = (selected: Candidate, isComing = false) => {
+        if (later.resume !== undefined) return true
         const tried = triedOf(found).add(playbackFile(selected))
+        const left = withoutTried(found, tried)
+        const ready = left ? readyOf(left, options).compatible : []
+        // One in another language is not added in the place of hers.
         return (
-          later.resume !== undefined ||
-          found.compatible.some((file) => !tried.has(playbackFile(file)))
+          ready.length > 0 ||
+          (!isComing &&
+            left?.compatible.some((f) => isAsked(f, options)) === true)
         )
       }
       const open = (
@@ -4198,21 +4240,23 @@ async function resolveThrough(
                 coming,
                 downloads,
                 unheld: reserve?.unheld,
-                takesNone: (failed) => addless.set(failed.client, failed),
+                takesNone,
                 takes: reserve?.takes,
                 isEarly: (file) =>
                   isEarly(found, file, later.resume !== undefined),
                 // One lower waits while something better may open.
                 waits: (file) =>
                   reserve?.isFull === true ||
+                  (reserve?.isOpening === true && !found.playsNow(file)) ||
                   (!isHighIn(found, file) &&
-                    (late.has((slow) => isHighIn(found, slow)) ||
+                    (late.has(opensBetter) ||
                       reserve?.opensHigh === true ||
                       (!time.release.aborted &&
                         !candidates.leads.includes(file)))),
                 // What ends here is not the end of the play: the loop says it.
-                goesOn: (selected) =>
-                  !time.signal.aborted && (!selected || leavesOthers(selected)),
+                goesOn: (selected, isComing) =>
+                  !time.signal.aborted &&
+                  (!selected || leavesOthers(selected, isComing)),
               }),
             ).work
           : open(given, asked, { downloads })
@@ -4272,8 +4316,11 @@ async function resolveThrough(
         }),
       }
       for (const id of failed) if (!coming.has(id)) rejected.add(id)
-      // The round may have read it further.
-      more = later.resume
+      // The round may have read it further. What an account did not take goes
+      // through the others, which order the files anew.
+      const isAnew = addless.size > refusing && addless.size < clients.length
+      more = isAnew ? undefined : later.resume
+      if (isAnew) heard = undefined
       // Every round leaves one file fewer, so that none goes on for ever.
       if (tries() === before) {
         const again = candidates.leads.find(
@@ -4406,6 +4453,7 @@ class Reserve {
   /** Another list may still come. */
   #isComing = false
   #isLast = false
+  #isWaiting = false
   #isOver = false
   constructor(
     private readonly time: ReturnType<typeof searchTime>,
@@ -4418,7 +4466,7 @@ class Reserve {
       adds: boolean,
     ) => InReserve,
     /** Whether a file may still be added to an account. */
-    private readonly mayAdd: () => boolean,
+    private readonly mayAdd: (way: Way) => boolean,
     /** How many slow files of the play go on beside it. */
     private readonly late: () => number,
   ) {
@@ -4442,6 +4490,9 @@ class Reserve {
   get opensHigh() {
     return [...this.#opening.values()].some(({ isHigh }) => isHigh)
   }
+  get isOpening() {
+    return this.#opening.size > 0
+  }
   /** The file that gave `answer`, when it opened here. */
   fileOf(answer: Resolved) {
     return this.#files.get(answer)
@@ -4458,9 +4509,12 @@ class Reserve {
     if (!this.#lists.includes(list)) this.#lists.unshift(list)
     this.#wake()
   }
-  /** The play only waits: what is ready opens meanwhile. */
-  starts() {
+  /** Whether the play only waits: what is ready opens meanwhile. */
+  waits(isWaiting: boolean) {
+    this.#isWaiting = isWaiting
+    if (!isWaiting) return
     this.#idle.resolve()
+    this.#wake()
   }
   stop() {
     this.#isOver = true
@@ -4472,6 +4526,8 @@ class Reserve {
   takes = (file: string) => {
     if (this.#opening.has(file)) return 'opening' as const
     this.#busy.set(file, Date.now())
+    // It hears what the file waits for only once this one was asked.
+    queueMicrotask(() => this.#wake())
     return (isOpen: boolean) => {
       this.#busy.delete(file)
       // The play has it: nothing asks for it again.
@@ -4567,10 +4623,12 @@ class Reserve {
       [...this.#busy.keys()].every((id) => this.unheld.has(id))
     )
   }
-  /** What the play opens took its share already, or it opens nothing. */
+  /** What the play opens took its share already, or is only being added. */
   get #isSilent() {
     const now = Date.now()
-    return [...this.#busy.values()].every((since) => now - since >= SILENCE_MS)
+    return [...this.#busy].every(
+      ([id, since]) => this.unheld.has(id) || now - since >= SILENCE_MS,
+    )
   }
   #beganHigh() {
     return [...this.#opening.values()].some(
@@ -4598,6 +4656,22 @@ class Reserve {
           return { list, file }
     return recent.length ? undefined : this.#toAdd()
   }
+  /** Whether the latest list has one ready at the height a play starts at, that
+   * nobody opened yet. */
+  get hasHigh() {
+    const [list] = this.#lists
+    return list?.compatible.some((file) => {
+      const id = playbackFile(file)
+      return (
+        isHighIn(list, file) &&
+        this.isAsked(file) &&
+        !this.#tried.has(id) &&
+        !this.#busy.has(id) &&
+        !this.#lists.some(({ consumed }) => consumed.has(id)) &&
+        isReadyIn(list, file)
+      )
+    })
+  }
   /** One that has to be added, once nothing that is ready is left and the play was
    * silent for a while: it would not fit in what is left of the time later. One
    * at a time, and none once a service downloads. */
@@ -4605,11 +4679,12 @@ class Reserve {
     const isAdding = [...this.#opening.values()].some(({ adds }) => adds)
     if (
       !this.time.adds.aborted ||
-      !this.#isSilent ||
-      isAdding ||
-      !this.mayAdd()
+      !(this.#isWaiting || this.#isLast) ||
+      isAdding
     )
       return undefined
+    // The play opens the better one that is ready: its place is not taken.
+    if (!this.#isLast && this.hasHigh) return undefined
     for (const list of this.#lists)
       for (const file of list.compatible) {
         const id = playbackFile(file)
@@ -4622,8 +4697,10 @@ class Reserve {
           isLeft &&
           viaDebrid(file) &&
           this.isAsked(file) &&
+          !isUnstated(file) &&
           way &&
-          way.id === undefined
+          way.id === undefined &&
+          this.mayAdd(way)
         ) {
           if (isHighIn(list, file)) {
             // The play adds the better one: its place is not taken.
@@ -4640,10 +4717,11 @@ class Reserve {
     const id = playbackFile(file)
     const isHigh = isHighIn(list, file)
     return (
-      // The search beside the play reads the one that names no language.
+      // The search beside the play reads the one that names no language. A play that
+      // opens nothing takes a high one itself.
       (isHigh
         ? this.#isLast ||
-          ((this.#isAdding || this.#isSilent) && !isUnstated(file))
+          (this.#busy.size > 0 && this.#isSilent && !isUnstated(file))
         : !this.#opened) &&
       this.isAsked(file) &&
       !this.#tried.has(id) &&

@@ -82,7 +82,9 @@ async function play(
 /** What each of the plays ended with, all of them on one clock. */
 export async function playAll() {
   globalThis.fetch = async (input) =>
-    String(input).startsWith(ADDRESS)
+    (input instanceof Request ? input.url : input.toString()).startsWith(
+      ADDRESS,
+    )
       ? new Response(null, { status: 404 })
       : new Response(HEADER, {
           headers: { 'content-type': 'video/x-matroska' },

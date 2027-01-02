@@ -18,13 +18,23 @@ export type PlayKey = RankedKey & {
   held?: ReadonlyMap<string, string>
 }
 
-export const asRanked = (client: DebridClient): PlayKey => ({
+/** The accounts that took no file, which may grow as a play goes on. */
+export type Addless = { has: (client: DebridClient) => boolean }
+
+/** One that took no file is asked only for what it has. */
+export const asRanked = (client: DebridClient, addless?: Addless): PlayKey => ({
   client,
   debrid: {
     service: client.service,
     converts: client.converted !== undefined,
-    onlyCached: client.checksCache && !client.fetch,
+    get onlyCached() {
+      return (client.checksCache && !client.fetch) || addless?.has(client)
+    },
     cachedFirst: client.fetch !== undefined,
+  },
+  // It may say only later what it has.
+  get cached() {
+    return addless?.has(client) ? new Set<string>() : undefined
   },
   takes: (kind) => client.kinds.includes(kind) && !leavesOut(client, kind),
   refuses: (file) => refusedLately(client, file),
@@ -90,15 +100,16 @@ function withInventory(
 type Asked = {
   signal: AbortSignal
   listing: Promise<{ streams: DebridSource[] }>
+  addless?: Addless
 }
 
 /** Asks each key what it holds of the list. `keys` fill in as they answer. */
 function askKeys(
   clients: readonly DebridClient[],
-  { signal, listing }: Asked,
+  { signal, listing, addless }: Asked,
   answered: () => void,
 ) {
-  const keys = clients.map(asRanked)
+  const keys = clients.map((client) => asRanked(client, addless))
   const asked = clients.map(async (client, i) => {
     const held = await throughClient(client, signal, () =>
       client.held(
@@ -141,12 +152,14 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     signal,
     cancelled,
     listing,
+    addless,
     more,
     release,
   }: {
     signal: AbortSignal
     cancelled?: AbortSignal
     listing: Promise<L>
+    addless?: Addless
     /** The next list, which ends the wait for a lead of this one. */
     more?: (list: L) => Promise<unknown> | undefined
     /** Ends the wait for the accounts, after the same moment. */
@@ -157,7 +170,7 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   const alone = clients.length === 1
   let answered = () => {}
   let isOld = false
-  const { keys, asked } = askKeys(clients, { signal, listing }, () =>
+  const { keys, asked } = askKeys(clients, { signal, listing, addless }, () =>
     answered(),
   )
   const silent = new Set(asked)
