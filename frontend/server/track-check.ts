@@ -685,7 +685,7 @@ export async function checkTracks(
       wantsSelfSufficient({ ...asked, keys: [asRanked(client)] }),
   )
   if (!clients.length) return {}
-  const options = { ...asked, keys: clients.map(asRanked) }
+  const options = { ...asked, keys: clients.map((client) => asRanked(client)) }
   const { limits = checkLimits() } = options
   const signal = options.signal
     ? AbortSignal.any([limits.time, options.signal])

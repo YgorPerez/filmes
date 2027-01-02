@@ -33,9 +33,9 @@ type Case = {
   heldHangs?: true
   /** The account has the film. */
   held?: true | 'first'
-  /** The add-on that lists 1080p, and one that lists 720p at once. */
+  /** Delay of the higher listing and the lower quality available immediately. */
   addon?: number
-  lower?: true
+  lower?: '720p' | '1080p'
   unstated?: true
   /** Only what the early search asked is slow. */
   onlyEarly?: true
@@ -58,19 +58,27 @@ const CASES: Record<string, Case> = {
   'the only add-on in 6 s': { held: true, addon: 6000 },
   '720p at once, another add-on in 4 s': {
     held: true,
-    lower: true,
+    lower: '720p',
     addon: 4000,
   },
   '720p at once, another add-on in 10 s': {
     held: true,
-    lower: true,
+    lower: '720p',
     addon: 10_000,
   },
-  '720p at once, another add-on and the link in 10 s': {
+  '720p at once, another add-on in 6 s and the link in 8 s': {
     held: true,
-    lower: true,
+    lower: '720p',
+    addon: 6000,
+    link: [8000],
+    without: { ms: 14_000, adds: 0 },
+  },
+  '1080p at once, another add-on and the link in 10 s': {
+    held: true,
+    lower: '1080p',
     addon: 10_000,
     link: [10_000],
+    without: { ms: 10_000, adds: 0 },
   },
   'the first add hangs': { add: [HUNG, 0] },
   'the first add hangs, no language named': { add: [HUNG, 0], unstated: true },
@@ -205,12 +213,12 @@ async function start(
     'brazuca.test': async (signal) => {
       if (addon === undefined) return none()
       await after(addon, signal)
-      return listing('b', '1080p')
+      return listing('b', about.lower === '1080p' ? '2160p' : '1080p')
     },
   }
   if (addon !== undefined)
     addons['torrentio.test'] = async () =>
-      about.lower ? listing('a', '720p') : none()
+      about.lower ? listing('a', about.lower) : none()
   /** How long the debrid takes for this one, which counts. */
   const turnOf = (what: 'link' | 'add', body: RequestInit['body']) => {
     // It reads the form that the client sends as well as its text.

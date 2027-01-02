@@ -423,6 +423,7 @@ export async function discoverUntil(
   cancelled?: AbortSignal,
   usable: (streams: Stream[]) => boolean = (streams) => streams.length > 0,
   preferWarm = false,
+  release?: AbortSignal,
 ): Promise<Listing> {
   // Only the provider deadline ends a listing shared by other viewers.
   signal.throwIfAborted()
@@ -444,6 +445,7 @@ export async function discoverUntil(
     enough,
     undefined,
     () => slow.resolve(null),
+    release,
   )
   const mapping = episodeMapping(media)
   if (!mapping) return primary
@@ -459,6 +461,8 @@ export async function discoverUntil(
       cancelled,
       enough,
       mapping,
+      undefined,
+      release,
     )
   }
   // Race only a complete warm listing. A partial hit would start cold requests.
@@ -473,8 +477,18 @@ export async function discoverUntil(
   return firstUsable(primary, alternate, usable, slow.promise)
 }
 
-type Answer = Awaited<ReturnType<typeof discoverListing>>
-type Listing = Answer & { remaining?: () => Promise<Answer> }
+type Answer = {
+  streams: Stream[]
+  waiting: number
+  useListing?: ReturnType<typeof observeListing>
+  /** `until` ends the wait of who asked, and of nobody else. */
+  next?: (until?: AbortSignal) => Promise<Answer>
+}
+type Listing = Answer & {
+  remaining?: () => Promise<Listing>
+  /** The other numbering has already started, unlike a cold fallback. */
+  racing?: true
+}
 
 // Provider failures are already recorded by discoverListing. A failed
 // numbering must not end the other search or swallow a viewer cancellation.
@@ -482,9 +496,59 @@ async function available(list: Promise<Answer>) {
   try {
     return await list
   } catch (error) {
-    if (!(error instanceof AddonFailure)) throw error
+    if (!(error instanceof AddonFailure) || error instanceof AddonCancelled)
+      throw error
     return undefined
   }
+}
+
+/** Resolves once `signal` aborts, and never rejects. */
+export const aborted = (signal: AbortSignal) =>
+  new Promise<'aborted'>((resolve) => {
+    const end = () => resolve('aborted')
+    if (signal.aborted) end()
+    else signal.addEventListener('abort', end, { once: true })
+  })
+
+const anyOf = (one?: AbortSignal, other?: AbortSignal) =>
+  one && other ? AbortSignal.any([one, other]) : (one ?? other)
+
+/** A failed probe must not release a lower file while another addon or
+ * episode numbering can still supply HD. Partial listings keep every reply
+ * in their next snapshot. A complete numbering needs its own fallback. After
+ * `release` the lower file waits no more. */
+export async function atOpeningHeight(
+  list: Listing,
+  minimum: number,
+  usable: (streams: Stream[]) => boolean,
+  release: AbortSignal,
+): Promise<Listing> {
+  const meets = (file: Stream) => (file.resolution ?? 0) >= minimum
+  const { streams, remaining } = list
+  if (list.next) return list
+  if (!remaining || streams.every(meets)) return list
+  const lower = streams.filter((file) => !meets(file))
+  if (!usable(lower)) return list
+  const reserve = {
+    ...list,
+    streams: lower,
+    remaining: undefined,
+    racing: undefined,
+  }
+  const compare = async (): Promise<Listing> => {
+    const asked = remaining()
+    const other = await Promise.race([available(asked), aborted(release)])
+    // The other one goes on, for when none of these opens.
+    if (other === 'aborted') return { ...reserve, remaining: () => asked }
+    if (!other || !usable(other.streams)) return reserve
+    if (usable(other.streams.filter(meets)))
+      return { ...other, remaining: async () => reserve }
+    return { ...reserve, remaining: async () => other }
+  }
+  const higher = streams.filter(meets)
+  return usable(higher)
+    ? { ...list, streams: higher, remaining: compare }
+    : compare()
 }
 
 /** Give the catalog numbering the same head start as a slow addon.
@@ -503,13 +567,29 @@ async function firstUsable(
       return { ...first, remaining: alternate }
     return alternate()
   }
-  const provider = alternate()
+  return raceListings(primary, alternate(), usable)
+}
+
+/** Both numberings can still answer after a failed offer. Keep the losing
+ * promise itself so another recovery never repeats an addon request. */
+export async function raceListings(
+  primary: Promise<Answer>,
+  provider: Promise<Answer>,
+  usable: (streams: Stream[]) => boolean,
+): Promise<Listing> {
   const winner = await Promise.race([
-    catalog.then((list) => ({ list, other: provider })),
+    available(primary).then((list) => ({ list, other: provider })),
     available(provider).then((list) => ({ list, other: primary })),
   ])
   if (!winner.list || !usable(winner.list.streams)) return winner.other
-  return { ...winner.list, remaining: () => winner.other }
+  // Once a usable listing exists, an unavailable sibling contributes no
+  // more files. Its failure must not cancel the winner's inventory lookup.
+  return {
+    ...winner.list,
+    racing: true,
+    remaining: async () =>
+      (await available(winner.other)) ?? { streams: [], waiting: 0 },
+  }
 }
 
 function finishProviders(
@@ -539,6 +619,8 @@ async function discoverListing(
   mapping?: ReturnType<typeof episodeMapping>,
   /** Called once each addon answered or had its time, with no list yet. */
   spent?: () => void,
+  /** Once it aborts, a list that is only usable ends the wait too. */
+  release?: AbortSignal,
 ) {
   const began = performance.now()
   if (mapping) observed('mapped')
@@ -593,7 +675,9 @@ async function discoverListing(
       enough ? patienceLeft(addon, media, canonical) : PATIENCE_MS,
     ),
   )
+  release?.addEventListener('abort', look, { once: true })
   const others = from.some((addon) => isKept(addon, media))
+  let changed = Promise.withResolvers<void>()
   const answered = Promise.all(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others, counts[i]!)
@@ -631,6 +715,8 @@ async function discoverListing(
         failed++
       }
       replies[i] = reply
+      changed.resolve()
+      changed = Promise.withResolvers<void>()
       if (!enough) return
       // Answers already here come in together.
       await turn()
@@ -648,6 +734,7 @@ async function discoverListing(
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
+    release?.removeEventListener('abort', look)
     for (const timer of patience) clearTimeout(timer)
     finishProviders(
       counts,
@@ -666,8 +753,41 @@ async function discoverListing(
   })
   cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
-  rememberListing(media.film, found.streams)
-  return { ...found, useListing }
+  // A listing is only an offer. If it cannot open, resume on the same
+  // replies, including any that arrived during the probe (#6242).
+  function snapshot(streams: Stream[], left: number): Answer {
+    rememberListing(media.film, streams)
+    if (!left || !enough) return { streams, waiting: left, useListing }
+    // The release gives what is here once to each who waits. After it, only a
+    // new file counts.
+    const isReleased = release?.aborted !== false
+    const next = async (until?: AbortSignal): Promise<Answer> => {
+      let released = isReleased
+      const ends = anyOf(cancelled, until)
+      const seen = new Set(streams.map(listedFile))
+      while (true) {
+        ends?.throwIfAborted()
+        const count = waiting()
+        if (!count) return snapshot((await every).streams, 0)
+        if (!released && release?.aborted) {
+          released = true
+          return snapshot(listing(replies, counts, files), count)
+        }
+        if (count < left) {
+          const all = listing(replies, counts, files)
+          const fresh = all.filter((s) => !seen.has(listedFile(s)))
+          if (enough(fresh, late())) return snapshot(all, count)
+        }
+        const reply =
+          release && !released
+            ? Promise.race([changed.promise, aborted(release)])
+            : changed.promise
+        await (ends ? addonUntil(reply, ends) : reply)
+      }
+    }
+    return { streams, waiting: left, useListing, next }
+  }
+  return snapshot(found.streams, found.waiting)
 }
 
 type DeliveryHistory = ReturnType<
@@ -710,6 +830,8 @@ export type Ranking = {
   outputResolution?: number
   /** What asks, when it says (#2594). */
   device?: PlaybackContext['device']
+  /** The play goes back to a file she picked by hand. */
+  pickedFile?: boolean
   /** She picked a quality above 1080p in the player for this play: the
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
@@ -1558,7 +1680,9 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     !s.camera &&
     (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
-    wanted(s, requestedAudio ?? language, ranking) &&
+    (isDirect(s)
+      ? linkWanted(s, ranking) && !linkUnproven(s, ranking)
+      : wanted(s, requestedAudio ?? language, ranking)) &&
     !(
       !isDirect(s) &&
       s.ambiguousAudio === true &&
@@ -1582,26 +1706,25 @@ const needOf = (s: Ranked, asked: Ranking) =>
     ? 0
     : converterNeed(s, throughKey(s, asked), 'debrid')
 
-/** Whether it plays on the device with nothing from the addons still to
- * answer: a debrid may have ready what another one still lists. */
+/** A compatible link can be probed as soon as it arrives, even in a Casa
+ * with debrid. Only the probe can release it to the player (#6242). None goes
+ * ahead of a file she picked, which an addon may still list. */
 const playsWithout = (s: Ranked, ranking: Ranking) =>
   !lacksDecoder(s, ranking.capabilities) &&
   (isDirect(s)
-    ? !ranking.debrid
+    ? !(ranking.debrid && ranking.pickedFile) && takesLink(s, ranking)
     : !refusedByAll(s, ranking) &&
       (s.selfSufficient === true || playsHere(s, ranking)))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
- * an older client picks a quality in any language, and with no quality picked
- * 720p will do. Better ones that come later join the
- * list. */
+ * keep the quality floor while a better file may still arrive (#6242).
+ * An older client can pick an exact quality in any language. */
 export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { exactQuality, pickedQuality, anyAudio, marksAudio } = ranking
+  const { exactQuality, anyAudio, marksAudio, pickedFile } = ranking
   if (exactQuality !== undefined && anyAudio && !marksAudio)
     return (
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
-  const least = pickedQuality ? limit : Math.min(720, limit)
   return goodEnough(
     s,
     {
@@ -1610,12 +1733,17 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
       carried: undefined,
       titleLength: undefined,
     },
-    least,
+    // Nothing is held back from a play that goes back to her own file.
+    pickedFile && !ranking.pickedQuality ? Math.min(720, limit) : limit,
   )
 }
 
 /** The height that is all she asked for. */
-const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
+export const leastHeight = ({
+  pickedQuality,
+  exactQuality,
+  cap = 2160,
+}: Ranking) => {
   if (exactQuality !== undefined) return exactQuality
   return pickedQuality ? cap : Math.min(1080, cap)
 }

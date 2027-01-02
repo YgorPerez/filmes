@@ -137,11 +137,15 @@ class LeftAtThePlaceTest {
         assertEquals(0L, openedAt)
         PlayerEvents.held = PlayerEvents.Held(8_000)
         PlayerEvents.drawn = 0
-        PlayerEvents.at = 5_000
+        PlayerEvents.at = 4_500
         val film = PlayerEvents.listener
         ready()
         if (fault != Fault.NO_PICTURE) film.onRenderedFirstFrame()
         openedPlayback!!.sounded = true
+        // The play sees it move: nothing waits beside it any more.
+        PlayerEvents.at = 5_000
+        viewing.screen().allViews.filterIsInstance<PlayerView>().single().player!!.playWhenReady = true
+        idle(1_000)
         viewing.screen().allViews.filterIsInstance<PlayerView>().single().player!!.playWhenReady = plays
         idle()
         if (picks) viewing.picks("1080p")

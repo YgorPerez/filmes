@@ -38,6 +38,8 @@ class SourceRaceTest {
     private fun de(name: String) = Candidate(name, "de")
     private fun en(name: String) = Candidate(name, "en")
 
+    private fun heightOf(c: Candidate) = if (c.name.contains("UHD")) 2160 else 1080
+
     /** Candidates whose preparation the test answers by hand. */
     private class Preparing(val candidates: List<Candidate>) {
         val started = mutableListOf<String>()
@@ -80,25 +82,76 @@ class SourceRaceTest {
         return play to race
     }
 
-    @Test fun episodeUsesOneAlternativeAndTheOriginalTapDeadline() {
+    /** #6247: the one beside a silent 4K is a 1080p, and not another 4K, and it starts as soon as it is ready. */
+    @Test fun anOpeningGoesInTheRankingWithALighterFileBesideFromThreeSecondsOfTheTap() {
         val clock = Clock()
         clock.advance(1000)
-        val sources = Preparing(listOf(de("HD"), de("UHD"), de("UHD2")))
+        val sources = Preparing(listOf(de("UHD"), de("UHD2"), de("HD")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, uhd = { it.name.startsWith("UHD") })
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, height = ::heightOf, needed = 1080, wanted = { true })
         race.start()
         clock.advance(1999)
         assertEquals(listOf("UHD"), sources.started)
         clock.advance(1)
-        assertEquals(listOf("UHD", "UHD2"), sources.started)
-        sources.fail("UHD2")
+        assertEquals(listOf("UHD", "HD"), sources.started)
+        clock.advance(500)
         sources.ready("HD")
+        assertEquals("url:HD", play.winner)
+        assertEquals(3500L, play.at)
+        assertEquals(listOf("UHD"), sources.aborted)
+    }
+
+    /** #6247: one in her language that was not asked for yet goes first, and holds the others until the deadline. */
+    @Test fun anOpeningAsksForHerLanguageBeforeAHigherFile() {
+        val clock = Clock()
+        val heights = mapOf("leader" to 1080, "dub" to 1080, "hers" to 720)
+        val sources = Preparing(listOf(de("leader"), Candidate("dub", "en"), de("hers")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock, finished = play.finished,
+            clock = { clock.now }, openingTap = 0L, height = { heights.getValue(it.name) }, needed = 1080, wanted = { it.language == "de" })
+        race.start()
+        clock.advance(3000)
+        assertEquals(listOf("leader", "hers"), sources.started)
+        sources.fail("leader")
+        assertEquals(listOf("leader", "hers", "dub"), sources.started)
+        sources.ready("dub")
         clock.advance(4999)
         assertNull(play.winner)
         clock.advance(1)
-        assertEquals("url:HD", play.winner)
-        assertEquals(listOf("UHD"), sources.aborted)
+        assertEquals("url:dub", play.winner)
+    }
+
+    /** #6247: nothing is known to speak her language, and the one ahead has its wait, as in any race. */
+    @Test fun withNoFileKnownToBeHersAReadyOneWaitsForTheOneAhead() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+            clock = { clock.now }, tap = 0L, height = ::heightOf, needed = 1080)
+        race.start()
+        sources.ready("HD")
+        clock.advance(500)
+        assertNull(play.winner)
+        sources.ready("UHD")
+        assertEquals("url:UHD", play.winner)
+    }
+
+    /** #6247: on a network that counts, nothing higher opens beside a silent file, nor a 4K beside one of unknown height. */
+    @Test fun aMeteredNetworkOpensNothingHigherBesideTheFirst() {
+        for ((first, second) in listOf(0 to 2160, 1080 to 2160, 1080 to 0)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("first"), de("other")))
+            val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
+                clock = { clock.now }, openingTap = 0L, height = { if (it.name == "first") first else second }, needed = 1080,
+                wanted = { true }, metered = { true })
+            race.start(sources.candidates.first())
+            clock.advance(20_000)
+            assertEquals(listOf("first"), sources.started)
+            // With nothing else on its way it is the one that is left.
+            sources.fail("first")
+            assertEquals(listOf("first", "other"), sources.started)
+        }
     }
 
     @Test fun aReadyChallengerWakesTheDecoderAtTheDeadlineOrOnALateAnswer() {
@@ -108,8 +161,8 @@ class SourceRaceTest {
             val play = Play(clock)
             lateinit var race: SourceRace<Candidate, String>
             race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-                finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-                uhd = { it.name == "UHD" }, checkOpening = {
+                finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+                height = ::heightOf, needed = 1080, wanted = { true }, checkOpening = {
                     if (race.observeOpening(true, true, false, 0, 0) && race.mayReplaceOpening(0))
                         race.lost(Exception("stalled"))
                 })
@@ -123,58 +176,103 @@ class SourceRaceTest {
         }
     }
 
-    @Test fun hdReadyBeforeUhdStillWakesTheDecoderAtEightSeconds() {
-        for ((active, moving) in listOf(true to false, true to true, false to false)) {
+    /** #6247: in an episode and in a film, whatever the 4K still does. */
+    @Test fun readyHdStartsWithUhdStillComing() {
+        for (opening in listOf(0L, null)) {
             val clock = Clock()
             val sources = Preparing(listOf(de("UHD"), de("HD")))
             val play = Play(clock)
-            val checks = mutableListOf<Long>()
-            lateinit var race: SourceRace<Candidate, String>
-            race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-                finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-                uhd = { it.name == "UHD" }, checkOpening = {
-                    checks += clock.now
-                    if (race.observeOpening(active, true, moving, if (moving) 501 else 500, 500) && race.mayReplaceOpening(0))
-                        race.lost(Exception("stalled"))
-                })
+            val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+                clock = { clock.now }, openingTap = opening, tap = 0L, keepsOthers = true, height = ::heightOf, needed = 1080, wanted = { true })
             race.start()
             clock.advance(3140)
             sources.ready("HD")
-            assertNull(play.winner)
-            clock.advance(860)
+            assertEquals("url:HD", play.winner)
+            assertEquals(3140L, play.at)
+            // The 4K answers late: it stays beside, and the film goes on.
             sources.ready("UHD")
-            assertEquals(4000L, play.at)
-            clock.advance(3999)
-            assertEquals("url:UHD", play.winner)
-            assertTrue(checks.isEmpty())
-            clock.advance(1)
-            assertEquals(listOf(8000L), checks)
-            when {
-                !active -> {
-                    assertEquals("url:UHD", play.winner)
-                    assertTrue(race.ready)
-                    assertTrue(sources.aborted.isEmpty())
-                }
-                moving -> {
-                    assertEquals("url:UHD", play.winner)
-                    assertEquals(listOf("HD"), sources.aborted)
-                }
-                else -> {
-                    assertEquals("url:HD", play.winner)
-                    assertEquals(8000L, play.at)
-                    assertEquals(listOf("UHD"), sources.aborted)
-                }
-            }
+            assertEquals("url:HD", play.winner)
+            assertTrue(race.ready)
         }
     }
 
-    @Test fun readyFirstFrameWithoutMotionKeepsTheTapDeadlines() {
+    /** #6240: slow does not mean absent. A 720p waits for the 1080p, but no longer than the deadline of the tap. */
+    @Test fun aLowerFileWaitsForHdUntilTheDeadlineOfTheTap() {
+        fun begin(opening: Long?, tap: Long? = 0L, at: Long = 3000, heavy: Boolean = false, hd: Candidate = de("HD")): Triple<Clock, Preparing, Play> {
+            val clock = Clock()
+            val sources = Preparing(listOf(hd, de("SD")))
+            val play = Play(clock)
+            SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock, finished = play.finished,
+                clock = { clock.now }, openingTap = opening, tap = tap, height = { if (it.name == "SD") 720 else 1080 }, needed = 1080,
+                wanted = { it.language == "de" }, heavy = { heavy && it.name == "HD" }).start()
+            clock.advance(at)
+            sources.ready("SD")
+            return Triple(clock, sources, play)
+        }
+        for (opening in listOf(0L, null)) {
+            begin(opening).let { (clock, sources, play) ->
+                clock.advance(1000)
+                assertNull(play.winner)
+                sources.ready("HD")
+                assertEquals("url:HD", play.winner)
+                assertEquals(4000L, play.at)
+            }
+            begin(opening).let { (_, sources, play) ->
+                sources.fail("HD")
+                assertEquals("url:SD", play.winner)
+                assertEquals(3000L, play.at)
+            }
+            begin(opening).let { (clock, _, play) ->
+                clock.advance(4999)
+                assertNull(play.winner)
+                clock.advance(1)
+                assertEquals("url:SD", play.winner)
+            }
+            // Past the deadline, too heavy for the network, or in another language: nobody waits for it.
+            for (scene in listOf(begin(opening, at = 9000), begin(opening, heavy = true), begin(opening, hd = en("HD"))))
+                assertEquals("url:SD", scene.third.winner)
+        }
+        // A race after the film began has no tap.
+        assertEquals("url:SD", begin(null, tap = null).third.winner)
+    }
+
+    /** She picked 4K: a ready 1080p still waits for it, as before. */
+    @Test fun aPickedHeightIsWaitedForUntilTheDeadline() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD")))
+        val play = Play(clock)
+        SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+            clock = { clock.now }, openingTap = 0L, height = ::heightOf, needed = 2160, wanted = { true }).start()
+        clock.advance(3000)
+        sources.ready("HD")
+        clock.advance(4999)
+        assertNull(play.winner)
+        clock.advance(1)
+        assertEquals("url:HD", play.winner)
+    }
+
+    /** Off Wi-Fi a film has one file open until the first is late, or fails. */
+    @Test fun aLateChallengerComesWithTheFirstFailure() {
+        for (fails in listOf(false, true)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+            val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
+                clock = { clock.now }, openingTap = 0L, challengesAfter = { 8000 }, afterFailure = 3, wanted = { true })
+            race.start()
+            clock.advance(7999)
+            assertEquals(listOf("A"), sources.started)
+            if (fails) sources.fail("A") else clock.advance(1)
+            assertEquals(if (fails) listOf("A", "B", "C", "D") else listOf("A", "B"), sources.started)
+        }
+    }
+
+    @Test fun aFirstFrameThatStandsForThreeSecondsGivesItsPlace() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD"), de("third")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-            uhd = { it.name == "UHD" })
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = ::heightOf, needed = 1080, wanted = { true })
         race.start()
         clock.advance(1000)
         sources.ready("UHD")
@@ -185,14 +283,14 @@ class SourceRaceTest {
         clock.advance(1)
         assertEquals(listOf("UHD", "HD"), sources.started)
         sources.ready("HD")
-        clock.advance(4999)
+        clock.advance(999)
         assertTrue(observe())
         assertFalse(race.mayReplaceOpening(0))
         clock.advance(1)
         assertTrue(observe() && race.mayReplaceOpening(0))
         race.lost(Exception("stalled"))
         assertEquals("url:HD", play.winner)
-        assertEquals(8000L, play.at)
+        assertEquals(4000L, play.at)
     }
 
     @Test fun rejectionBesideAnOpeningWinnerRefillsOnlyItsOwnSlotUntilMotion() {
@@ -200,7 +298,7 @@ class SourceRaceTest {
         val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true)
         race.start()
         clock.advance(3000)
         sources.ready("A")
@@ -219,8 +317,8 @@ class SourceRaceTest {
         val sources = Preparing(listOf(de("UHD"), en("dub"), de("HD")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-            uhd = { it.name == "UHD" })
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = ::heightOf, needed = 1080, wanted = { true })
         race.start()
         sources.ready("UHD")
         clock.advance(3000)
@@ -240,7 +338,7 @@ class SourceRaceTest {
             val clock = Clock()
             val sources = Preparing(listOf(de("A")))
             val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-                finished = Play(clock).finished, clock = { clock.now }, episodeTap = tap, keepsOthers = true)
+                finished = Play(clock).finished, clock = { clock.now }, openingTap = tap, keepsOthers = true)
             race.start()
             sources.ready("A")
             assertFalse(race.observeOpening(true, true, true, 1, 0))
@@ -255,7 +353,7 @@ class SourceRaceTest {
         val clock = Clock()
         val sources = Preparing(listOf(de("A"), de("B")))
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = Play(clock).finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+            finished = Play(clock).finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true)
         race.start()
         sources.ready("A")
         assertFalse(race.observeOpening(false, true, false, 0, 0))
@@ -271,8 +369,8 @@ class SourceRaceTest {
         val sources = Preparing((0..16).map { de("$it") })
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-            uhd = { it.name == "0" })
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = { if (it.name == "0") 2160 else 1080 }, needed = 1080, wanted = { true })
         race.start()
         assertEquals(listOf("0", "1"), sources.started)
         for (i in 1..15) {
@@ -294,8 +392,8 @@ class SourceRaceTest {
         val checks = mutableListOf<String>()
         lateinit var answer: (Result<Unit>) -> Unit
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-            uhd = { it.name == "UHD" },
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = ::heightOf, needed = 1080, wanted = { true },
             check = SourceRace.Check({ it.name == "HD" }) { file, stop, done ->
                 checks += file.name
                 stop.onCancel { checks += "closed" }
@@ -312,29 +410,100 @@ class SourceRaceTest {
         assertEquals(listOf("HD"), checks)
     }
 
-    @Test fun growingBufferCannotExtendTheEpisodeDeadlineWhenUhdOpensAtSevenSeconds() {
+    /** The data that comes keeps the decoder past the deadline of the tap, for eight seconds of its own, and the file comes back. */
+    @Test fun growingBufferKeepsTheDecoderForEightSeconds() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD")))
         val play = Play(clock)
         val watch = StallWatch()
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
-            uhd = { it.name == "UHD" })
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = ::heightOf, needed = 1080, wanted = { true }, served = { true })
         race.start()
-        clock.advance(3000)
-        sources.ready("HD")
-        clock.advance(4000)
+        clock.advance(7000)
         sources.ready("UHD")
+        sources.ready("HD")
         assertEquals("url:UHD", play.winner)
         fun tick(ms: Long, buffer: Long): Boolean {
             clock.advance(ms)
             watch.stalled(clock.now, 0L, buffer, waiting = true, others = race.ready)
             return race.mayReplaceOpening(watch.still(clock.now))
         }
-        assertFalse(tick(999, 500))
-        assertTrue(tick(1, 1000))
-        race.lost(Exception("stalled"))
+        var buffer = 0L
+        repeat(7) { assertFalse(tick(1000, ++buffer)) }
+        assertFalse(tick(999, ++buffer))
+        assertTrue(tick(1, ++buffer))
+        race.lost(Exception("stalled"), mayReturn = true)
         assertEquals("url:HD", play.winner)
+        assertTrue(sources.aborted.isEmpty())
+        // The other sends nothing: the first comes back without another request, and nothing takes its place while data comes.
+        assertFalse(tick(2999, 0))
+        assertTrue(tick(1, 0))
+        race.lost(Exception("stalled"))
+        assertEquals("url:UHD", play.winner)
+        assertEquals(listOf("UHD", "HD"), sources.started)
+        assertEquals(listOf("HD"), sources.aborted)
+        repeat(20) { assertFalse(tick(1000, ++buffer)) }
+        // A file that had no turn gets ready: eight seconds are over, and the trickle waits behind it once more.
+        race.join(listOf(de("late")))
+        sources.ready("late")
+        assertTrue(tick(1000, ++buffer) && race.mayReturn)
+        race.lost(Exception("stalled"), mayReturn = true)
+        assertEquals("url:late", play.winner)
+        // That one only trickles too, and the other had its turn: forty seconds.
+        repeat(39) { assertFalse(tick(1000, ++buffer)) }
+        assertTrue(tick(1000, ++buffer) && race.mayReturn)
+        race.lost(Exception("stalled"), mayReturn = true)
+        assertEquals("url:UHD", play.winner)
+        // With no new file left, the next time it failed.
+        repeat(39) { assertFalse(tick(1000, ++buffer)) }
+        assertTrue(tick(1000, ++buffer))
+        assertFalse(race.mayReturn)
+        race.lost(Exception("stalled"), mayReturn = true)
+        assertEquals("url:late", play.winner)
+        assertEquals(listOf("HD", "UHD"), sources.aborted)
+    }
+
+    /** One that came back and stands still again failed: two that stop do not take turns for ever. */
+    @Test fun aFileComesBackOnce() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = { 1080 }, needed = 1080, wanted = { true }, served = { true })
+        race.start()
+        sources.ready("A")
+        clock.advance(3000)
+        sources.ready("B")
+        for (next in listOf("B", "A", "B")) {
+            assertTrue(race.mayReplaceOpening(3000))
+            race.lost(Exception("stalled"), mayReturn = true)
+            assertEquals("url:$next", play.winner)
+            clock.advance(3000)
+        }
+        race.lost(Exception("stalled"), mayReturn = true)
+        assertFalse(race.playing)
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
+    /** The network begins to count: what is beside and higher closes, and the file that plays keeps its own. */
+    @Test fun aNetworkThatBeginsToCountClosesWhatIsHigher() {
+        var metered = false
+        val clock = Clock()
+        val sources = Preparing(listOf(de("HD"), de("UHD"), de("SD")))
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = Play(clock).finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
+            height = { if (it.name == "SD") 720 else heightOf(it) }, needed = 1080, wanted = { true }, metered = { metered },
+            challengesAfter = { if (metered) 8000 else 3000 })
+        race.start()
+        sources.ready("HD")
+        clock.advance(3000)
+        assertEquals(listOf("HD", "UHD"), sources.started)
+        metered = true
+        race.networkChanged()
+        assertEquals(listOf("UHD"), sources.aborted)
+        assertEquals(listOf("HD", "UHD", "SD"), sources.started)
     }
 
     @Test fun cancellingAnOpeningEpisodeClosesItsPendingCheckAndIgnoresTheAnswer() {
@@ -344,7 +513,7 @@ class SourceRaceTest {
         lateinit var answer: (Result<Unit>) -> Unit
         lateinit var pending: RaceCancel
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true,
             check = SourceRace.Check({ it.name == "B" }) { _, stop, done ->
                 pending = stop
                 answer = done
@@ -365,7 +534,7 @@ class SourceRaceTest {
         val sources = Preparing(listOf(de("A"), de("B"), de("C")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
-            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+            finished = play.finished, clock = { clock.now }, openingTap = 0L, keepsOthers = true)
         race.start()
         sources.ready("A")
         assertEquals("url:A", play.winner)
@@ -992,7 +1161,7 @@ class SourceRaceTest {
             val sources = Preparing(names.map(::de))
             val play = Play(clock)
             SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
-                wanted = { true }, clock = { clock.now }, episodeTap = 0L, uhd = { it.name.endsWith("UHD") },
+                wanted = { true }, clock = { clock.now }, openingTap = 0L, height = ::heightOf, needed = 1080,
                 heavy = { it.name in heavy }).start()
             // Both slots are open from here on.
             clock.advance(3_000)
@@ -1041,7 +1210,7 @@ class SourceRaceTest {
         val sources = Preparing(listOf(de("HD"), de("H-UHD")))
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
-            wanted = { true }, clock = { clock.now }, episodeTap = 0L, uhd = { it.name == "H-UHD" }, heavy = { it.name == "H-UHD" },
+            wanted = { true }, clock = { clock.now }, openingTap = 0L, height = ::heightOf, needed = 1080, heavy = { it.name == "H-UHD" },
             preparedAtOnce = 2)
         // HD was open before the race gave the heavy one its slot.
         race.start(sources.candidates[0])

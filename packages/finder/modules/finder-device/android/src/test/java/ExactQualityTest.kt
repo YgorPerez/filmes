@@ -621,7 +621,7 @@ class ExactQualityTest {
         }
         for ((voice, gives) in searches) {
             // A smaller picture in her voice is asked for by its file, beside the film that stopped (#6253).
-            val known = viewing.beside.indexOfFirst { (body) -> listed.any { it.n == gives && it.id == body.optString("expectedFile") } }
+            val known = viewing.beside.indexOfFirst { (body) -> body !in viewing.dropped && listed.any { it.n == gives && it.id == body.optString("expectedFile") } }
             if (known >= 0) {
                 served = listed
                 viewing.beside.removeAt(known).let { (body, done) -> done(answers(body, film)) }

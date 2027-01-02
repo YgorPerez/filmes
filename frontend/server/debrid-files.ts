@@ -434,8 +434,10 @@ async function openEntry(
   signal: AbortSignal,
   attempted = new Set<string>(),
   options: Parameters<DebridClient['ready']>[3] = {},
+  read = () => {},
 ) {
   const ready = await readyFile(client, id, source, signal, options)
+  read()
   return openReady(client, signal, ready, attempted)
 }
 
@@ -645,6 +647,7 @@ async function openCached(
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
+  read = () => {},
 ) {
   const end = await turnToCheck(client, source, signal)
   // Another process looks at it.
@@ -659,6 +662,7 @@ async function openCached(
           atOnce: true,
         })
       : await readyIn(client, source, entry, signal)
+    read()
     const opened = await openReady(client, signal, file, attempted)
     if (ours) leaveEntry(entry)
     end()
@@ -691,18 +695,28 @@ export async function addAndOpen(
     readyOnly = client.cachedOnly ?? false,
     pressed = false,
     lists = listTime(),
+    /** Hears that the account said all it has to, before the file opens. */
+    read = () => {},
   } = {},
 ) {
   if (inventoryOnly) throw notCached()
-  if (readyOnly) return openCached(client, source, signal, attempted)
+  if (readyOnly) return openCached(client, source, signal, attempted, read)
   const adding = () => job(client, source, signal, fetches, pressed, lists)
   const added = () => (patient ? patiently(signal, adding) : adding())
   const opening = ({ id, mayChoose }: Awaited<ReturnType<typeof job>>) =>
-    openEntry(client, id, source, signal, attempted, {
-      // One look tells of a download that a play waits for already.
-      atOnce: fetches || isFollowed(client, source.hash),
-      mayPrepare: pressed ? undefined : mayChoose,
-    })
+    openEntry(
+      client,
+      id,
+      source,
+      signal,
+      attempted,
+      {
+        // One look tells of a download that a play waits for already.
+        atOnce: fetches || isFollowed(client, source.hash),
+        mayPrepare: pressed ? undefined : mayChoose,
+      },
+      read,
+    )
   const first = await added()
   try {
     return await opening(first)
@@ -711,6 +725,51 @@ export async function addAndOpen(
     if (!first.forget || !entryGone(error)) throw error
     first.forget()
     return opening(await added())
+  }
+}
+
+type Reading = {
+  state: ReturnType<DebridClient['state']>
+  stop: AbortController
+  readers: number
+}
+const readings = new WeakMap<DebridClient, Map<string, Reading>>()
+
+/** What the account says of an entry, asked once for all who ask meanwhile. It
+ * ends with the last of them. */
+async function readOnce(client: DebridClient, id: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const all = readings.get(client) ?? new Map<string, Reading>()
+  readings.set(client, all)
+  let reading = all.get(id)
+  if (!reading) {
+    const stop = new AbortController()
+    reading = { state: client.state(id, stop.signal), stop, readers: 0 }
+    all.set(id, reading)
+  }
+  const own = reading
+  const left = Promise.withResolvers<never>()
+  const leave = () => {
+    const isLast = --own.readers === 0
+    if (isLast && all.get(id) === own) all.delete(id)
+    return isLast
+  }
+  const end = () => {
+    // The service says how the last one ends.
+    if (leave()) own.stop.abort(signal.reason)
+    else left.reject(signal.reason)
+  }
+  signal.addEventListener('abort', end, { once: true })
+  own.readers++
+  try {
+    return await Promise.race([own.state, left.promise])
+  } finally {
+    signal.removeEventListener('abort', end)
+    if (!signal.aborted) {
+      if (leave()) own.stop.abort()
+      // It said it: who asks from now on hears what is so by then.
+      if (all.get(id) === own) all.delete(id)
+    }
   }
 }
 
@@ -724,7 +783,7 @@ export async function inspectHeld(
 ): Promise<ReadyFile | undefined> {
   // The listing may still show what a check has deleted since (#3316).
   if (!id || isDeleted({ kind: 'torrents', id })) return undefined
-  const state = await client.state(id, signal).catch((error: unknown) => {
+  const state = await readOnce(client, id, signal).catch((error: unknown) => {
     if (isDeleted({ kind: 'torrents', id })) return undefined
     throw error
   })

@@ -461,6 +461,6 @@ internal class StallWatch {
         private const val JUMP_MS = 20_000L
         private const val QUIET_MS = 15_000L
         /** The longest wait without the video moving, however much still arrives. */
-        private const val STUCK_MS = 40_000L
+        const val STUCK_MS = 40_000L
     }
 }

@@ -626,12 +626,12 @@ class SourceTest {
                 assertEquals(3, phone.alternatives.size)
             }
             val hd = if (dubFirst) 3 else 2
+            // The 4K stands with its frame ready for three seconds: a 1080p that is ready does not wait for it (#6247).
             phone.alternatives[hd - 1].second(answer(hd))
-            idleUntil(start + 7500)
-            assertEquals(hd, phone.alternatives.size)
             assertEquals("https://fixture.test/1", player.url)
             assertFalse(player.playWhenReady)
-            idleUntil(start + 8500)
+            assertEquals(hd, phone.alternatives.size)
+            idleUntil(start + 5500)
             assertEquals("https://fixture.test/$hd", player.url)
             assertFalse(player.playWhenReady)
             PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(group.getFormat(1)), false,
@@ -656,7 +656,7 @@ class SourceTest {
             var winner = ""
             val race = SourceRace<String, String>(listOf("UHD", "refused", "HD"), { file, _, done -> pending[file] = done },
                 { _, _ -> true }, clock, finished = { winner = it.getOrThrow().first },
-                clock = { clock.now }, episodeTap = 0L, keepsOthers = true, uhd = { it == "UHD" })
+                clock = { clock.now }, openingTap = 0L, keepsOthers = true, wanted = { true }, height = { if (it == "UHD") 2160 else 1080 }, needed = 1080)
             race.start()
             clock.advance(1000)
             pending.getValue("UHD")(Result.success("UHD"))
@@ -673,6 +673,10 @@ class SourceTest {
             assertFalse(observe())
             live.start()
             assertFalse(player.playWhenReady)
+            assertTrue(observe())
+            assertFalse(race.mayReplaceOpening(0))
+            // It stands for three seconds from where she went on.
+            clock.advance(3000)
             assertTrue(observe() && race.mayReplaceOpening(0))
             playback.remember(live)
             assertTrue(playback.playWhenReady)

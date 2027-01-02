@@ -1926,12 +1926,11 @@ open class ViewingActivity : Activity() {
     /** The height above which the server gave its turn to every file that names no language ([readAbove]). */
     private var passedAbove: Int? = null
 
-    private val episodeTap get() = starts.tap?.takeIf {
-        episode != null && picking == null && exact?.anyAudio != true && exact?.now != true
-    }
-    private val automaticEpisodeTap get() = episodeTap?.takeIf { prepared == null }
+    /** The tap of a play that chooses its file by itself. */
+    private val startTap get() = starts.tap?.takeIf { picking == null && exact?.anyAudio != true && exact?.now != true }
+    private val automaticTap get() = startTap?.takeIf { prepared == null }
 
-    private fun automaticDirect(body: JSONObject) = !body.optBoolean("manual") && !body.has("resolution") &&
+    private fun automaticDirect(body: JSONObject) = !body.optBoolean("manual") && !body.optBoolean("pickedQuality") &&
         !body.optBoolean("pickedFile") && !body.optBoolean("handPicked")
 
     private fun firstTier(files: List<JSONObject>, tap: Long?): List<JSONObject> {
@@ -4545,7 +4544,7 @@ open class ViewingActivity : Activity() {
         val player = titleView?.player ?: return
         val now = android.os.SystemClock.elapsedRealtime()
         // A manual change still needs its timeout while paused (#3916). An automatic episode waits for resume.
-        val wanted = player.wantsPlay(media) || (controls.prepared == null && race?.openingEpisode != true)
+        val wanted = player.wantsPlay(media) || (controls.prepared == null && race?.opening != true)
         val waiting = !replacing && wanted && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         // Media3 can be ready without advancing. Observe motion before deciding the tap deadline.
@@ -4555,7 +4554,7 @@ open class ViewingActivity : Activity() {
         val searching = picking?.slow != null
         var ready = race?.ready == true
         // A ready dub must neither shorten the wait nor win the handoff.
-        if ((opening || stops.trouble()) && (controls.prepared != null || episode != null && language.originalOnly) && ready) {
+        if ((opening || stops.trouble()) && (controls.prepared != null || (episode != null || race?.opening == true) && language.originalOnly) && ready) {
             val kept = voicesAfter(source)
             (if (kept != null) kept.left.listed(source) ?: kept.left.first()
                 else if (episode != null) episodeVoice() else originals().firstOrNull())?.let { original ->
@@ -4583,7 +4582,9 @@ open class ViewingActivity : Activity() {
         val carries = source.torrent != null && torrentPace.carries
         val stood = stallWatch.still(now)
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived, carries)
-        val openingReady = opening && race?.mayReplaceOpening(stallWatch.still(now)) == true
+        // Read after this look at the player. Bytes that come before it counts any film are data too.
+        val silent = minOf(stallWatch.still(now), now - (media?.arrivals?.at ?: 0))
+        val openingReady = opening && race?.mayReplaceOpening(silent) == true
         val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
@@ -4684,7 +4685,8 @@ open class ViewingActivity : Activity() {
             load(titleId, next, null)
             return
         }
-        if (goOnWithOthers(source, hadPicture)) return
+        val received = player.bufferedPosition > player.currentPosition || (media?.arrivals?.at ?: 0) > 0
+        if (goOnWithOthers(source, hadPicture, mayReturn = openingReady && received && race?.mayReturn == true)) return
         if (losesSlow()) handSlow()
         if (picking != null && stalls > 0) {
             outcomes.failed(lastMedia)
@@ -5967,18 +5969,24 @@ open class ViewingActivity : Activity() {
         observeInPlay(source) { if (it.throughput >= ARRIVING) arrivedAt = now }
     }
 
-    /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
-    private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
+    /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). One that opens and
+     * [mayReturn] only gives its place: it did not fail. */
+    private fun goOnWithOthers(source: Source, hadPicture: Boolean, mayReturn: Boolean = false): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
         originalVoice?.let { original ->
             going.drop { !speaksLanguage(it.optJSONArray("audio"), original) && silentTurn(it, original) != VoiceTurn.NOW }
+        }
+        // A film left with nothing beside it: its torrents take part too in the race that looks for the next.
+        if (episode == null && going.opening && going.beside().isEmpty()) {
+            going.cancel()
+            return false
         }
         dropSlow()
         leftByItself(hadPicture)
         outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
-        if (!played) rememberFailure(source.data)
+        if (!played && !mayReturn) rememberFailure(source.data)
         settledFile = null
         nextEpisode.clear()
         showTransport()
@@ -5990,7 +5998,7 @@ open class ViewingActivity : Activity() {
         raceRequest = ++resolution
         loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
         waitActions()
-        return going.lost(TorrentUnavailable("stopped"), played)
+        return going.lost(TorrentUnavailable("stopped"), played, mayReturn)
     }
 
     /** The files left before their picture, for another language than they were said to have or for not being the film. */
@@ -6130,6 +6138,7 @@ open class ViewingActivity : Activity() {
                 if (languageSearch?.automatic == true) stopLanguageSearch()
                 stopComparisons()
             }
+            race?.networkChanged()
         }
     }
 
@@ -6752,7 +6761,7 @@ open class ViewingActivity : Activity() {
                     keepReplay(source)
                     refreshSubtitles(self.key, source, body)
                     // The saved link is already in Media3. Adopt it only after the server confirms the file.
-                    if (self.address == null && automaticDirect(body) && episodeTap != null &&
+                    if (episode != null && self.address == null && automaticDirect(body) && startTap != null &&
                         (controls.prepared?.currentPosition ?: openingPosition) <= openingPosition) {
                         self.settle()
                         // While buffering, show() has not asked for the remaining files yet.
@@ -7221,7 +7230,7 @@ open class ViewingActivity : Activity() {
             if (response != null && !manual && named != null && named !in excluded && named in lacking + leftAbove) {
                 val next = (response.optJSONObject("advance") ?: response).getInt("next")
                 val step = { resolve(id, next, choice) }
-                if (choice == null) raceFiles(id, response, next, step, first = fileOfShow(response)) else step()
+                raceFiles(id, response, next, step, first = fileOfShow(response))
                 return@requestSource
             }
             if (response != null && (response.has("advance") || response.has("url") || response.has("torrent")))
@@ -7266,7 +7275,7 @@ open class ViewingActivity : Activity() {
                 }
                 operation = "replacement"
                 val step = { resolve(id, advance.getInt("next"), choice) }
-                if (choice == null) raceFiles(id, response, null, step, step, first = fileOfShow(response)) else step()
+                raceFiles(id, response, null, step, step, first = fileOfShow(response))
                 return@requestSource
             }
             val torrent = response?.optJSONObject("torrent")
@@ -7288,8 +7297,8 @@ open class ViewingActivity : Activity() {
             picking?.file = response
             if (torrent == null) {
                 fun alone() = prepare(response, body, ::current, ::accept)
-                if (!automaticDirect(body) || automaticEpisodeTap == null || fileId.isBlank()) return@requestSource alone()
-                return@requestSource raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::alone,
+                if (!automaticDirect(body) || automaticTap == null || fileId.isBlank()) return@requestSource alone()
+                return@requestSource raceFiles(id, response, null, { resolve(id, response.getInt("next"), choice) }, ::alone,
                     first = fileId, direct = DirectOpening.Fresh(body, ::accept))
             }
             // Beside the film each file has its time, unless it is the only one.
@@ -7312,8 +7321,7 @@ open class ViewingActivity : Activity() {
                         laterFiles.add(fileId)
                         deviceTried++
                         val next = response.getInt("next")
-                        if (remaining > 0 && !manual && choice == null) raceFiles(id, response, next, { resolve(id, next) })
-                        else if (remaining > 0 && !manual) resolve(id, next, choice)
+                        if (remaining > 0 && !manual) raceFiles(id, response, next, { resolve(id, next, choice) })
                         else if (!ranOut() && (manual || !asksServer(id))) accept(JSONObject().put("error", "no_source"))
                     }
                 }
@@ -7321,8 +7329,8 @@ open class ViewingActivity : Activity() {
             }
             // The first torrent may have nobody sharing it: the others are checked beside it (#2699).
             // Her last file leads them: whoever shared it may be gone (#2780). One she picked opens by itself.
-            if (manual || choice != null || body.optBoolean("pickedFile")) open()
-            else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open,
+            if (manual || body.optBoolean("pickedFile")) open()
+            else raceFiles(id, response, null, { resolve(id, response.getInt("next"), choice) }, ::open,
                 first = body.optString("preferredFile").ifEmpty { fileOfShow(response) })
         } }
         ask()
@@ -7844,8 +7852,12 @@ open class ViewingActivity : Activity() {
         val every = left()
         // One at a time is downloaded, by the server's own step, which waits for it (#4669).
         val adopting = direct is DirectOpening.Playing
-        val tap = if (adopting) episodeTap else automaticEpisodeTap
-        val files = firstTier(every, tap).filterNot { it.optBoolean(TO_FETCH) }
+        val tap = if (adopting) startTap else automaticTap
+        val tiersTap = tap?.takeIf { episode != null }
+        // A film opens like an episode once its first file has a link. Its torrents are many, and have a race of their own.
+        val linksOnly = episode == null && direct != null
+        val openingTap = tap.takeIf { episode != null || linksOnly }
+        val files = firstTier(every, tiersTap).filterNot { it.optBoolean(TO_FETCH) || linksOnly && it.has("torrent") }
         if (controls.prepared != null && pickBeside(id, files, step)) return
         val candidates = if (data.optBoolean(READY_DEBRID)) withDebrid(files, DEBRID_ASKED) else files
         // The resolver already opened this route. Give it one slot without asking for it again.
@@ -7878,6 +7890,8 @@ open class ViewingActivity : Activity() {
         val ranked = requestedAudio ?: wantedAudio
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
+        /** The leader had its turn: if it comes back, it comes as any other. */
+        var opened = false
         /** The debrid downloads one of them: the server's own step waits for it. */
         var waits = false
         /** How long the slow film was, by the files that came from beside it. */
@@ -7932,10 +7946,13 @@ open class ViewingActivity : Activity() {
                     result.fold({ (d, ready) ->
                         val file = d.getString("fileId")
                         if (file in besideSlow) afterSlow = file to besideSlow[file]
-                        if (d === leader && direct is DirectOpening.Fresh) direct.accept(ready.first, ready.second)
+                        if (d === leader && direct is DirectOpening.Fresh && !opened) {
+                            opened = true
+                            direct.accept(ready.first, ready.second)
+                        }
                         else startAlternative(id, ready.first, ready.second, step)
                     }, { error ->
-                        if (exact != null && !waits && error is RaceExhausted && left().size < every.size) raceFiles(id, data, failed, step, first = first)
+                        if (!waits && error is RaceExhausted && (linksOnly || exact != null && left().size < every.size)) raceFiles(id, data, failed, step, first = first)
                         else step()
                     })
                 }
@@ -7945,15 +7962,22 @@ open class ViewingActivity : Activity() {
                 own?.taken(cancel)
                 if (own == null) checkTorrent(d, cancel, ::current, done) else own.check(done) { checkTorrent(d, own.stop, ::current, it) }
             },
-            episodeTap = tap,
+            openingTap = openingTap,
+            tap = tap,
+            height = { it.optInt("resolution") },
+            needed = neededHeight(exact?.height, ceiling),
+            // Off Wi-Fi and cable a film asks for a second file only once the first is in trouble, or late.
+            challengesAfter = { if (episode != null || onWifi()) StallWatch.TROUBLE_MS else SlowStartWatch.SLOW_START_MS },
+            metered = { !onWifi() },
+            afterFailure = if (linksOnly) SourceRace.PREPARED_AT_ONCE else 1,
             checkOpening = ::checkStall,
-            uhd = { it.optInt("resolution") == 2160 },
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
             underWay = { it in underWay },
             keepsOthers = true,
             later = { it is TorrentQuiet },
             // The language she stopped waiting for (#2703) goes behind the others.
-            wanted = { language.avoided == null && speaks(it) },
+            // With no language known to look for, an opening holds no file for it.
+            wanted = { language.avoided == null && (speaks(it) || ranked == null && openingTap != null) },
             heavy = { exact == null && isHeavyTorrent(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
@@ -7966,17 +7990,20 @@ open class ViewingActivity : Activity() {
             clock = SystemClock::elapsedRealtime,
         )
         race = self
+        racesLinks = linksOnly
         if (direct is DirectOpening.Playing) self.adopt(requireNotNull(leader), data to direct.source.video)
-        else self.start(leader)
+        else self.start(leader, leads = exact == null)
     }
 
     /** The files the race began with, and the late ones that joined it. */
     private var racing = emptyList<JSONObject>()
+    /** The race opens a film by its links: the torrents that turn up have their turn after them. */
+    private var racesLinks = false
 
     /** Apply the same quality rules as the initial list, even if Media3 reached READY before [late] arrived. */
     private fun joining(late: List<JSONObject>, tap: Long?): List<JSONObject> {
         val tier = firstTier(racing + late.filter(::mayStart), tap)
-        return late.filter { it in tier && !it.optBoolean(TO_FETCH) }.also { racing = racing + it }
+        return late.filter { it in tier && !it.optBoolean(TO_FETCH) && !(racesLinks && it.has("torrent")) }.also { racing = racing + it }
     }
 
     /** Failed files a later round may open: nobody shared them, or Real-Debrid was still getting them. */
@@ -8188,7 +8215,7 @@ open class ViewingActivity : Activity() {
                 ?: response.optJSONObject("advance")?.optString("reason")?.ifEmpty { null }
                 ?: "no_source".takeIf { !found || response.optString("fileId") != file }
             if (error != null) return@requestAlternative done(Result.failure(AlternativeFailure(error)))
-            if (race?.openingEpisode == true && language.originalOnly && !language.accepts(response)) {
+            if (race?.opening == true && language.originalOnly && !language.accepts(response)) {
                 trace.note("recovery", "incompatible_backup")
                 return@requestAlternative done(Result.failure(AlternativeFailure("no_source")))
             }
@@ -8651,7 +8678,7 @@ open class ViewingActivity : Activity() {
                 val going = race?.takeIf { raceRequest == resolution }
                 if (going != null) {
                     val late = beyond { file -> going.has { it.getString("fileId") == file } }
-                    going.join(joining(late, going.activeEpisodeTap))
+                    going.join(joining(late, going.activeTap?.takeIf { episode != null }))
                 }
                 val source = prepared ?: return@requestAlternative
                 if (list(id) != null && (again || source.data.optBoolean("more"))) join(id, source, response)

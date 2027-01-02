@@ -18,13 +18,23 @@ export type PlayKey = RankedKey & {
   held?: ReadonlyMap<string, string>
 }
 
-export const asRanked = (client: DebridClient): PlayKey => ({
+/** The accounts that took no file, which may grow as a play goes on. */
+export type Addless = { has: (client: DebridClient) => boolean }
+
+/** One that took no file is asked only for what it has. */
+export const asRanked = (client: DebridClient, addless?: Addless): PlayKey => ({
   client,
   debrid: {
     service: client.service,
     converts: client.converted !== undefined,
-    onlyCached: client.checksCache && !client.fetch,
+    get onlyCached() {
+      return (client.checksCache && !client.fetch) || addless?.has(client)
+    },
     cachedFirst: client.fetch !== undefined,
+  },
+  // It may say only later what it has.
+  get cached() {
+    return addless?.has(client) ? new Set<string>() : undefined
   },
   takes: (kind) => client.kinds.includes(kind) && !leavesOut(client, kind),
   refuses: (file) => refusedLately(client, file),
@@ -33,11 +43,11 @@ export const asRanked = (client: DebridClient): PlayKey => ({
 /** How long a play with a file ready to open waits for a key that did not say
  * yet what it holds: that one may hold a better file, or come first in the
  * Casa's order. */
-const GRACE_MS = 1500
+export const GRACE_MS = 1500
 
 /** The file that leads and the key it opens through, when that one holds
- * it. */
-export type Lead = { file: string; client: DebridClient }
+ * it. A link needs none. */
+export type Lead = { file: string; client?: DebridClient }
 
 /** A key that failed after the play went on without it rests all the same. */
 function restLate(
@@ -87,19 +97,19 @@ function withInventory(
   return { ...key, held, cached }
 }
 
-/** The list, once it is there, and what the keys hold of it. */
-export async function heldByKeys<L extends { streams: DebridSource[] }>(
+type Asked = {
+  signal: AbortSignal
+  listing: Promise<{ streams: DebridSource[] }>
+  addless?: Addless
+}
+
+/** Asks each key what it holds of the list. `keys` fill in as they answer. */
+function askKeys(
   clients: readonly DebridClient[],
-  {
-    signal,
-    cancelled,
-    listing,
-  }: { signal: AbortSignal; cancelled?: AbortSignal; listing: Promise<L> },
-  leadOf: (list: L, keys: readonly PlayKey[]) => Lead | undefined,
+  { signal, listing, addless }: Asked,
+  answered: () => void,
 ) {
-  const keys = clients.map(asRanked)
-  const alone = clients.length === 1
-  let answered = () => {}
+  const keys = clients.map((client) => asRanked(client, addless))
   const asked = clients.map(async (client, i) => {
     const held = await throughClient(client, signal, () =>
       client.held(
@@ -108,12 +118,67 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
           (await listing).streams.filter(({ kind = 'torrent' }) =>
             client.kinds.includes(kind),
           ),
-        alone,
+        clients.length === 1,
       ),
     )
     keys[i] = withInventory(keys[i]!, held)
     answered()
   })
+  return { keys, asked }
+}
+
+/** The same for a play that prepares its files side by side: it waits for no
+ * account (#6242). `pending` resolves with the key that failed, or nothing. */
+export function keysAsTheyAnswer(
+  clients: readonly DebridClient[],
+  asking: Asked & { cancelled?: AbortSignal },
+) {
+  const { keys, asked } = askKeys(clients, asking, () => {})
+  return {
+    keys: keys as readonly PlayKey[],
+    pending: asked.map((one) =>
+      one.catch((error: unknown) => {
+        restLate(error, asking.cancelled)
+        if (error instanceof KeyFailed) return error
+      }),
+    ),
+  }
+}
+
+/** The list, once it is there, and what the keys hold of it. */
+export async function heldByKeys<L extends { streams: DebridSource[] }>(
+  clients: readonly DebridClient[],
+  {
+    signal,
+    cancelled,
+    listing,
+    addless,
+    more,
+    release,
+  }: {
+    signal: AbortSignal
+    cancelled?: AbortSignal
+    listing: Promise<L>
+    addless?: Addless
+    /** The next list, which ends the wait for a lead of this one. */
+    more?: (list: L) => Promise<unknown> | undefined
+    /** Ends the wait for the accounts, after the same moment. */
+    release: AbortSignal
+  },
+  leadOf: (list: L, keys: readonly PlayKey[]) => Lead | undefined,
+) {
+  const alone = clients.length === 1
+  let answered = () => {}
+  let isOld = false
+  const { keys, asked } = askKeys(clients, { signal, listing, addless }, () =>
+    answered(),
+  )
+  const silent = new Set(asked)
+  for (const one of asked)
+    one.then(
+      () => silent.delete(one),
+      () => silent.delete(one),
+    )
   const all = Promise.all(asked)
   // A key that fails ends the wait for the list.
   const list = await Promise.race([listing, all.then(() => listing)])
@@ -125,9 +190,26 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
       (known) => leadOf(list, known),
       (look) => (answered = look),
     )
+    const next = more?.(list)?.then(
+      () => {
+        isOld = !leadOf(list, keys)
+        return isOld ? undefined : lead.promise
+      },
+      // Who reads that list says why.
+      () => lead.promise,
+    )
+    let end: ReturnType<typeof setTimeout> | undefined
+    const { promise: late, resolve } = Promise.withResolvers<void>()
+    const wait = () => (end = setTimeout(resolve, GRACE_MS))
+    if (release.aborted) wait()
+    else release.addEventListener('abort', wait, { once: true })
     try {
-      await Promise.race([all, lead.promise])
+      await Promise.race([all, lead.promise, late, ...(next ? [next] : [])])
     } finally {
+      release.removeEventListener('abort', wait)
+      clearTimeout(end)
+      // A late answer starts no other wait.
+      answered = () => {}
       lead.end()
     }
     for (const one of asked)
@@ -135,8 +217,15 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   }
   return {
     list,
+    /** The next list came before any file of this one could lead. */
+    isOld,
     /** Filled in as the ones left behind answer. */
     keys: keys as readonly PlayKey[],
+    /** Resolves with the next answer of a key, or none when all did. */
+    next: () =>
+      silent.size
+        ? Promise.race([...silent].map((one) => one.catch(() => undefined)))
+        : undefined,
     /** Whether a key said more, or did in a moment, once all else failed. */
     others: async () => {
       if (keys.every(({ held }) => held)) return

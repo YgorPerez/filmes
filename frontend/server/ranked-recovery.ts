@@ -7,70 +7,42 @@ export type PreparationSample = {
   outcome: 'ready' | 'exhausted' | 'cancelled' | 'failed'
 }
 
-type Schedule<C> = {
-  width: PreparationWidth
-  next?: (waiting: C[], active: C[]) => C | undefined
-  observe?: (sample: PreparationSample) => void
-}
-
-/** Metadata never authorizes speculative opening. Only a usable prepared
- * source may bypass the preference window. */
+/** The best of `candidates` that answers the probe, a few at once. Metadata
+ * never authorizes speculative opening: what opens files side by side is
+ * `raceOffers`. */
 export async function rankedRecovery<C, T>(
   candidates: readonly C[],
   signal: AbortSignal,
-  probe: (
-    candidate: C,
-    signal: AbortSignal,
-    turn: Promise<void>,
-  ) => Promise<T | null>,
-  kind: 'metadata' | 'link' | 'ready',
-  { width, next, observe }: Schedule<C> = { width: 2 },
+  probe: (candidate: C, signal: AbortSignal) => Promise<T | null>,
+  kind: 'metadata' | 'link',
+  { width }: { width: PreparationWidth } = { width: 2 },
 ) {
   const stop = new AbortController()
   const work = AbortSignal.any([signal, stop.signal])
   const failed: C[] = []
   const clock = recoveryClock(signal, kind)
-  const began = performance.now()
   const waiting = [...candidates]
   const pending = new Map<
     number,
     Promise<{ index: number; result: T | null }>
   >()
-  // The next inventory read may run immediately. Claiming an entry and
-  // unrestricting its link must wait until it leads the remaining candidates.
-  const turns = new Map<number, PromiseWithResolvers<void>>()
-  let started = 0
-  let peak = 0
   let best: { index: number; result: T } | undefined
   let grace: Promise<null> | undefined
-  let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
     while (pending.size < width && waiting.length) {
       work.throwIfAborted()
-      const file = next
-        ? next(
-            waiting,
-            [...pending.keys()].map((i) => candidates[i]!),
-          )
-        : waiting[0]
-      if (file === undefined) break
-      waiting.splice(waiting.indexOf(file), 1)
+      const file = waiting.shift()!
       const index = candidates.indexOf(file)
-      const turn = Promise.withResolvers<void>()
-      turns.set(index, turn)
       pending.set(
         index,
-        probe(file, work, turn.promise).then((result) => ({ index, result })),
+        probe(file, work).then((result) => ({ index, result })),
       )
-      started++
-      peak = Math.max(peak, pending.size)
     }
   }
   try {
     fill()
     while (pending.size) {
       const order = [...pending.keys()].sort((a, b) => a - b)
-      if (!best) turns.get(order[0]!)!.resolve()
       const reads = order.map((i) => pending.get(i)!)
       const answer = await Promise.race([
         ...reads,
@@ -81,38 +53,24 @@ export async function rankedRecovery<C, T>(
       if (!answer) break
       const { index, result } = answer
       pending.delete(index)
-      turns.delete(index)
       if (result === null) failed.push(candidates[index]!)
       else if (!best || index < best.index) best = { index, result }
       if (!best) {
         fill()
         continue
       }
-      if (kind === 'ready' || ![...pending.keys()].some((i) => i < best!.index))
-        break
+      if (![...pending.keys()].some((i) => i < best!.index)) break
       grace ??= clock.grace()
     }
-    outcome = best ? 'ready' : 'exhausted'
     if (!best) return { candidate: undefined, result: undefined, failed }
     return { candidate: candidates[best.index]!, result: best.result, failed }
   } finally {
     clock.dispose()
     stop.abort()
-    for (const turn of turns.values()) turn.resolve()
-    observe?.({
-      width,
-      peak,
-      started,
-      elapsedMs: performance.now() - began,
-      outcome: signal.aborted ? 'cancelled' : outcome,
-    })
   }
 }
 
-function recoveryClock(
-  signal: AbortSignal,
-  kind: 'metadata' | 'link' | 'ready',
-) {
+function recoveryClock(signal: AbortSignal, kind: 'metadata' | 'link') {
   let timer: ReturnType<typeof setTimeout> | undefined
   const cancelled = Promise.withResolvers<never>()
   const cancel = () => cancelled.reject(signal.reason)
