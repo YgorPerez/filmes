@@ -162,12 +162,29 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
 export type ProfileVisit = ReturnType<typeof profileVisit>
 
 /** Whether a page that comes back shows what it showed: only where she came
- * from and her visit to it may differ. */
+ * from and her visit to it may differ. Opening a title from Explorar copies
+ * its search, so the search is the same by what it holds (#4872). */
 export function sameView(before: object, after: object) {
+  return sameFields(
+    before,
+    after,
+    (key, a, b) =>
+      key === 'back' ||
+      key === 'visit' ||
+      (key === 'search' && !!a && !!b && sameFields(a, b)),
+  )
+}
+
+/** Whether two objects hold the very same values, or those `alike` accepts. */
+function sameFields(
+  before: object,
+  after: object,
+  alike?: (key: string, a: unknown, b: unknown) => boolean,
+) {
   const a = before as Record<string, unknown>
   const b = after as Record<string, unknown>
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
-    (key) => key === 'back' || key === 'visit' || Object.is(a[key], b[key]),
+    (key) => Object.is(a[key], b[key]) || alike?.(key, a[key], b[key]),
   )
 }
 
