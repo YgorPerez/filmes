@@ -248,6 +248,11 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
           [
             '01-01 12:00:00.100  1000  1000 I RingTiming: key 1 1000000000 22',
             `01-01 12:00:00.150  1000  1000 I RingTiming: draw 1 ${drawNs} 0`,
+            'I SUITE_MARK: play_start',
+            'I FinderLab: watch 5000',
+            `I FinderLab: ready 5000 ${openMs - 12}`,
+            `I FinderLab: frame 5000 ${openMs}`,
+            `I FinderLab: moving 5000 ${openMs + 100}`,
             `01-01 12:00:01.000  1000  1000 I FinderOpening: step link, opened, duration ${openMs}`,
             `01-01 12:00:06.000  1000  1000 I FinderOpening: step seek, landed, position 120, duration ${seekMs}`,
             `01-01 12:00:09.000  1000  1000 I FinderOpening: step file_change, manual, route direct, duration ${switchMs}`,
@@ -299,7 +304,9 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
         touch_response: 0,
         late_frames: 0,
         late_frame_rate: 0,
-        play_to_picture: 0,
+        watch_to_frame: 0,
+        watch_to_ready: 0,
+        watch_to_motion: 0,
         stalls: 0,
         stall_time: 0,
         dropped_frames: 0,
@@ -452,7 +459,9 @@ describe('Fire Stick device suite runner (#5894)', () => {
         'key_response',
         'late_frames',
         'late_frame_rate',
-        'play_to_picture',
+        'watch_to_frame',
+        'watch_to_ready',
+        'watch_to_motion',
         'stalls',
         'stall_time',
         'dropped_frames',
@@ -501,7 +510,7 @@ describe('Fire Stick device suite runner (#5894)', () => {
 
     expect(report.overallVerdict).toBe('regressed')
     const appStart = report.results.find((r) => r.metric === 'app_start_usable')
-    const play = report.results.find((r) => r.metric === 'play_to_picture')
+    const play = report.results.find((r) => r.metric === 'watch_to_frame')
     expect(appStart?.verdict).toBe('regressed')
     expect(play?.verdict).toBe('regressed')
   })
@@ -795,7 +804,9 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       touch_response: 0,
       late_frames: 0,
       late_frame_rate: 0,
-      play_to_picture: 0,
+      watch_to_frame: 0,
+      watch_to_ready: 0,
+      watch_to_motion: 0,
       stalls: 0,
       stall_time: 0,
       dropped_frames: 0,
@@ -1032,7 +1043,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(report.device.id).toBe('tcl')
     expect(report.device.historyKey).toBe('tcl/BeyondTV6')
     expect(report.provisionalNoiseFloors).toEqual([
-      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1300 },
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1300 },
     ])
     expect(report.overallVerdict).toBe('passed')
 
@@ -1043,7 +1054,9 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     const coveredMetrics = new Set(report.results.map((r) => r.metric))
     expect(coveredMetrics).toEqual(
       new Set([
-        'play_to_picture',
+        'watch_to_frame',
+        'watch_to_ready',
+        'watch_to_motion',
         'stalls',
         'stall_time',
         'memory',
@@ -1139,7 +1152,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(report.provisionalNoiseFloors).toEqual([
       { flow: 'app_start', metric: 'app_start_usable', floorMs: 100 },
       { flow: 'navigation', metric: 'touch_response', floorMs: 100 },
-      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1100 },
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1100 },
     ])
     expect(report.noiseCalibration.floors).toEqual({})
     expect(report.gating).toBe(false)
@@ -1275,8 +1288,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
 
     expect(report.preflight.ok).toBe(true)
     const byMetric = new Map(report.results.map((r) => [r.metric, r]))
-    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
-      1212,
+    expect(byMetric.get('watch_to_frame')?.pairs[0]?.base?.samples).toEqual([
+      null,
     ])
     expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([0])
@@ -1415,12 +1428,112 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     }
   })
 
+  it.each([
+    [
+      'missing render',
+      ['watch 2000', 'ready 2000 100', 'moving 2000 300'],
+      null,
+    ],
+    ['missing intent', ['frame 2000 340'], null],
+    ['stale render', ['watch 2000', 'frame 1000 520'], null],
+    [
+      'conflicting duplicates',
+      ['watch 2000', 'frame 2000 310', 'frame 2000 520'],
+      null,
+    ],
+    ['two intents', ['watch 2000', 'watch 3000', 'frame 2000 520'], null],
+    [
+      'reordered duplicates',
+      ['frame 2000 520', 'watch 2000', 'frame 2000 520'],
+      520,
+    ],
+  ] as const)(
+    'keeps the first frame evidence isolated for %s',
+    async (_, events, expected) => {
+      const { baseOptions } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command) {
+            if (!command.startsWith('logcat -d'))
+              return baseOptions.session.shell(command)
+            return okShell(
+              [
+                'I FinderLab: watch 1000',
+                'I FinderLab: frame 1000 777',
+                'I SUITE_MARK: play_start',
+                'I FinderOpening: step link, opened, duration 280',
+                ...events.map((event) => `I FinderLab: ${event}`),
+              ].join('\n'),
+            )
+          },
+        },
+        flows: ['play_to_picture'],
+      })
+      const frame = report.results.find((r) => r.metric === 'watch_to_frame')
+      expect(frame?.pairs[0]?.base?.samples).toEqual([expected])
+      expect(frame?.verdict).toBe(expected === null ? 'inconclusive' : 'passed')
+    },
+  )
+
+  it.each(['none', 'clear', 'marker', 'launch', 'poll', 'read'])(
+    'accepts a complete Watch log only from a successful capture (failed step: %s)',
+    async (failed) => {
+      let marked = false
+      let reads = 0
+      const { baseOptions } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command) {
+            const launch = marked
+            marked = command === 'log -t SUITE_MARK play_start'
+            if (marked) reads = 0
+            if (
+              (failed === 'clear' && command === 'logcat -c') ||
+              (failed === 'marker' && marked) ||
+              (failed === 'launch' && launch)
+            )
+              return { exitCode: 1, stdout: '', stderr: 'failed' }
+            if (!command.startsWith('logcat -d'))
+              return baseOptions.session.shell(command)
+            reads++
+            const step = reads === 1 ? 'poll' : 'read'
+            const complete = okShell(
+              [
+                'I SUITE_MARK: play_start',
+                'I FinderLab: watch 2000',
+                'I FinderLab: ready 2000 310',
+                'I FinderLab: frame 2000 520',
+                'I FinderLab: moving 2000 870',
+              ].join('\n'),
+            )
+            return step === failed ? { ...complete, exitCode: 1 } : complete
+          },
+        },
+        flows: ['play_to_picture'],
+      })
+      expect(
+        Object.fromEntries(
+          report.results.map((r) => [r.metric, r.pairs[0]?.base?.samples]),
+        ),
+      ).toMatchObject({
+        watch_to_frame: [failed === 'none' ? 520 : null],
+        watch_to_ready: [failed === 'none' ? 310 : null],
+        watch_to_motion: [failed === 'none' ? 870 : null],
+      })
+    },
+  )
+
   it('measures a picture that comes after the playback window (#5895)', async () => {
     const { baseOptions } = createFakeHarness()
     const late = [
       '   100.000  4321  4321 I SUITE_MARK: play_start',
       '   100.100  4321  4321 I FinderOpening: step source, automatic, format direct',
-      '   108.500  4321  4321 I FinderOpening: step link, opened',
+      'I FinderLab: watch 5000',
+      'I FinderLab: frame 5000 8500',
     ]
     let reads = 0
     const report = await runDeviceSuite({
@@ -1434,7 +1547,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           }
           if (command.includes('SUITE_MARK play_start')) reads = 0
           if (command.startsWith('logcat -d')) {
-            return okShell(late.slice(0, ++reads < 5 ? 2 : 3).join('\n'))
+            return okShell(late.slice(0, ++reads < 5 ? 3 : 4).join('\n'))
           }
           return baseOptions.session.shell(command)
         },
@@ -1446,7 +1559,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         model: 'BeyondTV6',
       },
     })
-    const opened = report.results.find((r) => r.metric === 'play_to_picture')!
+    const opened = report.results.find((r) => r.metric === 'watch_to_frame')!
     expect(opened.pairs.map((pair) => pair.candidate?.samples)).toEqual([
       [8_500],
       [8_500],
@@ -1668,7 +1781,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(afterProfile.every((s) => s.ms === 1_500)).toBe(true)
   })
 
-  it('closes the player and backfills media.metrics (stalls, stall_time, play_to_picture) after playback flows when mid-playback metrics are empty (#5895)', async () => {
+  it('closes the player and backfills media.metrics (stalls, stall_time only) after playback flows when mid-playback metrics are empty (#5895)', async () => {
     const { baseOptions, commands } = createFakeHarness()
     let playerClosedInSlot = false
     let flowPhase: 'play' | 'seek' | 'switch' = 'play'
@@ -1746,8 +1859,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
 
     expect(report.preflight.ok).toBe(true)
     const byMetric = new Map(report.results.map((r) => [r.metric, r]))
-    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
-      1212,
+    expect(byMetric.get('watch_to_frame')?.pairs[0]?.base?.samples).toEqual([
+      null,
     ])
     expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([1])

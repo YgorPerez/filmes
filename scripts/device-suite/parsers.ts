@@ -606,3 +606,39 @@ export function parsePlaybackLogs(
     touchResponsesMs,
   }
 }
+
+// The shell mark bounds the slot. Only elapsedRealtime readings inside the
+// app contribute to the interval, even when logcat delivers callbacks late.
+export function watchTimes(log: string) {
+  const slots = log.split(/SUITE_MARK\s*:\s*play_start\b/)
+  const lines = slots.length === 2 ? (slots[1] ?? '') : ''
+  const intents = new Set(
+    Array.from(
+      lines.matchAll(/FinderLab\s*:\s*watch (\d+)\s*$/gm),
+      (match) => match[1],
+    ),
+  )
+  const watch = intents.size === 1 ? [...intents][0] : undefined
+  const samples = new Map<string, number | null>()
+  for (const [, event, id, value] of lines.matchAll(
+    /FinderLab\s*:\s*(ready|moving|frame) (\d+) (\d+)\s*$/gm,
+  )) {
+    if (!watch || id !== watch || !event) continue
+    const duration = Number(value)
+    const previous = samples.get(event)
+    // Identical repeats are harmless. Conflicting first callbacks cannot
+    // be resolved from the order of delivery.
+    samples.set(
+      event,
+      Number.isSafeInteger(duration) &&
+        (previous === undefined || previous === duration)
+        ? duration
+        : null,
+    )
+  }
+  return {
+    frame: samples.get('frame') ?? null,
+    ready: samples.get('ready') ?? null,
+    moving: samples.get('moving') ?? null,
+  }
+}
