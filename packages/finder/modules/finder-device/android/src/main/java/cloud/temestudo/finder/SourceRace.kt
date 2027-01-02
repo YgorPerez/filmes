@@ -147,6 +147,9 @@ internal class SourceRace<C, T>(
     /** Gave their place while data still came: with nothing else ready they come back, once. */
     private val parked = mutableSetOf<Int>()
 
+    /** The one that plays gave its place before: the next time it failed. */
+    val returned get() = states.indexOfFirst { it is State.Playing } in parked
+
     private fun isFresh(i: Int) = states[i] is State.Ready && i !in parked
     /** Ready to take the decoder: a parked one only behind every other. */
     private fun isReady(i: Int) = isFresh(i) || states[i] is State.Ready && states.indices.none(::isFresh)
@@ -305,7 +308,8 @@ internal class SourceRace<C, T>(
 
     /**
      * Whether the one that opens gives its place to a ready one. One whose data comes keeps the decoder for
-     * [SlowStartWatch.SLOW_START_MS], and gives it then only to a file that had no turn yet. One that stood [still] for
+     * [SlowStartWatch.SLOW_START_MS], and gives it then only to a file that had no turn yet; one that came back, for
+     * [StallWatch.STUCK_MS], and then to any. One that stood [still] for
      * [StallWatch.TROUBLE_MS], or as long with its frame ready and no motion, gives way: before the deadline of the tap to a file
      * that may start now, and one higher than [ENOUGH_HEIGHT] only to a file high enough; after it, to any.
      */
@@ -316,8 +320,8 @@ internal class SourceRace<C, T>(
         if (!ready) return false
         val open = states.indexOfFirst { it is State.Playing }
         val frozen = frozenSince?.let { clock() - it } ?: 0
-        if (maxOf(still, frozen) < StallWatch.TROUBLE_MS)
-            return turn >= SlowStartWatch.SLOW_START_MS && open !in parked && states.indices.any(::isFresh)
+        if (maxOf(still, frozen) < StallWatch.TROUBLE_MS &&
+            (turn < (if (returned) StallWatch.STUCK_MS else SlowStartWatch.SLOW_START_MS) || !returned && states.indices.none(::isFresh))) return false
         val ready = states.indices.filter(::isReady)
         // Only the end of this one brings back a parked one that the network would not ask for.
         if (metered() && ready.all { it in parked && height(candidates[it]) !in besideMetered(height(candidates[open])) }) return false

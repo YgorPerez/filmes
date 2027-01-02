@@ -444,6 +444,15 @@ class SourceRaceTest {
         assertEquals(listOf("UHD", "HD"), sources.started)
         assertEquals(listOf("HD"), sources.aborted)
         repeat(20) { assertFalse(tick(1000, ++buffer)) }
+        // Another gets ready: the trickle that came back keeps it waiting for forty seconds in all, and then it failed.
+        race.join(listOf(de("late")))
+        sources.ready("late")
+        repeat(19) { assertFalse(tick(1000, ++buffer)) }
+        assertTrue(race.returned)
+        assertTrue(tick(1000, ++buffer))
+        race.lost(Exception("stalled"), mayReturn = race.returned.not())
+        assertEquals("url:late", play.winner)
+        assertEquals(listOf("HD", "UHD"), sources.aborted)
     }
 
     /** One that came back and stands still again failed: two that stop do not take turns for ever. */
