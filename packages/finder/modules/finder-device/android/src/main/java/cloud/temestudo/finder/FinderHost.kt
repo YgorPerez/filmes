@@ -132,6 +132,9 @@ internal fun View.cornerRadii(fallback: Float, density: Float): FloatArray {
         .flatMap { listOf(it, it) }.toFloatArray()
 }
 
+/** How long a TV card rests between steps, as in home-place.ts. */
+internal const val CARD_REST_MS = 250L
+
 private fun tellFocus(on: View, key: String) {
     (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
 }
@@ -223,8 +226,7 @@ internal class RailFocus(
         if (held) settle(current)
         slide.stepTo(current, held, repeats)
         // The first poster may have received focus before React set its tag.
-        val from = previous?.tag as? String
-        if (from?.startsWith("poster/") == true) posterKey = from
+        if (previous?.isPoster() == true) posterKey = previous.tag as? String
         if (current == null) return
         last = current
         if (current.isClickable && !current.inMenu()) left = WeakReference(current)
@@ -261,7 +263,7 @@ internal class RailFocus(
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_BACK) letGo()
         if (event.keyCode in ARROWS) {
             repeats = event.repeatCount > 0
-            held = repeats || event.eventTime - arrowAt < REST_MS
+            held = repeats || event.eventTime - arrowAt < CARD_REST_MS
             arrowAt = event.eventTime
             gridScroll.end()
             settle(root.findFocus())
@@ -299,7 +301,7 @@ internal class RailFocus(
             KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
             else -> return false
         }
-        val card = root.findFocus()?.takeIf { (it.tag as? String)?.startsWith("poster/") == true } ?: return false
+        val card = root.findFocus()?.takeIf(View::isPoster) ?: return false
         if (direction == View.FOCUS_LEFT && !slide.hasBefore()) return false
         // The row or the page takes the arrow to its own card first, even one scrolled out of sight.
         val scroll = generateSequence(card.parent) { it.parent }
@@ -351,12 +353,9 @@ internal class RailFocus(
             ?.requestFocus(View.FOCUS_RIGHT, from) == true
     }
 
-    private fun View.inMenu() = (tag as? String)?.startsWith("menu/") == true
-
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
-        const val REST_MS = 250
         /** The first poster of Buscar (`TvSearch` in tv-search.tsx). */
         const val FIRST_RESULT = "search/first"
         /** The posters of a page, and the button under them (`held-grid.tsx`). */
@@ -366,3 +365,6 @@ internal class RailFocus(
         val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }
+
+internal fun View.isPoster() = (tag as? String)?.startsWith("poster/") == true
+internal fun View.inMenu() = (tag as? String)?.startsWith("menu/") == true
