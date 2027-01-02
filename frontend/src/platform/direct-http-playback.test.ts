@@ -121,6 +121,23 @@ test('only the signed-in account can play its addon redirect, even after a cache
   expect(asked).toHaveLength(before)
 })
 
+test('the site gets no handle for the lines inside an addon link, public or personal', async () => {
+  const { site } = await casa(useFixture(), [link('one.mp4')], {
+    personal: [link('', { url: 'https://personal.example/SECRET-key/play' })],
+  })
+  const play = (id?: string) =>
+    withRequestScope(() => {
+      if (id) setRequestAccount(id)
+      return site({ browser: true, ownerAccount: id })
+    })
+  const open = await play()
+  expect(open.url).toBe(at('one.mp4'))
+  expect(open).not.toHaveProperty('fileLines')
+  const personal = await play(account)
+  expect(personal.url).toContain('personal.example')
+  expect(personal).not.toHaveProperty('fileLines')
+})
+
 test("a Casa without debrid plays a link ahead of the device's own peers", async () => {
   const { device, asked } = await casa(useFixture(), [
     torrent('a'),

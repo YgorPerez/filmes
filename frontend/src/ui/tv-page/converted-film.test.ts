@@ -887,6 +887,8 @@ type Listed = {
   read?: string[]
   assumedAudio?: boolean
   resolution?: number
+  /** Filmed in the cinema. */
+  camera?: true
   /** The server lists it and does not give it. */
   gone?: boolean
 }
@@ -901,8 +903,12 @@ function titleWith(
   /** How long the converter had for the first film of each file. */
   const waits: (number | undefined)[] = []
   const sourceDetails = files.map(
-    ({ says, assumedAudio, resolution = 1080, codec = 'HEVC' }, index) => ({
+    (
+      { says, assumedAudio, camera, resolution = 1080, codec = 'HEVC' },
+      index,
+    ) => ({
       assumedAudio,
+      camera,
       next: index + 1,
       fileId: String(index),
       resolution,
@@ -991,6 +997,32 @@ describe.each(DEVICES)('on %s', (_, capabilities) => {
     expect(converted()).toEqual(['0'])
     expect(told()).toContainEqual(['source', 'voice_unavailable'])
   })
+
+  test('with "Só estes", an episode passes a file whose voice nobody can name', async () => {
+    const files = [
+      { says: [], has: ['und'] },
+      { says: ['en'], has: ['eng'] },
+    ]
+    const only = { ...on, episode: 5, acceptedAudio: ['original'] }
+    const { opened, told } = titleWith(files, inEnglish, only)
+    expect(await opened()).toEqual(['file1', 'en'])
+    expect(told()).toContainEqual(['source', 'voice_unavailable'])
+  })
+
+  test.each([
+    ['0', ['file0', 'en']],
+    ['1', 'no_source'],
+  ])(
+    'a cinema recording opens only when it is the one picked before (%s)',
+    async (preferredFile, opens) => {
+      const { opened } = titleWith(
+        [{ says: ['en'], has: ['eng'], camera: true }],
+        inEnglish,
+        { ...on, handPicked: true, preferredFile },
+      )
+      expect(await opened()).toEqual(opens)
+    },
+  )
 
   test('only the rejected file leaves the direct queue', async () => {
     const file = { ...RUSSIAN, codec: 'H.264' }

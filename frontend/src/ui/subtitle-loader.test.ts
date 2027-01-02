@@ -305,6 +305,32 @@ test('uses the loader that hls.js has at each request, whoever set it and when',
   expect(seen).toEqual(['later', 'later'])
 })
 
+test.each([true, false])(
+  'takes the 4K of the page over the first playlist only where it opens (%s)',
+  async (opens) => {
+    vi.stubGlobal('MediaSource', { isTypeSupported: () => opens })
+    const { ask, engine, told } = asksPlaylist('manifest')
+    const accept = vi.fn<Parameters<typeof raceEpisode>[2]>()
+    const grant = { height: 2160, url: 'blob:4k', manifest: '#EXTM3U 4K' }
+    raceEpisode(
+      engine as unknown as Parameters<typeof raceEpisode>[0],
+      () =>
+        Promise.resolve(grant) as unknown as ReturnType<
+          Parameters<typeof raceEpisode>[1]
+        >,
+      accept,
+    )
+    ask()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(accept).toHaveBeenCalledTimes(opens ? 1 : 0)
+    // Without it, the playlist under way goes on and is the one that plays.
+    expect(asked[0]!.aborted).toBe(opens)
+    asked[0]!.answer(200)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told.onSuccess).toHaveBeenCalledOnce()
+  },
+)
+
 test('counts only a wait of two seconds in a row', () => {
   const { late, loader, video } = asks('subtitle')
   const plays = (readyState: number, ms: number) => {
