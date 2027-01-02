@@ -93,3 +93,17 @@ test('one that does not load, or that she turned off meanwhile, changes nothing'
   expect(it.tracks()).toEqual([])
   expect(it.applied).toHaveBeenCalledOnce()
 })
+
+test('promotion keeps the prepared active line and follows only its clock', () => {
+  const main = playing([0, 2, 'Oi'])
+  const probe = playing([0, 2, 'Oi'], [2, 4, 'Tudo bem?'])
+  main.player.promote(probe.player)
+  expect(main.line.textContent).toBe('Oi')
+  main.goesTo(3)
+  expect(main.line.textContent).toBe('Oi')
+  probe.goesTo(3)
+  expect(main.line.textContent).toBe('Tudo bem?')
+  main.player.subtitles(undefined, () => undefined)
+  expect(main.line.textContent).toBe('')
+  expect(probe.tracks()).toHaveLength(0)
+})
