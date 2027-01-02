@@ -4,7 +4,14 @@
 // phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. The
 // TV has none (#3964): its page is a list, and the parts open over it, in two
 // columns (`tv-columns.tsx`).
-import { use, type ComponentType, type ReactNode } from 'react'
+import {
+  startTransition,
+  use,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import { View, type ViewStyle } from 'react-native'
 import type { EpisodesPart } from './season-part'
 import type { TitleListProps } from './title-list'
@@ -119,6 +126,17 @@ function TabsRow({
   )
 }
 
+const NO_ROWS: readonly TitleRow[] = []
+
+/** Whether the tabs and what they open are on the page. On the phone its first
+ * frame has only what is over them, so the title she tapped shows before the
+ * rest is drawn (#4871). The TV's list has the remote, and waits for nothing. */
+function useUnderHead(television: boolean) {
+  const [drawn, draw] = useState(television)
+  useEffect(() => startTransition(() => draw(true)), [])
+  return drawn
+}
+
 /** The page on a list, which owns the scroll and draws only the rows near what
  * she sees. The library's own stuck header has open bugs on Android in both, so
  * on the phone a second bar of tabs stands over the page once the first is past
@@ -143,9 +161,13 @@ function ListPage({
   const names = tabs.filter((name) => name !== 'why')
   const open = names.find((name) => name === tab)
   const many = !television && names.length > 1
+  const whole = useUnderHead(television)
   /** Each row carries the room over it. */
   const spaced = many || television
-  const { held, listed } = listParts(titleRows(tabs, episodes), tab)
+  const { held, listed } = listParts(
+    whole ? titleRows(tabs, episodes) : NO_ROWS,
+    tab,
+  )
   const { height } = useViewport()
   const long = tab === 'episodes' ? part : undefined
   const place = useListPlace({
@@ -170,7 +192,7 @@ function ListPage({
           header={
             <>
               {head && <View className="gap-4 pb-4">{head}</View>}
-              {many && (
+              {many && whole && (
                 <View
                   // The bar over the page says them then.
                   aria-hidden={stuck || undefined}
