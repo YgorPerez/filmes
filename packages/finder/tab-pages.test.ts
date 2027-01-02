@@ -168,9 +168,23 @@ void test('the way back from Editar perfil closes no PIN: nothing is read again 
     const { visit, home } = editing(who)
     assert.deepEqual(visit.home(home), home)
   }
-  // With nobody's PIN to lose, the profiles are read again.
-  const { visit, home } = editing({ teo: false })
-  assert.equal(visit.home(home), undefined)
+})
+
+void test("with nobody's PIN to lose, the page she left shows at once and is read again behind (#4871)", () => {
+  const at = ({ pin = false, teo = false }) => {
+    const { visit, home } = editing({ pin, teo })
+    const { kept, stale } = profileReturn(
+      { kind: 'menu', home },
+      'playback',
+      visit,
+    )
+    return { kept: kept?.profiles, stale, home: home.profiles }
+  }
+  const open = at({})
+  assert.deepEqual(open.kept, open.home)
+  assert.equal(open.stale, true)
+  assert.equal(at({ pin: true }).stale, false)
+  assert.equal(at({ teo: true }).stale, false)
 })
 
 void test('and Você has the Avatar, the name and the Reprodução she has just changed (#3686)', () => {
@@ -247,11 +261,12 @@ void test('Conta keeps focus on cancel and save, even when the profiles need ano
     } as const
     const canceled = profileReturn(menu, 'profile', visit)
     assert.equal(canceled.focus, 'account')
-    assert.deepEqual(canceled.kept, pin ? home : undefined)
+    assert.deepEqual(canceled.kept, home)
+    assert.equal(canceled.stale, !pin)
     visit.answered({ ...page, name: 'Bia' })
     const saved = profileReturn(menu, 'profile', visit)
     assert.equal(saved.focus, 'account')
-    assert.equal(saved.kept?.profiles[0]?.name, pin ? 'Bia' : undefined)
+    assert.equal(saved.kept?.profiles[0]?.name, 'Bia')
   }
 })
 

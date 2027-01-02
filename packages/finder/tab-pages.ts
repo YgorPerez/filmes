@@ -150,11 +150,10 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
         profiles: back.profiles.map(update),
       }
     },
-    /** The `home` she left, with what she changed. Undefined where the
-     * profiles are to be read again: nobody has a PIN to lose, or she sent
-     * another one for hers, and the one she had typed opens nothing now. */
+    /** The `home` she left, with what she changed. Undefined once she sent
+     * another PIN for hers: the one she had typed opens nothing now. */
     home: <H extends EditedHome>(home: H): H | undefined => {
-      if (pin || !hasPin(home)) return undefined
+      if (pin) return undefined
       return page ? withProfile(home, page) : home
     },
   }
@@ -181,5 +180,7 @@ export function profileReturn(
   const focus = menu?.focus ?? section
   const label = inSettings(focus) ? 'Ajustes' : 'Você'
   const back = menu?.back && visit ? visit.shelf(menu.back) : menu?.back
-  return { focus, label, back, kept: menu && visit?.home(menu.home) }
+  const kept = menu && visit?.home(menu.home)
+  // Nobody has a PIN to lose: the profiles are to be read again.
+  return { focus, label, back, kept, stale: !!kept && !hasPin(kept) }
 }

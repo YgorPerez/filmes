@@ -831,6 +831,23 @@ export function useApp() {
       { shape: 'list', tab: 'you' },
     )
   }
+  /** The profiles again, behind the Você or the Ajustes she sees. */
+  function readBehind(isCurrent: () => boolean) {
+    void readHome()
+      .then((next) => {
+        if (!isCurrent()) return
+        setScreen((current) =>
+          next.kind !== 'profiles'
+            ? next
+            : current.kind === 'menu'
+              ? { ...current, home: next }
+              : current,
+        )
+      })
+      // The page she sees stays; still old, it is asked again on her next
+      // visit.
+      .catch(() => undefined)
+  }
   /** Você from its tab: on the phone, with the profiles of the Casa the app
    * already has, asked again behind once they are old (#3416), unless that
    * would lock someone (`homeMemory`). */
@@ -844,21 +861,7 @@ export function useApp() {
       back: shell,
       visit: nextVisit(),
     })
-    if (last.stale)
-      void readHome()
-        .then((next) => {
-          if (!isCurrent()) return
-          setScreen((current) =>
-            next.kind !== 'profiles'
-              ? next
-              : current.kind === 'menu'
-                ? { ...current, home: next }
-                : current,
-          )
-        })
-        // Asked behind the Você she sees, which stays; still old, it is asked
-        // again on her next visit.
-        .catch(() => undefined)
+    if (last.stale) readBehind(isCurrent)
   }
   // Opções › Você › Reprodução in the player (#2053): leaving it, the app
   // opens her settings, where the Perfil de reprodução is.
@@ -992,7 +995,7 @@ export function useApp() {
       return void left.then(() =>
         openHousehold(household.from.menu, household.from),
       )
-    const { focus, kept, back } = profileReturn(menu, section, visit)
+    const { focus, kept, stale, back } = profileReturn(menu, section, visit)
     if (back && back !== menu?.back) lastShelf.keep(back)
     if (
       back &&
@@ -1018,14 +1021,15 @@ export function useApp() {
         )
       })
     }
-    if (!personal || !back || !kept)
+    if (!personal || !back || !kept || (stale && device.television))
       return settings(back, personal ? focus : 'household')
-    interrupt()
+    const isCurrent = interrupt()
     // Her pages kept here say the name and the Avatar she had.
     pages.invalidate()
     // It has the device read how she plays, for its own player, and closes no
     // PIN. Unanswered, the next reading of the profiles brings it.
-    void left.then(() => client.library(personal)).catch(() => undefined)
+    if (!stale)
+      void left.then(() => client.library(personal)).catch(() => undefined)
     setScreen({
       kind: 'menu',
       home: kept,
@@ -1033,6 +1037,8 @@ export function useApp() {
       focus,
       ...(inSettings(focus) && { settings: true }),
     })
+    // With no PIN to close, the profiles themselves are read again (#4871).
+    if (stale) readBehind(isCurrent)
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
