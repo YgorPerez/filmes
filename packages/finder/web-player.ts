@@ -47,6 +47,7 @@ import {
   TooLate,
   TooSlow,
   WrongLength,
+  WrongVoice,
 } from './slow-change'
 import {
   CHANGES,
@@ -1963,6 +1964,7 @@ function besideFailure(error: unknown) {
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'late'
   if (error instanceof WrongLength) return 'wrong_length'
+  if (error instanceof WrongVoice) return 'wrong_file'
   if (error instanceof PreviewFailure)
     return error.result === 'incompatible' ? 'unplayable' : 'wrong_file'
   if (error instanceof NoSource) return 'unavailable'
@@ -5095,7 +5097,8 @@ function useSource(
     const result = fileFailure(error)
     if (result === 'restricted') restrict(first, detail.next, id)
     if (result === 'incompatible') unplayableHere.current.add(id)
-    if (result === 'unconfirmed') passedOver.current.add(id)
+    if (result === 'unconfirmed' || error instanceof WrongVoice)
+      passedOver.current.add(id)
     else if (error instanceof PlaybackProblem && error.code === 'preparing')
       awaitCopy(id)
     else if (error instanceof PreviewFailure && error.lost)

@@ -41,21 +41,10 @@ function captionsAt(track: TextTrack, atMs: number) {
 /** Between two lines there is nothing to compare: a later frame has one. */
 const showsLine = ({ cues }: { cues: unknown[] }) => cues.length > 0
 
-/** What tells two files apart by itself, whatever else one of them lacks. */
-function contradicts(
-  film: PreviewEvidence,
-  other: PreviewEvidence,
-  original: string,
-) {
-  return (
-    (other.role !== '' && other.role !== 'original') ||
-    (other.language !== '' && other.language !== original) ||
-    (film.edition.trim() !== '' &&
-      other.edition.trim() !== '' &&
-      film.edition !== other.edition) ||
-    (film.captions === null && other.captions !== null)
-  )
-}
+/** Another voice than the film's, whatever else one of them lacks. */
+const speaksOther = ({ role, language }: PreviewEvidence, original: string) =>
+  (role !== '' && role !== 'original') ||
+  (language !== '' && language !== original)
 
 const isWhole = (said: PreviewEvidence | null) =>
   Boolean(said?.edition.trim() && said.samples.length)
@@ -76,7 +65,7 @@ export function alignedPlayback(
   const urls = [film.currentSrc, video.currentSrc]
   let rejected = false
   /** What came of this pair before any frame could decide. */
-  let outcome: 'mismatch' | 'unproven' | undefined
+  let outcome: 'voice' | 'unproven' | undefined
   let ready = false
   let promoted = false
   const frames: (number | undefined)[] = []
@@ -170,8 +159,7 @@ export function alignedPlayback(
     ([, first, next]) => {
       if (work.signal.aborted) return
       evidence = [first, next]
-      if (first && next && contradicts(first, next, original))
-        outcome = 'mismatch'
+      if (next && speaksOther(next, original)) outcome = 'voice'
       else if (!isWhole(next)) outcome = 'unproven'
       if (outcome) stop()
       else ready = true
@@ -246,14 +234,7 @@ export function alignedPlayback(
         // A file that does not even match itself, as in silence or a still
         // picture, proves nothing of the other.
         if (check(place, here!, here!) !== 'aligned') return false
-        if (
-          !there ||
-          (here!.captions && !there.captions) ||
-          (!contradicts(here!, there, original) &&
-            check(place, there, there) !== 'aligned')
-        )
-          return 'unproven'
-        return 'mismatch'
+        return 'unproven'
       }
       // A displayed frame can lag behind both media clocks. Recheck the
       // actual lines at each playhead immediately before transferring sound.
@@ -263,7 +244,7 @@ export function alignedPlayback(
         const line = captionsAt(active, now)
         if (!showsLine(line)) return
         const other = captionsAt(next, video.currentTime * 1000)
-        if (compareCaptions(now, line, other) !== 'aligned') return 'mismatch'
+        if (compareCaptions(now, line, other) !== 'aligned') return 'unproven'
       }
       const muted = film.muted
       video.volume = film.volume
