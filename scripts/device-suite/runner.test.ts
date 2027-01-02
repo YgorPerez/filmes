@@ -1477,38 +1477,55 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     },
   )
 
-  it('reports Watch to render, readiness and motion separately in each pair', async () => {
-    const { baseOptions } = createFakeHarness()
-    const report = await runDeviceSuite({
-      ...baseOptions,
-      session: {
-        ...baseOptions.session,
-        async shell(command) {
-          if (!command.startsWith('logcat -d'))
-            return baseOptions.session.shell(command)
-          return okShell(
-            [
-              'I SUITE_MARK: play_start',
-              'I FinderLab: watch 2000',
-              'I FinderLab: ready 2000 310',
-              'I FinderLab: frame 2000 520',
-              'I FinderLab: moving 2000 870',
-            ].join('\n'),
-          )
+  it.each(['none', 'clear', 'marker', 'launch', 'poll', 'read'])(
+    'accepts a complete Watch log only from a successful capture (failed step: %s)',
+    async (failed) => {
+      let marked = false
+      let reads = 0
+      const { baseOptions } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command) {
+            const launch = marked
+            marked = command === 'log -t SUITE_MARK play_start'
+            if (marked) reads = 0
+            if (
+              (failed === 'clear' && command === 'logcat -c') ||
+              (failed === 'marker' && marked) ||
+              (failed === 'launch' && launch)
+            )
+              return { exitCode: 1, stdout: '', stderr: 'failed' }
+            if (!command.startsWith('logcat -d'))
+              return baseOptions.session.shell(command)
+            reads++
+            const step = reads === 1 ? 'poll' : 'read'
+            const complete = okShell(
+              [
+                'I SUITE_MARK: play_start',
+                'I FinderLab: watch 2000',
+                'I FinderLab: ready 2000 310',
+                'I FinderLab: frame 2000 520',
+                'I FinderLab: moving 2000 870',
+              ].join('\n'),
+            )
+            return step === failed ? { ...complete, exitCode: 1 } : complete
+          },
         },
-      },
-      flows: ['play_to_picture'],
-    })
-    expect(
-      Object.fromEntries(
-        report.results.map((r) => [r.metric, r.pairs[0]?.base?.samples]),
-      ),
-    ).toMatchObject({
-      watch_to_frame: [520],
-      watch_to_ready: [310],
-      watch_to_motion: [870],
-    })
-  })
+        flows: ['play_to_picture'],
+      })
+      expect(
+        Object.fromEntries(
+          report.results.map((r) => [r.metric, r.pairs[0]?.base?.samples]),
+        ),
+      ).toMatchObject({
+        watch_to_frame: [failed === 'none' ? 520 : null],
+        watch_to_ready: [failed === 'none' ? 310 : null],
+        watch_to_motion: [failed === 'none' ? 870 : null],
+      })
+    },
+  )
 
   it('measures a picture that comes after the playback window (#5895)', async () => {
     const { baseOptions } = createFakeHarness()

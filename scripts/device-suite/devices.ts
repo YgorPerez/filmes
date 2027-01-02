@@ -94,20 +94,26 @@ const UNCALIBRATED_DEFAULT: DeviceNoiseCalibration = {
   note: UNCALIBRATED_NOTE,
 }
 
+const PLAYBACK_METRICS = [
+  'watch_to_frame',
+  'watch_to_ready',
+  'watch_to_motion',
+  'stalls',
+  'stall_time',
+] as const
+
+const PLAYBACK_WITH_DROPS = [
+  ...PLAYBACK_METRICS,
+  'dropped_frames',
+  'memory',
+] as const
+
 const FIRE_TV_FLOW_METRICS: Readonly<
   Record<DeviceFlow, readonly DeviceMetric[]>
 > = {
   app_start: ['app_start_usable'],
   navigation: ['key_response', 'late_frames', 'late_frame_rate'],
-  play_to_picture: [
-    'watch_to_frame',
-    'watch_to_ready',
-    'watch_to_motion',
-    'stalls',
-    'stall_time',
-    'dropped_frames',
-    'memory',
-  ],
+  play_to_picture: PLAYBACK_WITH_DROPS,
   seek: ['seek_time'],
   source_switch: ['switch_time'],
   back: ['key_response', 'memory'],
@@ -118,15 +124,7 @@ const REDMI_FLOW_METRICS: Readonly<
 > = {
   app_start: ['app_start_usable'],
   navigation: ['touch_response', 'late_frames', 'late_frame_rate'],
-  play_to_picture: [
-    'watch_to_frame',
-    'watch_to_ready',
-    'watch_to_motion',
-    'stalls',
-    'stall_time',
-    'dropped_frames',
-    'memory',
-  ],
+  play_to_picture: PLAYBACK_WITH_DROPS,
   seek: ['seek_time'],
   source_switch: ['switch_time'],
   back: ['touch_response', 'memory'],
@@ -136,14 +134,7 @@ const TCL_FLOW_METRICS: Readonly<Record<DeviceFlow, readonly DeviceMetric[]>> =
   {
     app_start: [],
     navigation: [],
-    play_to_picture: [
-      'watch_to_frame',
-      'watch_to_ready',
-      'watch_to_motion',
-      'stalls',
-      'stall_time',
-      'memory',
-    ],
+    play_to_picture: [...PLAYBACK_METRICS, 'memory'],
     seek: ['seek_time'],
     source_switch: ['switch_time'],
     back: [],

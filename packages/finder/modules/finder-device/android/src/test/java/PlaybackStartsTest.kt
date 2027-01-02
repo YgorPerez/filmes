@@ -205,6 +205,25 @@ class PlaybackStartsTest {
         assertEquals(listOf("frame 10000 820", "ready 10000 1000", "moving 10000 1220"), lines)
     }
 
+    @Test fun aBrokenLabRecorderCannotInterruptMedia3() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        for (event in listOf("frame", "ready")) {
+            val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+                { 0L }, { _, _ -> }, {}, {})
+            val lines = mutableListOf<String>()
+            starts.begin("tt9000101", StartIntent(StartTrigger.PLAY, 0, LabPlayback(0) {
+                lines += it
+                error("recorder unavailable")
+            }))
+            starts.watch(player, TitlePlayback(null))
+            if (event == "frame") analytics { onRenderedFirstFrame(time, player, 0) }
+            else analytics { onPlaybackStateChanged(time, Player.STATE_READY) }
+            assertEquals(listOf("$event 0 0"), lines)
+            assertTrue(Played.analytics.isEmpty())
+        }
+        player.release()
+    }
+
     @Test fun onlyTheCurrentPlayerCanRenderAndItsClockIncludesSetup() {
         val lines = mutableListOf<String>()
         var now = 20_600L

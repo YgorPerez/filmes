@@ -356,11 +356,11 @@ internal class PlaybackStarts(
             if (reason == Player.DISCONTINUITY_REASON_SEEK) eye.jumped()
         }
 
-        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) = guarded {
             if (watched === this && renderTimeMs in since..clock()) start?.lab?.rendered(renderTimeMs)
         }
 
-        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) = guarded {
             if (watched === this && state == Player.STATE_READY) start?.lab?.ready(eventTime.realtimeMs)
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
         }
