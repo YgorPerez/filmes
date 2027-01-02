@@ -349,7 +349,7 @@ export async function sourceHash(
 ) {
   const service = /^https?:/.test(url) ? await motor().catch(() => null) : null
   if (service) {
-    const relayed = await openLocal(service, { url })
+    const relayed = await openLocal(service, { url }, fetcher)
       .then((local) => fileHash(local, fetcher, inspect))
       .catch(() => undefined)
     if (relayed) return relayed

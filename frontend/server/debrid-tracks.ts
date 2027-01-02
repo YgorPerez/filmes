@@ -65,6 +65,7 @@ type Asked = AskedAudio & {
   onlyAudio?: boolean
   exactQuality?: number
   verifyOriginal?: boolean
+  preparationWidth?: number
   /** She picked the file by hand. */
   manual?: boolean
   preferredFile?: string
@@ -593,6 +594,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     if (this.#unread.has(file) || this.#late(file)) return false
     if (this.#reads >= MOST_READ) return false
     return (
+      this.asked.preparationWidth !== undefined ||
       this.asked.requestedAudio !== undefined ||
       this.#othersMay(file) ||
       this.#givesWay(file)

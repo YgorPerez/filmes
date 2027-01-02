@@ -1,3 +1,9 @@
+import {
+  realDebrid,
+  hashOf as inventoryHash,
+  rejected,
+} from '../test/real-debrid'
+import { rankedRecovery } from './ranked-recovery'
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { audioTrack, matroska, videoTrack } from '../test/matroska'
@@ -1510,6 +1516,21 @@ test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and belo
   expect((await ranking(heights, gaveUp, [hashOf(2)]))[0]).toBe('de-1080.mkv')
 })
 
+test('automatic ranking follows the output without hiding manual choices', async () => {
+  for (const device of ['phone', 'tv', 'tablet', 'desktop'] as const) {
+    const small = { ...app, device, outputResolution: 720 }
+    expect(await ranking(heights, small)).toEqual([
+      'de-720.mkv',
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'en-1080.mkv',
+    ])
+    expect((await ranking(heights, { ...small, pickedQuality: true }))[0]).toBe(
+      'de-2160.mkv',
+    )
+  }
+})
+
 test('A phone with 4K allowed gets 4K before 1080p and 720p without pickedQuality, like TV, tablet and desktop (#3735)', async () => {
   for (const device of ['phone', 'tv', 'tablet', 'desktop', undefined] as const)
     expect((await ranking(heights, { ...app, device }))[0]).toBe('de-2160.mkv')
@@ -3011,3 +3032,101 @@ test.each([
     expect(asked.some((path) => path.endsWith('/addMagnet'))).toBe(false)
   },
 )
+
+test.each(['link', 'metadata'] as const)(
+  'three %s reads keep the second result when the third answers first and the first fails',
+  async (kind) => {
+    const reads = [0, 1, 2].map(() => Promise.withResolvers<string | null>())
+    const search = rankedRecovery(
+      [0, 1, 2],
+      new AbortController().signal,
+      (index) => reads[index]!.promise,
+      kind,
+      { width: 3 },
+    )
+    reads[2]!.resolve('third')
+    await Promise.resolve()
+    reads[0]!.resolve(null)
+    await Promise.resolve()
+    reads[1]!.resolve('second')
+    expect(await search).toEqual({
+      candidate: 1,
+      result: 'second',
+      failed: [0],
+    })
+  },
+)
+
+function readyInventory(firstLanguage = 'por', secondLanguage = 'eng') {
+  closeFileTracks()
+  onTestFinished(closeFileTracks)
+  const letters = ['a', 'b']
+  const rd = realDebrid([
+    ['a', { language: firstLanguage }],
+    ['b', { language: secondLanguage }],
+  ])
+  for (const letter of letters)
+    rd.torrents.set(letter, {
+      hash: inventoryHash(letter),
+      status: 'downloaded',
+      selected: [1],
+    })
+  const addon = {
+    name: 'inventory',
+    streams: async () =>
+      letters.map((letter) => ({
+        hash: inventoryHash(letter),
+        index: 0,
+        audio: ['en'],
+        resolution: 1080,
+        addons: ['inventory'],
+      })),
+  }
+  const play = (access: string | string[] = 'inventory') =>
+    resolveAddon(
+      film,
+      access,
+      {
+        language: 'en',
+        original: ['en'],
+        pressed: true,
+        preparationWidth: 2,
+      },
+      allow,
+      [addon],
+    )
+  return { rd, play }
+}
+
+test('preparation checks actual original dialogue and continues without subtitles', async () => {
+  const { rd, play } = readyInventory()
+  expect(await play()).toMatchObject({ next: 2 })
+  expect(rd.reads).toEqual(['a', 'b'])
+  expect(rd.log).not.toContain('torrents/addMagnet')
+})
+
+test('inventory reads overlap but only the first usable file is unrestricted', async () => {
+  const { rd, play } = readyInventory('eng')
+  const release = rd.hold('torrents/info/a')
+  const playing = play()
+  await rd.when(() => rd.log.includes('torrents/info/b'))
+  expect(rd.log).not.toContain('unrestrict/link')
+  release()
+  expect(await playing).toMatchObject({ next: 1 })
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+  expect(rd.reads).toEqual(['a'])
+})
+
+test('a definitive inventory refusal never adds the torrent again', async () => {
+  const { rd, play } = readyInventory()
+  rd.hooks.set('torrents/info/a', () => rejected(451, 35))
+  expect(await play(['first-key', 'second-key'])).toMatchObject({ next: 2 })
+  expect(rd.log.filter((path) => path === 'torrents/info/a')).toHaveLength(1)
+  expect(rd.log).not.toContain('torrents/addMagnet')
+})
+
+test('two dubbed copies exhaust preparation without falling back to a dub', async () => {
+  const { rd, play } = readyInventory('por', 'por')
+  expect(await play('no-original')).toMatchObject({ error: 'no_source' })
+  expect(rd.reads).toEqual(['a', 'b'])
+})

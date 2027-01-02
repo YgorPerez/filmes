@@ -521,6 +521,9 @@ _Evitar_: uso, play, acesso
 **Descanso da chave** [key rest, `KeyFailure`]:
 O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451). Também descansa 1 minuto a chave que ficou em silêncio sobre dois arquivos seguidos [`keySilent`]; esse descanso acaba na primeira resposta do serviço, qualquer que seja (#4673).
 
+**Alinhamento de arquivos** [`PreviewEvidence`]:
+Prova, no ponto da troca [`PreviewPlace`], de que dois arquivos têm a mesma edição e mostram a mesma cena com o mesmo som original e a mesma legenda ativa nos mesmos instantes. Perde a validade ao pular ou trocar de faixa. Sem legenda ligada, bastam edição, cena e som (#6245).
+
 **Arquivo lento** [`file_stalled`, `isStalled`]:
 Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
 _Evitar_: arquivo recusado, arquivo parado

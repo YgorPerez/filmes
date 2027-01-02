@@ -497,9 +497,16 @@ export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
 const STUCK_MS = 40_000
 
-// Media transitions close the previous interval exactly. Without a transition
-// the transport sample is the only evidence (also on Android, Stops).
-export function recentStops(probe: () => boolean) {
+/** Media transitions close the previous interval exactly. Without a transition
+ * the transport sample is the only evidence (also on Android, Stops).
+ * `limit`: how much of the last half a minute, of whose stops the first began
+ * `span` ago. `again`: whether a film that never ceased to stop since `probe`
+ * answered is asked about once more. */
+export function recentStops(
+  probe: () => boolean,
+  limit = (_span: number) => 8000,
+  again = () => false,
+) {
   const recent: { start: number; end: number }[] = []
   let last: number | undefined
   let stopped = false
@@ -532,12 +539,12 @@ export function recentStops(probe: () => boolean) {
     const previous = recent[recent.length - 1]
     if (previous?.end === start) previous.end = now
     else recent.push({ start, end: now })
-    if (asked) return
+    if (asked && !again()) return
     const total = recent.reduce(
       (sum, stop) => sum + stop.end - Math.max(stop.start, cutoff),
       0,
     )
-    if (total < 8000) return
+    if (total < limit(now - Math.max(recent[0]!.start, cutoff))) return
     asked = probe()
   }
 }
@@ -582,19 +589,17 @@ export function watchWaits(
   sample: ReturnType<typeof recentStops>,
   cancel: () => void,
 ) {
+  const forget = () => sample(performance.now(), false, true)
   const reset = () => {
-    sample(performance.now(), false, true)
+    forget()
     cancel()
   }
   const turn = () => {
-    if (
-      video.paused ||
-      video.seeking ||
-      video.ended ||
-      video.error ||
-      document.hidden
-    )
+    if (video.paused || video.seeking || video.ended || video.error)
       return reset()
+    // The waits of a hidden page are not counted. What is on its way goes on:
+    // dropped at each of them, it would be opened again and again (#6252).
+    if (document.hidden) return forget()
     sample(performance.now(), video.readyState < 3, false, true)
   }
   const transitions = ['waiting', 'playing', 'canplay']

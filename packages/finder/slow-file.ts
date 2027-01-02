@@ -18,6 +18,9 @@ export const CHANGES = 2
 /** How many files of a quality are tried in the place of one, and for how
  * long; the next quality down has the same, once. */
 export const FILES = 3
+/** A film that holds this much and loses none of it has all that its player reads
+ * ahead: that is room too, for going back to what she picked (#6253). */
+export const PLENTY_MS = READY_MS + WINDOW_MS
 export const LIMIT_MS = 60_000
 /** How many files of the quality below get their links beside the search of the
  * film's own (#5304), so one bad file costs no time: one that is silent for a
@@ -111,7 +114,7 @@ export class KeptFile {
 
 /** How fast a film arrives, by where what is held of it ends: ms of film a
  * ms. */
-class FilmPace {
+export class FilmPace {
   private looks: { now: number; end: number }[] = []
 
   private readonly window: number
@@ -131,6 +134,13 @@ class FilmPace {
     if (last && end < last.end) looks.length = 0
     looks.push({ now, end })
     while (looks.length > 1 && looks[1]!.now <= now - this.window) looks.shift()
+  }
+
+  surplus(now: number, speed: number) {
+    return (
+      (this.rate(now) ?? 0) >= speed * 1.25 &&
+      (this.rate(now, this.window / 2) ?? 0) >= speed * 1.25
+    )
   }
 
   /** Since `ago`, or none before the whole window was seen. */
@@ -153,30 +163,66 @@ export type FilmLook = {
   speed: number
 }
 
+/** Whether a film holds all that its player reads ahead. The player then reads
+ * in bursts, or rests, and its pace says nothing: the most it held in a window
+ * is compared with the most it held in the one before. */
+class FullFilm {
+  private looks: { now: number; held: number }[] = []
+
+  look(now: number, { held, left, speed }: FilmLook) {
+    const { looks } = this
+    const last = looks[looks.length - 1]
+    if (
+      held < PLENTY_MS * speed ||
+      (left !== undefined && left <= held + WINDOW_MS) ||
+      (last && (now < last.now || now - last.now > WINDOW_MS / 2))
+    )
+      looks.length = 0
+    if (held < PLENTY_MS * speed) return false
+    looks.push({ now, held })
+    while (looks.length > 1 && looks[1]!.now <= now - 2 * WINDOW_MS)
+      looks.shift()
+    if (now - looks[0]!.now < 2 * WINDOW_MS) return false
+    const most = (from: number, to: number) =>
+      Math.max(
+        ...looks
+          .filter((each) => each.now >= from && each.now <= to)
+          .map((each) => each.held),
+      )
+    const half = now - WINDOW_MS
+    return most(half, now) >= most(looks[0]!.now, half) - 1000 * speed
+  }
+
+  clear() {
+    this.looks = []
+  }
+}
+
 /** Looked at twice a second while a film plays. */
 export class SlowFileWatch {
+  private readonly full = new FullFilm()
   private readonly pace = new FilmPace(WINDOW_MS)
   private last?: number
   private warned = false
   private ready = READY_MS
   private readonly constrained: boolean
-  private since?: number
+  private since?: { network: string; at: number }
 
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
-  headroom(now: number, { held, left, speed }: FilmLook) {
-    const rate = this.pace.rate(now)
+  headroom(now: number, film: FilmLook, network?: string, full = false) {
+    const { held, left, speed } = film
+    if (full && this.full.look(now, film) && network) return true
     if (
-      rate === undefined ||
-      rate < speed * 1.25 ||
-      this.pace.rate(now, WINDOW_MS / 2)! < speed * 1.25 ||
+      !network ||
+      !this.pace.surplus(now, speed) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined
       return false
     }
-    this.since ??= now
-    return now - this.since >= WINDOW_MS && held >= READY_MS * speed
+    if (this.since?.network !== network) this.since = { network, at: now }
+    return now - this.since.at >= WINDOW_MS && held >= READY_MS * speed
   }
 
   /** The pace the file had when it was last found slow. */
@@ -197,14 +243,15 @@ export class SlowFileWatch {
   /** Another title begins. */
   clear() {
     this.again()
+    this.full.clear()
     this.ready = READY_MS
     this.rate = 0
   }
 
-  again() {
+  again(waitForRecovery = false) {
     this.since = undefined
     this.last = undefined
-    this.warned = false
+    this.warned = waitForRecovery
     this.pace.clear()
   }
 
@@ -271,6 +318,11 @@ export class FilmTime {
       this.rate = Math.max(whole, this.pace.rate(now, WINDOW_MS / 2)!)
   }
 
+  /** What was seen says nothing of how it arrives now. */
+  again() {
+    this.pace.clear()
+  }
+
   /** It stopped while others were tried: the quality below has its turn. One
    * that stood from the start still has a first try at its own. */
   get stopped() {
@@ -295,8 +347,167 @@ export class FilmTime {
 // Observe at least one web interval after the opening, even on faster polling players.
 const FRESH_MS = 500
 
+/** Increment revision on every seek or effective track change, including undo. */
+export type PreviewPlace = {
+  atMs: number
+  revision: number
+  original: string
+  network: string
+  extraBytes: number
+}
+
+/** Verified cut identity and selected tracks only. Each timestamp carries
+ * 8x6 luma and 32 mono 8 kHz signed 16-bit PCM samples as lowercase hex.
+ * audioMs is the presentation time of the first PCM sample, null if unknown.
+ * A null captions field means captions off. Times include the effective offset. */
+export type PreviewEvidence = {
+  edition: string
+  language: string
+  role: string
+  captions: {
+    language: string
+    cues: { start: number; end: number; text: string }[]
+  } | null
+  /** Browser PCM from the first picture through the last 4 ms probe. */
+  continuousPcm?: string
+  samples: { ms: number; luma: string; audioMs: number | null; pcm: string }[]
+}
+
+// Exact, normalized decoded evidence only. A silent or static window cannot
+// establish sync. No tolerance for lossy copies until calibrated (#6254).
+function compareMedia(
+  place: PreviewPlace,
+  film: PreviewEvidence,
+  candidate: PreviewEvidence,
+) {
+  if (
+    !place.original.trim() ||
+    !/^[a-z]{2,3}$/.test(place.original) ||
+    ['und', 'mul', 'zxx'].includes(place.original) ||
+    [film, candidate].some(
+      (file) => file.language !== place.original || file.role !== 'original',
+    )
+  )
+    return 'audio'
+  const frames = film.samples
+  if (!frames?.length || frames.length !== candidate.samples?.length)
+    return 'scene'
+  if (film.continuousPcm !== candidate.continuousPcm) return 'audio'
+  if (film.continuousPcm !== undefined) {
+    const length = (frames[frames.length - 1].ms - frames[0].ms) * 8 + 32
+    if (
+      film.continuousPcm.length !== length * 4 ||
+      !/^[a-f0-9]+$/.test(film.continuousPcm)
+    )
+      return 'audio'
+  }
+  // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
+  const at = frames.findIndex((frame) => frame.ms === place.atMs)
+  const before = frames[at - 1]
+  const after = frames[at + 1]
+  if (
+    !before ||
+    !after ||
+    place.atMs - before.ms > 250 ||
+    after.ms - place.atMs > 250 ||
+    (before.luma === frames[at].luma && after.luma === frames[at].luma)
+  )
+    return 'scene'
+  for (const [i, frame] of film.samples.entries()) {
+    const other = candidate.samples[i]
+    if (
+      !Number.isSafeInteger(frame.ms) ||
+      frame.ms < 0 ||
+      (i > 0 && frame.ms <= frames[i - 1].ms) ||
+      !/^[a-f0-9]{96}$/.test(frame.luma) ||
+      frame.luma !== other?.luma ||
+      frame.ms !== other.ms
+    )
+      return 'scene'
+    const offset = (frame.ms - frames[0].ms) * 8 * 4
+    if (
+      (film.continuousPcm !== undefined &&
+        film.continuousPcm.slice(offset, offset + 128) !== frame.pcm) ||
+      frame.audioMs !== frame.ms ||
+      other.audioMs !== other.ms ||
+      !/^[a-f0-9]{128}$/.test(frame.pcm) ||
+      /^0+$/.test(frame.pcm) ||
+      frame.pcm !== other.pcm
+    )
+      return 'audio'
+  }
+  return compareCaptions(place.atMs, film.captions, candidate.captions)
+}
+
+export function compareCaptions(
+  atMs: number,
+  active: PreviewEvidence['captions'],
+  next: PreviewEvidence['captions'],
+) {
+  if (active === null && next === null) return 'aligned'
+  if (
+    !active?.language.trim() ||
+    !active.cues.length ||
+    !active.cues.some((cue) => cue.start <= atMs && cue.end > atMs) ||
+    active.language !== next?.language ||
+    active.cues.length !== next?.cues.length ||
+    active.cues.some(({ start, end, text }, i) => {
+      const cue = next?.cues[i]
+      return (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 0 ||
+        end <= start ||
+        !text.trim() ||
+        start !== cue?.start ||
+        end !== cue.end ||
+        text !== cue.text
+      )
+    })
+  )
+    return 'captions'
+  return 'aligned'
+}
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
+  private generation = 0
+
+  /** Check before requesting bytes and again when the evidence arrives. */
+  canPreview({ network, extraBytes }: PreviewPlace) {
+    return (
+      Number.isSafeInteger(extraBytes) &&
+      extraBytes >= 0 &&
+      (extraBytes === 0 || network === 'wifi' || network === 'wired')
+    )
+  }
+
+  preview(place: PreviewPlace) {
+    const { generation } = this
+    const allowed = this.canPreview(place)
+    const { atMs, revision, original } = place
+    return (
+      now: PreviewPlace,
+      film: PreviewEvidence | null,
+      candidate: PreviewEvidence | null,
+    ) => {
+      if (!allowed || !this.canPreview(now)) return 'network'
+      if (
+        !Number.isSafeInteger(revision) ||
+        revision < 0 ||
+        generation !== this.generation ||
+        revision !== now.revision ||
+        atMs !== now.atMs ||
+        original !== now.original
+      )
+        return 'stale'
+      if (!film || !candidate) return 'unknown'
+      if (!film.edition.trim() || film.edition !== candidate.edition)
+        return 'edition'
+      return compareMedia(now, film, candidate)
+    }
+  }
+
   private readonly restoring: boolean
 
   constructor(restoring = false) {
@@ -348,6 +559,7 @@ export class CandidatePace {
 
   /** It reads from another place now. */
   sent() {
+    this.generation++
     this.last = undefined
     this.keeps = undefined
     this.arrived = this.took = this.sustained = this.rested = 0

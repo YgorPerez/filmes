@@ -149,6 +149,9 @@ export const VARIABLES = {
   /** The operator's own files (ADR 0014), in place of the addons'. Blank is
    * not unset here: it turns the addons off too. */
   FILMES_PLAYBACK_SOURCES: json,
+  /** For automatic playback in the original language, prepare up to 1, 2 or 3
+   * candidates at a time. The resolver ignores other values. */
+  FILMES_PREPARATION_WIDTH: text,
 
   // The tests' and the e2e's: a service's stand-in, recordings, no network.
   FILMES_OPENSUBTITLES_URL: webAddress,

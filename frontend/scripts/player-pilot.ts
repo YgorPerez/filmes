@@ -1,3 +1,9 @@
+import {
+  CandidatePace,
+  type PreviewPlace,
+  type PreviewEvidence,
+} from '@filmes/finder/slow-file'
+
 // Times are wall milliseconds. Frequencies identify synthetic tracks only.
 export function observe() {
   const result = {
@@ -11,6 +17,13 @@ export function observe() {
   let counted = 0
   return {
     result,
+    preview(
+      place: PreviewPlace,
+      film: PreviewEvidence,
+      candidate: PreviewEvidence,
+    ) {
+      return new CandidatePace().preview(place)(place, film, candidate)
+    },
     deadline(ms: number, seconds: number) {
       if (result.start === null) return ms >= 20000 ? 'timeout' : 'running'
       return ms - result.start >= seconds * 1000 ? 'complete' : 'running'

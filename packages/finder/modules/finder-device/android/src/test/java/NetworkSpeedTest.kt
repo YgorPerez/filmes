@@ -51,6 +51,26 @@ class NetworkSpeedTest {
         }
     }
 
+    @Test fun aLateFirstByteStillGetsAWholeWindow() {
+        val watch = NetworkSpeedWatch()
+        watch.look(0L, 0L, true)
+        watch.look(1_000L, 0L, true)
+        watch.look(8_000L, 7_000_000L, true)
+        assertTrue(watch.measuring)
+        assertEquals(1_000_000L, watch.look(9_000L, 8_000_000L, true))
+        assertFalse(watch.measuring)
+    }
+
+    @Test fun theFirstLookReservesOneWindowEvenWhenNoBytesCome() {
+        val watch = NetworkSpeedWatch()
+        watch.look(0L, 0L, true)
+        assertTrue(watch.measuring)
+        watch.look(7_500L, 0L, true)
+        assertTrue(watch.measuring)
+        watch.look(8_000L, 0L, true)
+        assertFalse(watch.measuring)
+    }
+
     /** The site has the same test, in network-speed.test.ts. */
     @Test fun onlyAFirstMeasureAboutToBeWholeIsWaitedFor() {
         val held = FILM_LITTLE_MS

@@ -1,0 +1,248 @@
+{
+  "film": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 100,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 0,
+        "pcm": "00006105230ab60daf0fd40f200ec70a2b06d8006bfb87f6bef281f012f080f19ef410f952fec503c808c50c440ffc0fd60ef60bb00784020efdeff7c1f302f1"
+      },
+      {
+        "ms": 250,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 250,
+        "pcm": "ff0f100f600c3e082603b0fd7ff82ef43ef107f0adf01cf30df708fc7b01c1063d0b6a0ee80f8c0f5f0da309c7045dff05fa60f5f9f134f047f02ff2b5f56dfa"
+      },
+      {
+        "ms": 500,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 500,
+        "pcm": "00009ffaddf54af251f02cf0e0f139f5d5f928ff95047909420d7f0fee0f800e620bf006ae013bfc38f73bf3bcf004f02af10af450f87cfdf20211083f0cfe0e"
+      },
+      {
+        "ms": 750,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 750,
+        "pcm": "01f0f0f0a0f3c2f7dafc50028107d20bc20ef90f530fe40cf308f80385fe3ff9c3f496f118f074f0a1f25df639fba300fb05a00a070ecc0fb90fd10d4b0a9305"
+      }
+    ]
+  },
+  "aligned": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 100,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 0,
+        "pcm": "00006105230ab60daf0fd40f200ec70a2b06d8006bfb87f6bef281f012f080f19ef410f952fec503c808c50c440ffc0fd60ef60bb00784020efdeff7c1f302f1"
+      },
+      {
+        "ms": 250,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 250,
+        "pcm": "ff0f100f600c3e082603b0fd7ff82ef43ef107f0adf01cf30df708fc7b01c1063d0b6a0ee80f8c0f5f0da309c7045dff05fa60f5f9f134f047f02ff2b5f56dfa"
+      },
+      {
+        "ms": 500,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 500,
+        "pcm": "00009ffaddf54af251f02cf0e0f139f5d5f928ff95047909420d7f0fee0f800e620bf006ae013bfc38f73bf3bcf004f02af10af450f87cfdf20211083f0cfe0e"
+      },
+      {
+        "ms": 750,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 750,
+        "pcm": "01f0f0f0a0f3c2f7dafc50028107d20bc20ef90f530fe40cf308f80385fe3ff9c3f496f118f074f0a1f25df639fba300fb05a00a070ecc0fb90fd10d4b0a9305"
+      }
+    ]
+  },
+  "cut": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 100,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 0,
+        "pcm": "00006105230ab60daf0fd40f200ec70a2b06d8006bfb87f6bef281f012f080f19ef410f952fec503c808c50c440ffc0fd60ef60bb00784020efdeff7c1f302f1"
+      },
+      {
+        "ms": 250,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 250,
+        "pcm": "ff0f100f600c3e082603b0fd7ff82ef43ef107f0adf01cf30df708fc7b01c1063d0b6a0ee80f8c0f5f0da309c7045dff05fa60f5f9f134f047f02ff2b5f56dfa"
+      },
+      {
+        "ms": 500,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 500,
+        "pcm": "00009ffaddf54af251f02cf0e0f139f5d5f928ff95047909420d7f0fee0f800e620bf006ae013bfc38f73bf3bcf004f02af10af450f87cfdf20211083f0cfe0e"
+      },
+      {
+        "ms": 750,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 750,
+        "pcm": "01f0f0f0a0f3c2f7dafc50028107d20bc20ef90f530fe40cf308f80385fe3ff9c3f496f118f074f0a1f25df639fba300fb05a00a070ecc0fb90fd10d4b0a9305"
+      }
+    ]
+  },
+  "audio": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 100,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 0,
+        "pcm": "0ff3faf6f2fb6401ac062d0b600ee60f910f6b0db509dc0473ff1afa71f503f237f043f024f2a3f558fab5ff1c05e9098f0da00fde0f420efd0a6f062201b2fb"
+      },
+      {
+        "ms": 250,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 250,
+        "pcm": "6609350d790ff00f8a0e720b0407c50151fc4bf749f3c2f003f022f1fcf33df866fddc02fd07300cf60efe0f290f8e0c7d086e03f9fdc0f860f45bf10bf098f0"
+      },
+      {
+        "ms": 500,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 500,
+        "pcm": "f10c06090e049cfe54f9d3f4a0f11af06ff095f24bf624fb8d00e6058f0afd0dc90fbd0fdc0d5d0aa8054b00e4fa17f671f260f022f0bef103f591f9defe4e04"
+      },
+      {
+        "ms": 750,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 750,
+        "pcm": "9af6cbf287f010f076f18ef4fcf83bfeaf03b508b70c3e0ffd0fde0e040cc3079a0224fd03f8d0f30af102f0d7f072f383f792fc07024007a00ba50ef50f680f"
+      }
+    ]
+  },
+  "shifted": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 100,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 50,
+        "pcm": "00006105230ab60daf0fd40f200ec70a2b06d8006bfb87f6bef281f012f080f19ef410f952fec503c808c50c440ffc0fd60ef60bb00784020efdeff7c1f302f1"
+      },
+      {
+        "ms": 250,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 300,
+        "pcm": "ff0f100f600c3e082603b0fd7ff82ef43ef107f0adf01cf30df708fc7b01c1063d0b6a0ee80f8c0f5f0da309c7045dff05fa60f5f9f134f047f02ff2b5f56dfa"
+      },
+      {
+        "ms": 500,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 550,
+        "pcm": "00009ffaddf54af251f02cf0e0f139f5d5f928ff95047909420d7f0fee0f800e620bf006ae013bfc38f73bf3bcf004f02af10af450f87cfdf20211083f0cfe0e"
+      },
+      {
+        "ms": 750,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 800,
+        "pcm": "01f0f0f0a0f3c2f7dafc50028107d20bc20ef90f530fe40cf308f80385fe3ff9c3f496f118f074f0a1f25df639fba300fb05a00a070ecc0fb90fd10d4b0a9305"
+      }
+    ]
+  },
+  "captions": {
+    "edition": "control-1",
+    "language": "jpn",
+    "role": "original",
+    "captions": {
+      "language": "pt-BR",
+      "cues": [
+        {
+          "start": 300,
+          "end": 700,
+          "text": "Aqui"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "luma": "3948566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 0,
+        "pcm": "00006105230ab60daf0fd40f200ec70a2b06d8006bfb87f6bef281f012f080f19ef410f952fec503c808c50c440ffc0fd60ef60bb00784020efdeff7c1f302f1"
+      },
+      {
+        "ms": 250,
+        "luma": "3c48566a2b31445f4c64545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 250,
+        "pcm": "ff0f100f600c3e082603b0fd7ff82ef43ef107f0adf01cf30df708fc7b01c1063d0b6a0ee80f8c0f5f0da309c7045dff05fa60f5f9f134f047f02ff2b5f56dfa"
+      },
+      {
+        "ms": 500,
+        "luma": "3d48566a2b31445f4c62545c5c484e6a2c283440161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 500,
+        "pcm": "00009ffaddf54af251f02cf0e0f139f5d5f928ff95047909420d7f0fee0f800e620bf006ae013bfc38f73bf3bcf004f02af10af450f87cfdf20211083f0cfe0e"
+      },
+      {
+        "ms": 750,
+        "luma": "3d48566a2b31445f4c61535c5c484e6a2c263340161e2a362c283440161e2a36353a4f651b293e535171a1d2294a7aaa",
+        "audioMs": 750,
+        "pcm": "01f0f0f0a0f3c2f7dafc50028107d20bc20ef90f530fe40cf308f80385fe3ff9c3f496f118f074f0a1f25df639fba300fb05a00a070ecc0fb90fd10d4b0a9305"
+      }
+    ]
+  }
+}

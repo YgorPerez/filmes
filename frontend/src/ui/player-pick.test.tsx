@@ -372,7 +372,7 @@ it('choosing the playing quality cancels an automatic lower preview', async () =
   expect(view.beside()).toBeUndefined()
 })
 
-it('short stalls respect fixed quality even when a listed 1080p copy decodes at 720p', async () => {
+it('short stalls refuse a listed 1080p copy that decodes at 720p, and leave the fixed quality for a real 720p one (#6253)', async () => {
   files = [
     file(1, 'a', 1080, ['ja']),
     file(2, 'b', 1080, ['ja']),
@@ -392,8 +392,8 @@ it('short stalls respect fixed quality even when a listed 1080p copy decodes at 
   })
   await act(async () => view.player().replacement!.check(video))
   expect(view.file()).toBe('a')
-  expect(view.beside()).toBeUndefined()
-  expect(asked).toHaveLength(1)
+  expect(view.beside()).toBe('c')
+  expect(asked).toHaveLength(2)
 })
 
 it('short stalls reach 720p within three probes despite three broken 1080p alternatives', async () => {

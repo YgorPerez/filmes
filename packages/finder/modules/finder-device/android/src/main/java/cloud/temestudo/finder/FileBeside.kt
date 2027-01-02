@@ -24,7 +24,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /** What a player that gets ready beside the film would tell the title's [TitlePlayback], which is the film's until this is [live]. */
-internal class Backstage(context: Context, private val slow: SlowTrial? = null) {
+internal class Backstage(context: Context, private val slow: SlowTrial? = null, val uhd: SecondPicture.Uhd? = null) {
     /** Half of what the film may hold, so the two stay within half of the app's memory. */
     private val most = maxOf(HELD_BYTES, memoryAhead(context) / 2)
     /** What of its player belongs to the file. */
@@ -46,9 +46,10 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
     /** Whether it reads on, with [heldUs] ahead of its place and [bytes] in memory. */
     fun reads(heldUs: Long, bytes: Int): Boolean {
         val fits = bytes < room
-        stopped = !fits && heldUs < HELD_US
+        val most = if (live || slow == null) HELD_US else slow.mostMs * 1000L
+        stopped = !fits && heldUs < most
         if (slow?.waits == true && (heldUs >= SlowTrial.LEAST_US || bytes >= HELD_BYTES)) return false
-        return fits && heldUs < HELD_US
+        return fits && heldUs < most
     }
 
     @Volatile var live = false
@@ -98,10 +99,22 @@ internal object SecondPicture {
     /** On the TCL a second picture up to here cost the film nothing, and with one in 4K the film broke or stopped for a second. */
     const val WIDTH = 1920
     const val HEIGHT = 1088
-    /** A decoder it had promised did not open, since the app did. */
-    @Volatile private var refused = false
+    /** How often a decoder it had promised did not open, since the app did. The system may only have needed it for a while. */
+    @Volatile private var refusals = 0
+    @Volatile private var refusedUntil = 0L
+    private val refused get() = SystemClock.elapsedRealtime() < refusedUntil
 
-    fun refuse() { refused = true }
+    fun refuse() {
+        refusals++
+        refusedUntil = SystemClock.elapsedRealtime() + nextTurn(refusals)
+    }
+
+    /** Whether this device has a second decoder at all, whatever is free now. */
+    fun has(context: Context) = !context.getSystemService(ActivityManager::class.java).isLowRamDevice &&
+        MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false).any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
+
+    /** It cannot be had now. */
+    fun taken(context: Context) = refused || shortOfMemory(context)
 
     fun small(format: Format) = format.width <= WIDTH && format.height <= HEIGHT
 
@@ -111,11 +124,49 @@ internal object SecondPicture {
 
     /** The size of [film] is known, unlike what a file says of itself before it opens. */
     fun fits(context: Context, film: Format?): Boolean {
-        if (refused || film == null || film.height <= 0 || !small(film)) return false
-        if (shortOfMemory(context)) return false
-        return MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false)
-            .any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
+        if (film == null || film.height <= 0 || !small(film)) return false
+        return !taken(context) && has(context)
     }
+
+    /** A published performance point must cover even the larger frame at the sum of both rates.
+     * Reserve 32 four-byte surfaces per stream above the system's low-memory threshold. */
+    fun pair(a: Format, b: Format, instances: Int, free: Long, covers: (Int, Int, Int) -> Boolean): Boolean {
+        if (instances < 2 || a.sampleMimeType == null || a.sampleMimeType != b.sampleMimeType) return false
+        if (listOf(a, b).any { it.width !in 1..3840 || it.height !in 1..2160 || it.frameRate !in 1f..120f ||
+                it.drmInitData != null }) return false
+        if (free < 128L * (a.width * a.height + b.width * b.height)) return false
+        return covers(maxOf(a.width, b.width), maxOf(a.height, b.height), kotlin.math.ceil(a.frameRate + b.frameRate).toInt())
+    }
+
+    /** Check the foreground chip before Media3 is allowed to allocate the second instance. */
+    class Uhd(private val context: Context, private val film: Format, private val decoder: String) {
+        /** The chip never shows the two, however much memory is free. */
+        @Volatile var unable = false
+            private set
+
+        fun allows(info: androidx.media3.exoplayer.mediacodec.MediaCodecInfo, other: Format): Boolean {
+            if (refused || android.os.Build.VERSION.SDK_INT < 29 || info.name != decoder || !info.hardwareAccelerated ||
+                info.mimeType != film.sampleMimeType || !info.isFormatSupported(film) || !info.isFormatSupported(other)) return false
+            val memory = context.getSystemService(ActivityManager::class.java)
+            val state = ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
+            if (memory.isLowRamDevice || state.lowMemory) return false
+            val points = info.capabilities?.videoCapabilities?.supportedPerformancePoints.orEmpty()
+            fun fits(free: Long) = pair(film, other, info.maxSupportedInstances, free) { width, height, rate ->
+                val load = android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(width, height, rate)
+                points.any { it.covers(load) }
+            }
+            unable = !fits(Long.MAX_VALUE)
+            return !unable && fits(state.availMem - state.threshold)
+        }
+    }
+
+    fun uhd(context: Context, film: Format, decoder: String?, output: Int): Uhd? =
+        if (decoder == null || !hasUhd(context, decoder, output) || taken(context)) null else Uhd(context, film, decoder)
+
+    /** As [has], for a picture in 4K. */
+    fun hasUhd(context: Context, decoder: String?, output: Int) = decoder != null && output >= 2160 &&
+        android.os.Build.VERSION.SDK_INT >= 29 && !context.getSystemService(ActivityManager::class.java).isLowRamDevice &&
+        listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL).none { it.contains("TCL", true) }
 
     /** One of [tracks] is a picture, and none is small enough. */
     fun tooLarge(tracks: Tracks): Boolean {
@@ -142,6 +193,7 @@ internal class FileBeside(
     silentMs: Long = limitMs,
     /** The film's file is slow: this one takes over only if it keeps up (#4999). */
     private val slow: SlowTrial? = null,
+    private val uhd: SecondPicture.Uhd? = null,
     private val done: (Result<FileTrial.Ready>) -> Unit,
 ) : Trial {
     /** The device has no room for a second picture, or not for this one. What the file already [held] outlives its decoder. */
@@ -165,10 +217,15 @@ internal class FileBeside(
      * The title is this [player]'s once its [backstage] is live. With [memory], it goes on with what is held there and has
      * no picture yet: the film's own player with no [backstage] (#5003), or the one whose decoder failed (#5004).
      */
-    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage? = null, val memory: FileInMemory? = null)
+    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage? = null, val memory: FileInMemory? = null) {
+        var proof: (() -> String)? = null
+    }
+
+    private var comparison: RaceCancel? = null
+    private var preview: Shown? = null
 
     private val main = Handler(Looper.getMainLooper())
-    private val backstage = Backstage(view.context, slow)
+    private val backstage = Backstage(view.context, slow, uhd)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
     // As the title's own, it is tried again as Media3 does.
     private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
@@ -189,6 +246,7 @@ internal class FileBeside(
     /** It got ready at least once: the file opens, wherever the film is. */
     var opened = false
         private set
+    private val listener: Player.Listener
     private val follow = Runnable { join() }
     // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
     private val silent = Runnable { if (!opened && !pictured && slow?.waitsForPicture != true) end(Result.failure(Silent())) }
@@ -209,18 +267,23 @@ internal class FileBeside(
     init {
         // A picture too large is not even begun: its decoder could take the film's.
         (player.trackSelector as? DefaultTrackSelector)?.let {
-            it.setParameters(it.buildUponParameters().setMaxVideoSize(SecondPicture.WIDTH, SecondPicture.HEIGHT)
+            val size = if (uhd == null) SecondPicture.WIDTH to SecondPicture.HEIGHT else 3840 to 2160
+            it.setParameters(it.buildUponParameters().setMaxVideoSize(size.first, size.second)
                 .setExceedVideoConstraintsIfNecessary(false))
         }
         // Any other shape would round one side of so small a view to nothing.
         view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-        player.addListener(object : Player.Listener {
+        listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 if (over || tracks.groups.isEmpty()) return
+                if (waiting && tracks != this@FileBeside.tracks) {
+                    comparison?.cancel()
+                    preview?.proof = null
+                }
                 this@FileBeside.tracks = tracks
                 if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
-                if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
+                if ((uhd == null && SecondPicture.tooLarge(tracks)) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
                 playback.selectBeside(player, tracks, said)
             }
             override fun onRenderedFirstFrame() {
@@ -233,7 +296,8 @@ internal class FileBeside(
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) SecondPicture.refuse()
                 if (isOfTheDevice(error)) keep(error) else end(Result.failure(error))
             }
-        })
+        }
+        player.addListener(listener)
         val place = film()
         aim = place?.let(::ahead) ?: 0
         aims = 1
@@ -270,11 +334,18 @@ internal class FileBeside(
         val held = source.share(aim, player.bufferedPosition)
         backstage.before = (backstage.file!!.control.allocator.totalBytesAllocated * held).toInt()
         backstage.ready = true
+        if (pictured) slow?.compare?.let { check ->
+            val shown = Shown(view, player, backstage)
+            preview = shown
+            comparison = RaceCancel().also { check(shown, it) }
+        }
         join()
     }
 
     private fun send(place: Long) {
         main.removeCallbacks(follow)
+        comparison?.cancel()
+        preview = null
         waiting = false
         pictured = false
         backstage.ready = false
@@ -304,6 +375,7 @@ internal class FileBeside(
                 nearer = true
                 send(ahead(place))
             }
+            preview != null && left > 0 -> main.postDelayed(follow, minOf(left, LOOK_MS))
             left > START_MS -> main.postDelayed(follow, minOf(left - START_MS, LOOK_MS))
             else -> finish()
         }
@@ -318,7 +390,7 @@ internal class FileBeside(
         if (over) return
         if (slow?.mayEnter(film()) == false) return end(Result.failure(SlowTrial.TooSlow()))
         // Sent to another place, it shows nothing yet: the player after it begins where the film is.
-        val shown = if (waiting) Shown(view, player, backstage) else null
+        val shown = if (waiting) preview ?: Shown(view, player, backstage) else null
         end(Result.success(FileTrial.Ready(player.currentTracks, if (waiting) player.currentPosition else null, shown)))
     }
 
@@ -336,10 +408,12 @@ internal class FileBeside(
     private fun end(result: Result<FileTrial.Ready>) {
         if (over) return
         over = true
+        player.removeListener(listener)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        comparison?.cancel()
         slow?.stop()
         // Not from inside its own callback.
         main.post {
@@ -357,10 +431,12 @@ internal class FileBeside(
         if (cancelled) return
         cancelled = true
         over = true
+        player.removeListener(listener)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        comparison?.cancel()
         slow?.stop()
         release()
     }

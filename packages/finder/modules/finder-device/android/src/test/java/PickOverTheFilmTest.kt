@@ -1580,8 +1580,17 @@ class PickOverTheFilmTest {
         assertTrue(viewing.player().playWhenReady)
     }
 
-    @Test fun aFileThatTookOverAndStopsIsTriedAgainAndThenLeft() {
-        // A fixed 4K choice allows one other 4K file, never the 1080p neighbor.
+    @Test fun aFixedQualityOnCellularWaitsForForegroundRecovery() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) })
+        fixedRecovery(cellular = true)
+    }
+
+    @Test fun aFileThatTookOverAndStopsIsTriedAgainAndThenLeft() = fixedRecovery(cellular = false)
+
+    private fun fixedRecovery(cellular: Boolean) {
+        // A fixed 4K choice has the other 4K file first. The 1080p neighbor is for a stop with none of hers left (#6253).
         val choices = ultra.take(2)
         val replacement = choices.last()
         val viewing = watching(start = inUltra(playing, choices))
@@ -1597,9 +1606,11 @@ class PickOverTheFilmTest {
         assertTrue(viewing.triesAgain())
         assertEquals(best.url, viewing.player().url)
         assertEquals(asked, viewing.asked.size)
+        // On mobile data only a smaller picture gets ready before the stop.
+        if (cellular) assertTrue(viewing.beside.none { it.first.optString("expectedFile") == replacement.id })
         starved { repeat(20) { idle(1_000) } }
         assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
-        // The alternate was already on its way. No extra foreground request.
+        // The known alternative needs no new list from the resolver.
         assertEquals(asked, viewing.asked.size)
         val (next, answer) = viewing.beside.last { it.first.has("expectedFile") }
         assertEquals(replacement.id, next.getString("expectedFile"))
@@ -1607,8 +1618,9 @@ class PickOverTheFilmTest {
         idle()
         ready()
         assertEquals(replacement.url, viewing.player().url)
+        assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
         assertEquals(asked, viewing.asked.size)
-        assertTrue(viewing.beside.none { it.first.optString("expectedFile") == better.id })
+        assertEquals("4K", viewing.says("Qualidade").substringAfter(": "))
     }
 
     @Test fun aFilmOnItsWayBackAsTheMinuteEndsStillComes() {

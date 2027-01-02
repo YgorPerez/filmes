@@ -117,7 +117,10 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   }
   /** Whether the server has no use for `event`. */
   function useless({ type }: StartEvent) {
-    const over = outcome.verdict !== 'undecided' && !outcome.waiting
+    const over =
+      outcome.verdict !== 'undecided' &&
+      !outcome.waiting &&
+      !outcome.observingLateStart
     if (events.length > 0 && over) return true
     const often = type === 'stage' || type === 'retry' || type === 'seen'
     return events.length >= MOST_TOLD - (often ? SPARE : 0)
@@ -135,7 +138,8 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     if (
       first ||
       outcome.verdict !== before.verdict ||
-      outcome.waiting !== before.waiting
+      outcome.waiting !== before.waiting ||
+      outcome.observingLateStart !== before.observingLateStart
     )
       flush()
   }

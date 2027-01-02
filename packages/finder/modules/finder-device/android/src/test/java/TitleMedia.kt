@@ -13,6 +13,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Opens a test's screens and destroys them with it, as Android does. One left open stays whole in memory for the
@@ -24,7 +25,13 @@ class Screens : ExternalResource() {
         Robolectric.buildActivity(type, intent).also { opened += it; ready(it.get()) }.setup()
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
-    override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
+    fun closeAll() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
+    /** What a test changes for its film is for it alone: the next class in this JVM starts as the first one did. */
+    override fun after() = try { closeAll() } finally {
+        silenceUs = SILENCE_US
+        ReflectionHelpers.setField(SecondPicture, "refusals", 0)
+        ReflectionHelpers.setField(SecondPicture, "refusedUntil", 0L)
+    }
 }
 
 /** The server's requests of a viewing that asks it nothing: none leaves the test. */
@@ -38,6 +45,21 @@ var openedPlayback: TitlePlayback? = null
 /** Where its player was told to start. */
 var openedAt: Long? = null
 
+private const val SILENCE_US = 60_000_000L
+
+/** How long the silence of a file is: a second decoder reads no further than it. [Screens] puts it back. */
+internal var silenceUs = SILENCE_US
+
+/** A minute of silence, or [silenceUs], that says it is [url]. */
+internal fun silent(url: String): androidx.media3.exoplayer.source.MediaSource {
+    val lastsUs = silenceUs
+    val silence = SilenceMediaSource.Factory().setDurationUs(lastsUs).setTag(url).createMediaSource()
+    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
+    return object : WrappingMediaSource(silence) {
+        override fun getInitialTimeline() = SinglePeriodTimeline(lastsUs, true, false, false, null, silence.mediaItem)
+    }
+}
+
 /** A minute of silence in place of the source, opened where the title would open it. */
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
@@ -45,13 +67,7 @@ private fun open(real: TitlePlayback, media: Player, url: String, subtitles: Lis
     openedAt = real.positionMs
     // As the real one does: the playback goes on with this file.
     real.adopt(url, subtitles)
-    val minuteUs = 60_000_000L
-    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
-    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
-    val source = object : WrappingMediaSource(silence) {
-        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
-    }
-    (media as ExoPlayer).setMediaSource(source, real.positionMs)
+    (media as ExoPlayer).setMediaSource(silent(url), real.positionMs)
 }
 
 /** Opens without playing, so real Media3 callbacks can be drained without reaching the end. */

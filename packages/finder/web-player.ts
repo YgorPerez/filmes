@@ -14,6 +14,7 @@ import {
   samePoint,
   pastCredits,
   eligibleChallenger,
+  outputResolution,
   keepsLanguage,
   guessedFirst,
   preferred,
@@ -35,15 +36,19 @@ import {
   lookAt,
   readsAlone,
 } from './media-reading'
+import { continuesPlaying } from './aligned-playback'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   handoffVoice,
+  type ReadAlignment,
   PreviewError,
   SlowChange,
   SlowFiles,
   TooLate,
   TooSlow,
   WrongLength,
+  WrongVoice,
+  comparisonsAllowed,
 } from './slow-change'
 import {
   CHANGES,
@@ -51,6 +56,7 @@ import {
   lastsOther,
   nextDown,
   ofQuality,
+  PLENTY_MS,
 } from './slow-file'
 import { switchNotice } from './play-labels'
 import { siteFetch } from './web-profile'
@@ -254,6 +260,7 @@ import {
   type DeliveryPath,
   type DeliveryResult,
   onWifi,
+  isMetered,
   outcomeAttempt,
   playTimer,
   slowStartMs,
@@ -406,6 +413,9 @@ type Selection = {
   pickedVoice?: string
   /** She chose this very file (#4323). */
   byHand?: boolean
+  /** The file she chose, while another plays in its place: the one that the next
+   * play starts from (#6253). */
+  standsFor?: string
 }
 
 /** What she picked while the title opened (#3466), ahead of the profile's and
@@ -538,6 +548,11 @@ function previousPlay(props: FilmPlayerProps): Pick<
     return {}
   }
 }
+/** The file she picked by hand in her last play of it. */
+function handPicked(props: FilmPlayerProps) {
+  const { byHand, fileId } = previousPlay(props)
+  return byHand ? fileId : undefined
+}
 /** Whether the voice `wanted` came: one that did not come plays in no file. */
 function voiceCameIn(
   video: HTMLVideoElement,
@@ -576,13 +591,14 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { hers, subtitles, picked, byHand, pickedVoice } = selection
+    const { hers, subtitles, picked, byHand, pickedVoice, standsFor } =
+      selection
     if (hers && voiceCameIn(video, selection, hers, read))
       selection.confirmed = hers
     browserStorage()?.setItem(
       key,
       JSON.stringify({
-        fileId,
+        fileId: standsFor ?? fileId,
         voice: alone ? undefined : selection.confirmed,
         subtitles,
         picked:
@@ -1026,16 +1042,26 @@ type Inspected = { file: SubtitleFile; ends?: FileEnds }
 
 async function inspectFile(
   source: Source,
-  motor = () => knownLocalService(browserStorage()),
+  motor?: () => ReturnType<typeof knownLocalService>,
+  signal?: AbortSignal,
 ): Promise<Inspected> {
+  const read: typeof fetch = (input, init) => {
+    signal?.throwIfAborted()
+    if (!signal) return fetch(input, init)
+    return fetch(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    })
+  }
+  const service = motor ?? (() => knownLocalService(browserStorage(), read))
   const url = readAddress(source)
   let ends: FileEnds | undefined
   const inspect = (value: FileEnds) => {
     ends = value
   }
   const file = await (source.local && !source.file
-    ? fileHash(url, fetch, inspect)
-    : sourceHash(url, motor, fetch, inspect))
+    ? fileHash(url, read, inspect)
+    : sourceHash(url, service, read, inspect))
   return { file, ends }
 }
 
@@ -1051,8 +1077,9 @@ export async function externalSubtitles(
 ): Promise<FoundSubtitles> {
   const { file, ends } =
     (await source.inspected) ??
-    (await inspectFile(source).catch(() => undefined)) ??
+    (await inspectFile(source, undefined, signal).catch(() => undefined)) ??
     {}
+  signal?.throwIfAborted()
   const listed = listedSubtitles(
     props,
     file,
@@ -1200,6 +1227,21 @@ export async function saveSubtitleAppearance(
   )
 }
 
+const previewTracks = new WeakMap<HTMLVideoElement, () => void>()
+
+function useSubtitleMoves() {
+  const [moved, setMoved] = useState(() => new Map<string, number>())
+  return {
+    delay(source: Source) {
+      const key = subtitleDelayKey(source.fileId, source.file || source.url)
+      return moved.get(key) ?? source.subtitleDelay ?? 0
+    },
+    save(key: string, next: number) {
+      setMoved((previous) => new Map(previous).set(key, next))
+    },
+  }
+}
+
 /** The subtitle delay of what plays (#1943): the one saved for the file
  * once the server says it, moved by the panel's − and + and by the nudge in
  * the controls (#2642), a `step` of 0,5 s. Each press is saved
@@ -1210,11 +1252,10 @@ function useSubtitleDelay(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
   fit: ReturnType<typeof useSpeechSync>['fit'],
+  moves: ReturnType<typeof useSubtitleMoves>,
 ) {
   const key = shown && subtitleDelayKey(shown.fileId, shown.file || shown.url)
-  const [moved, setMoved] = useState(() => new Map<string, number>())
-  const manual = key ? moved.get(key) : undefined
-  const delay = manual ?? shown?.subtitleDelay ?? 0
+  const delay = shown ? moves.delay(shown) : 0
   useEffect(() => {
     if (!video) return
     const tracks = video.textTracks
@@ -1234,7 +1275,7 @@ function useSubtitleDelay(
   function shift(by: -1 | 1, step?: number) {
     const next = steppedDelay(delay, by, step)
     if (!shown || !key) return
-    setMoved((previous) => new Map(previous).set(key, next))
+    moves.save(key, next)
     saving.current = saving.current.then(() =>
       saveSubtitleDelay(props, shown, next),
     )
@@ -1472,6 +1513,7 @@ export function styledDefault(
 }
 
 export type FilmPlayerProps = {
+  readAlignment?: ReadAlignment
   /** Episode history belongs to the profile before a series voice is inherited. */
   historyProfile?: PlaybackProfile
   responseSession?: string
@@ -1639,6 +1681,11 @@ export type Source = {
   skipped?: number
   /** Why the play left the one before this by itself (#3721). */
   previous?: LeftSource
+  /** The height below the one she picked that this file has, for picture
+   * checks. */
+  restoredHeight?: number
+  /** The file she picked, which this one plays for until it is back (#6253). */
+  standsFor?: string
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
@@ -1931,6 +1978,7 @@ function besideFailure(error: unknown) {
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'late'
   if (error instanceof WrongLength) return 'wrong_length'
+  if (error instanceof WrongVoice) return 'wrong_file'
   if (error instanceof PreviewFailure)
     return error.result === 'incompatible' ? 'unplayable' : 'wrong_file'
   if (error instanceof NoSource) return 'unavailable'
@@ -3181,6 +3229,7 @@ function useSource(
   /** The film on the screen: the language it speaks, when it is known, and
    * the next play starts from it again. */
   film: {
+    delay: (source: Source) => number
     speaks: () => string | undefined
     keep: () => void
     /** The film stays here: until then a TV may take it (#3768). */
@@ -3437,20 +3486,66 @@ function useSource(
     exact.current?.marked ??
     exact.current?.voice ??
     automaticLanguage(props, listed.current)
+  /** The quality she picked, while a stop has the play below it (#6253). */
+  const reduced = useRef<number>(undefined)
   /** The height this play may not leave without asking: the one she picked in
    * it. Without the quality remembered from another play, the nearest one that
    * `mayFallBack` plays, with a notice (#5985). */
   const pinnedHeight = () =>
-    exact.current?.anyAudio ? exact.current.height : undefined
-  /** The same while `playing` is on: a remembered quality holds the file that
-   * has it, and not the one that plays for want of it. */
-  const heldHeight = (playing: Source) =>
-    pinnedHeight() ??
-    (heightOf(playing) === exact.current?.height
-      ? exact.current?.height
-      : undefined)
-  /** The same for what plays now. */
-  const heldNow = () => (source ? heldHeight(source) : pinnedHeight())
+    exact.current?.anyAudio && reduced.current !== exact.current.height
+      ? exact.current.height
+      : undefined
+  /** The file she picked, until she picks a quality or a voice. Another one
+   * plays after a stop, and this one comes back (#6253). */
+  const [recalled] = useState(() => handPicked(props))
+  const pickedFile = useRef(recalled)
+  /** None once it was refused for good, or while the list does not have it: a
+   * passing failure is no refusal. */
+  function herFile(listing?: readonly SourceDetail[]) {
+    const files = listing ?? source?.sourceDetails
+    const id = pickedFile.current
+    const out = [failedFiles, blocked, passedOver]
+    if (!id || out.some((gone) => gone.current.has(id))) return undefined
+    return !files?.length || files.some(({ fileId }) => fileId === id)
+      ? id
+      : undefined
+  }
+  /** Whether it is what she picked: the very file, else the quality. */
+  function isHerPick({
+    fileId,
+    resolution,
+  }: Pick<SourceDetail, 'fileId' | 'resolution'>) {
+    const file = herFile()
+    return file
+      ? fileId === file
+      : resolution !== undefined && resolution === exact.current?.height
+  }
+  const playsHerPick = (file: Source) =>
+    isHerPick({ fileId: file.fileId, resolution: heightOf(file) })
+  /** What nothing that takes the place of `from` by itself goes above. A film
+   * may play above a quality remembered from another play (#5985). */
+  function ceilingBeside(from: Source) {
+    const { height, anyAudio } = exact.current ?? {}
+    return height && (anyAudio || (heightOf(from) ?? 0) <= height)
+      ? height
+      : undefined
+  }
+  /** Whether `file` may play in the place of `from`. A picture larger than the
+   * screen is only for who picked it. */
+  function mayTakeOver(from: Source, file: SourceDetail) {
+    const most = ceilingBeside(from)
+    return (
+      eligibleChallenger(
+        file,
+        capOf(maxResolution),
+        isHerPick(file) ? file.resolution : undefined,
+        output(),
+      ) &&
+      (!most ||
+        file.fileId === herFile() ||
+        (file.resolution ?? Infinity) <= most)
+    )
+  }
   /** What a play of `files` tries, tier by tier. */
   function tiersOf(files: readonly SourceDetail[], wanted?: string) {
     const height = pinnedHeight()
@@ -3501,7 +3596,8 @@ function useSource(
       }
     return ofTitle.current.network
   }
-  const engine = useLocalEngine(props, trace.note, timer.mark, network)
+  const output = () => outputResolution(attached.current)
+  const engine = useLocalEngine(props, trace.note, timer.mark, network, output)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -4325,8 +4421,15 @@ function useSource(
     const refused = restrictions(chosen)
     setAudioResults((results) => ({ ...results, ...refused }))
     tellCopies()
+    const height = heightOf(chosen)
+    if (height && height >= (reduced.current ?? Infinity))
+      reduced.current = undefined
+    if (chosen.byHand) pickedFile.current = chosen.fileId
+    const hers = herFile(chosen.sourceDetails)
     setSource({
       ...chosen,
+      restoredHeight: reduced.current ? height : chosen.restoredHeight,
+      standsFor: hers === chosen.fileId ? undefined : hers,
       sources: chosen.sources.filter((n) => !refused[n]),
       previous: chosen.previous ?? leftSource(change.current),
       note,
@@ -4652,6 +4755,21 @@ function useSource(
   }
   function cancelRescue() {
     dropSlow()
+    stopRescue()
+  }
+  /** She paused or jumped: what is on its way is looked for anew, and a file that
+   * is ready stays. */
+  function holdRescue() {
+    if (!slowChange.current?.change.holds) interruptSlow()
+    stopRescue()
+  }
+  /** The film stopped, or went on, by itself: what is on its way goes, and is
+   * not taken for something she did. */
+  function dropRescue() {
+    if (!slowChange.current?.change.holds) dropSlow()
+    stopRescue()
+  }
+  function stopRescue() {
     if (!rescue.current) return
     rescue.current.cancel()
     rescue.current = undefined
@@ -4690,12 +4808,13 @@ function useSource(
       !exact.current?.anyAudio
         ? undefined
         : exact.current?.height
+    const visible = output()
     const seen = new Set([first.fileId, ...asideFiles()])
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (
-          !eligibleChallenger(d, cap, exactHeight) ||
+          !eligibleChallenger(d, cap, exactHeight, visible) ||
           !d.fileId ||
           seen.has(d.fileId)
         )
@@ -4913,18 +5032,13 @@ function useSource(
           languageNow())
         : (source.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
     if (!wanted) return false
-    const fixed = heldHeight(source)
     const choices = besidesSlow(
       source,
       wanted,
       undefined,
       kept && wanted,
-    ).filter(
-      (detail) =>
-        (fixed === undefined || detail.resolution === fixed) &&
-        speaks(detail.audio, wanted),
-    )
-    const height = fixed ?? heightOf(source)
+    ).filter((detail) => speaks(detail.audio, wanted))
+    const height = heightOf(source)
     const same = ofQuality(choices, height, wanted)
     const lower = ofQuality(choices, nextDown(choices, height, wanted), wanted)
     // Reserve the last probe for the next quality before the budget runs out.
@@ -5020,6 +5134,7 @@ function useSource(
             first.fileId,
             height && height < (heightOf(first) ?? 0) ? height : undefined,
           )
+          reduces(height)
         }
         playBeside(
           beside.current!,
@@ -5040,6 +5155,7 @@ function useSource(
     detail: SourceDetail,
     error: unknown,
     early = false,
+    restoring = false,
   ) {
     if (notOfAFile(error)) return false
     // The one that gets ready then is another.
@@ -5050,19 +5166,31 @@ function useSource(
     const id = detail.fileId!
     // Neither says anything of the file: it did not fail (#4669).
     if (error instanceof TooSlow || error instanceof TooLate) {
-      const { files } = slow.current
-      ;(error instanceof TooSlow ? files : setAside.current).add(id)
+      // An upgrade that missed its deadline may recover after backoff.
+      // Keep it out of ordinary fallback searches until then.
+      if (restoring || error instanceof TooSlow) slow.current.files.add(id)
+      else setAside.current.add(id)
       return true
     }
     const result = fileFailure(error)
     if (result === 'restricted') restrict(first, detail.next, id)
     if (result === 'incompatible') unplayableHere.current.add(id)
-    if (result === 'unconfirmed') passedOver.current.add(id)
+    if (result === 'unconfirmed' || error instanceof WrongVoice)
+      passedOver.current.add(id)
     else if (error instanceof PlaybackProblem && error.code === 'preparing')
       awaitCopy(id)
     else if (error instanceof PreviewFailure && error.lost)
       setAside.current.add(id)
-    else failFile(id)
+    else if (error instanceof PreviewError && error.isExpired) {
+      if (!slow.current.renews(id)) setAside.current.add(id)
+    } else if (restoring && error instanceof PreviewError && error.code === 2)
+      // The connection dropped: it is tried again later.
+      setAside.current.add(id)
+    else {
+      // The stop that set it aside said less than this.
+      if (restoring) setAside.current.delete(id)
+      failFile(id)
+    }
     return true
   }
   /** The server gets a file ready. */
@@ -5071,9 +5199,10 @@ function useSource(
   }
   /** Asks for the link of a file that gets ready beside the film. */
   const linkBeside = (
-    { next, fileId }: SourceDetail,
+    { next, fileId, resolution }: SourceDetail,
     signal: AbortSignal,
     original?: string,
+    alignmentPreview = false,
   ): GoingLink =>
     new GoingLink(
       fileId!,
@@ -5081,6 +5210,11 @@ function useSource(
         prepares(
           engine.resolve(next - 1, maxResolution, {
             ...besideRecovery(going),
+            alignmentPreview,
+            ...(resolution &&
+              exact.current?.anyAudio && {
+                exact: { ...exact.current, height: resolution },
+              }),
             ...(original && { requestedAudio: original }),
             failedFiles: [...failedFiles.current],
             expectedFile: fileId,
@@ -5128,7 +5262,7 @@ function useSource(
             episodeTap.current !== undefined &&
             !exact.current?.anyAudio
           ? undefined
-          : heldNow(),
+          : (source ? ceilingBeside(source) : pinnedHeight()) && resolution,
       original,
     })
     if (!failed && !signal.aborted) return found
@@ -5219,33 +5353,99 @@ function useSource(
   function followSlow(
     now: number,
     film: FilmLook,
-    { goes, reads, stands }: { goes: boolean; reads: boolean; stands: boolean },
+    {
+      goes,
+      reads,
+      stands,
+      paused,
+    }: { goes: boolean; reads: boolean; stands: boolean; paused: boolean },
   ) {
     if (isNotTheFilm(film)) return
+    slow.current.sees(film)
+    // It filled again: a later fall has a search of its own.
+    if (source && playsHerPick(source) && film.held >= PLENTY_MS * film.speed) {
+      slow.current.recovers()
+      rescueCount.current = 0
+    }
     const { current } = slowChange
     if (current) {
-      slow.current.watch.again()
-      // She paused, jumped or turned to another voice: it is looked at anew.
-      if (!goes || current.voice !== spokenNow()) return dropSlow()
-      return current.change.look(now, film, stands)
+      // She paused, jumped or turned to another voice: it is looked at anew. A
+      // file that is ready stays, but for another voice.
+      if (current.voice !== spokenNow()) return dropSlow()
+      const { change } = current
+      if (!goes && !change.holds) return paused ? interruptSlow() : dropSlow()
+      change.look(now, film, stands && !paused, paused)
+      // With the film well again, only a better file takes the place of the
+      // ready one.
+      if (!change.parked) return slow.current.watch.again()
     }
-    const counts =
+    // An upgrade that could not be proved has another chance once the network
+    // that allows none is left.
+    if (!comparisonsAllowed()) slow.current.forgetRises()
+    const free =
       goes &&
       !beside.current &&
       !rescue.current &&
-      reads &&
       source !== undefined &&
       !source.supplied &&
+      // A file that came with a voice she picked stays. The one she picked
+      // itself leaves only as it stops.
+      (!source.manual || source.byHand === true) &&
       !pending &&
       !failure &&
       // A slow start has its own rule (#3242).
       pictured.current === source.url &&
-      converting !== source.fileId &&
-      slow.current.mayLeave(source)
-    if (slow.current.watch.slow(now, film, counts, network().almost(now, film)))
+      converting !== source.fileId
+    const counts = free && reads
+    const measuring = network().almost(now, film)
+    if (
+      slow.current.watch.slow(
+        now,
+        film,
+        counts,
+        measuring ||
+          !source ||
+          Boolean(current) ||
+          !slow.current.mayLeave(source) ||
+          slow.current.waits(now, film),
+      )
+    )
       return leaveSlow(source!, now)
-    const restore = slow.current.restore(now, film, counts && !exact.current)
-    if (restore) leaveSlow(source!, now, restore)
+    // A player that holds all it may reads no more.
+    const full = free && film.held >= PLENTY_MS * film.speed
+    if (measuring || !(counts || full) || !source) return
+    const height = heightOf(source)
+    const ceiling = exact.current?.height
+    if (!height || playsHerPick(source)) return
+    const hers = source.sourceDetails?.find((d) => d.fileId === herFile())
+    if (!hers && ceiling && height >= ceiling) return
+    const voice = spokenNow() ?? wantedAudio()
+    if (
+      !voice ||
+      !speaks(source.originalAudio ?? listed.current.originalAudio, voice)
+    )
+      return
+    // One that proves nothing itself opens no other.
+    if (!slow.current.mayRise(source.fileId)) return
+    const comparable = comparableFilm(source, voice)
+    if (
+      !comparable ||
+      comparable.read.allowed?.(comparable.film, film.at) === false
+    )
+      return
+    const restore = slow.current.restore(
+      now,
+      film,
+      true,
+      height,
+      besidesSlow(source, voice, hers ? 'hers' : 'higher').filter((file) =>
+        speaks(file.audio, voice),
+      ),
+      hers?.resolution ?? (ceiling && 'higher'),
+    )
+    if (!restore) return
+    dropSlow()
+    leaveSlow(source!, now, restore)
   }
   /** What the network brings, by a film that the browser reads by itself from
    * the debrid, with nothing else on its way (#5448). */
@@ -5261,7 +5461,7 @@ function useSource(
       !beside.current &&
       !rescue.current &&
       converting !== source.fileId &&
-      !slowChange.current &&
+      (!slowChange.current || slowChange.current.change.parked) &&
       !pending &&
       !failure
     measure(() => {
@@ -5308,14 +5508,20 @@ function useSource(
     video: HTMLVideoElement,
     wanted: string | undefined,
     originals?: readonly string[],
+    restore?: number,
   ) {
-    const fixed = heldNow()
+    const most = source && ceilingBeside(source)
+    const height = heightOf(found)
+    // What takes the place for a while is verified against the decoded picture
+    // as well.
     if (
-      fixed &&
-      (heightOf(found) !== fixed ||
+      most &&
+      (!height ||
+        (restore && height !== restore) ||
+        (height > most && found.fileId !== herFile()) ||
         !matchesQuality(
-          fixed,
-          pictureHeight(video.videoWidth, video.videoHeight, fixed),
+          height,
+          pictureHeight(video.videoWidth, video.videoHeight, height),
         ))
     )
       return new PreviewFailure('unconfirmed')
@@ -5326,32 +5532,71 @@ function useSource(
     return undefined
   }
 
+  /** The film in play and its reader, if it may be compared with another file:
+   * in its original voice, with lines that can be read. */
+  function comparableFilm(from: Source, wanted: string | undefined) {
+    const film = live()
+    const read = props.readAlignment
+    const originals = from.originalAudio ?? listed.current.originalAudio
+    if (
+      !film ||
+      !read ||
+      !wanted ||
+      !speaks(originals, wanted) ||
+      film.dataset.styledLanguage ||
+      !handoffVoice(film, wanted, originals, audioHint(from))
+    )
+      return undefined
+    return { film, read, original: language(wanted) }
+  }
+
   /** The files that may take the place of `from`, in the server's order. */
   function besidesSlow(
     from: Source,
     voice: string | undefined,
-    restore?: number,
+    restore?: number | 'higher' | 'hers',
     turn?: string,
   ) {
-    const cap = capOf(maxResolution)
     const aside = voice ? setAsideFor(browserStorage(), voice) : new Set()
     const out = [failedFiles, preparing, setAside, blocked, passedOver]
-    return (from.sourceDetails ?? [])
+    const files = (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap, heldHeight(from)) &&
+          mayTakeOver(from, d) &&
+          (!restore ||
+            !exact.current ||
+            d.fileId === herFile() ||
+            (d.resolution ?? 0) <= exact.current.height) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
           d.fileId !== undefined &&
           d.fileId !== from.fileId &&
           from.sources.includes(d.next) &&
-          !out.some((files) => files.current.has(d.fileId!)) &&
-          (restore ? d.resolution === restore : !slow.current.passes(d)) &&
+          // The stop that left the file she picked says nothing of it later.
+          !out.some(
+            (files) =>
+              files.current.has(d.fileId!) &&
+              !(
+                restore &&
+                files === setAside &&
+                (d.fileId === herFile() || d.resolution === reduced.current)
+              ),
+          ) &&
+          (!restore || !herFile() || d.fileId === herFile()) &&
+          (restore === 'higher' ||
+            restore === 'hers' ||
+            (restore ? d.resolution === restore : !slow.current.passes(d))) &&
+          (!restore || slow.current.mayProve(from.fileId, d.fileId)) &&
           !aside.has(d.fileId) &&
           accepts(d, turn),
       )
-      .sort((a, b) => a.next - b.next)
+      .sort(
+        (a, b) =>
+          Number(slow.current.isRenewed(a.fileId)) -
+            Number(slow.current.isRenewed(b.fileId)) || a.next - b.next,
+      )
+    return slow.current.openable(files)
   }
   /** `from` does not keep up: others get ready beside it. */
   function leaveSlow(from: Source, now: number, restore?: number) {
@@ -5363,6 +5608,7 @@ function useSource(
     // The film is in its original voice: another file has to confirm it.
     const original =
       wanted && from.originalAudio?.includes(wanted) ? wanted : undefined
+    const delayFor = film.delay
     const route = outcomeAttempt(from)?.route
     const tells = (reason: string) =>
       trace.note({ step: 'slow', reason, route: route ?? 'link' })
@@ -5371,28 +5617,93 @@ function useSource(
         length: props.episode ? undefined : props.details?.duration,
         runtime: props.episode?.runtime,
         restoring: !!restore,
-        fixed: heldHeight(from) !== undefined,
+        hers: !!restore && !!(herFile() ?? exact.current),
+        picked: !restore && playsHerPick(from),
+        lastTrial: slow.current.lastTrial,
         height: restore ?? heightOf(from),
         voice: wanted,
         files: () => besidesSlow(from, wanted, restore),
         ask(file, signal, early) {
-          const link = linkBeside(file, signal, original)
+          const link = linkBeside(file, signal, original, true)
           mine.links.set(file.fileId!, link)
           if (early) tells('next_asked')
           return link.found
         },
         open(file, signal, placed) {
+          slow.current.opens(file.fileId!)
           // One that lost its turn reads no more while the next one's link comes.
           signal.addEventListener('abort', () => {
             if (slowChange.current !== mine) return
             setReplacement(undefined)
             engine.activate(from.url)
           })
-          return openBeside(mine, file, wanted, signal, placed, original)
+          let preview: HTMLVideoElement | undefined
+          return openBeside(
+            mine,
+            file,
+            wanted,
+            signal,
+            (video) => {
+              preview = video
+              placed(video)
+            },
+            original,
+          ).then(async (found) => {
+            const current = live()
+            const active =
+              current && showing(subtitleTracks(current.textTracks))
+            if (!current || !active || !preview || signal.aborted) return found
+            const video = preview
+            if (fileOf(current, active)) {
+              if (!onWifi() || isMetered()) return found
+              if (!found.subtitles) {
+                // They are only for the comparison, which another network ends.
+                const leaves = new AbortController()
+                const stop = watchConnection(() => {
+                  if (!comparisonsAllowed()) leaves.abort()
+                })
+                const listed = await externalSubtitles(
+                  props,
+                  found,
+                  () => tells('subtitle_unread'),
+                  AbortSignal.any([signal, leaves.signal]),
+                )
+                  .catch((error: unknown) => {
+                    // Without them the file is as ready as it was.
+                    if (signal.aborted || !leaves.signal.aborted) throw error
+                    return undefined
+                  })
+                  .finally(stop)
+                signal.throwIfAborted()
+                if (!listed || leaves.signal.aborted) return found
+                found = { ...found, ...listed }
+              }
+              const remove = addSubtitles(
+                video,
+                found.subtitles ?? [],
+                undoneIn(browserStorage(), found.fileId),
+              )
+              previewTracks.set(video, remove)
+              signal.addEventListener(
+                'abort',
+                () => {
+                  if (previewTracks.delete(video)) remove()
+                },
+                { once: true },
+              )
+            }
+            const same = subtitleTracks(video.textTracks).filter(
+              (track) =>
+                track.language === active.language &&
+                track.kind === active.kind,
+            )
+            if (same.length === 1) same[0]!.mode = 'showing'
+            return found
+          })
         },
         failed(file, error, early) {
           tells(besideFailure(error))
-          return rejectBeside(from, file, error, early)
+          return rejectBeside(from, file, error, early, !!restore)
         },
         refused(found, video) {
           return handoffFailure(
@@ -5400,19 +5711,65 @@ function useSource(
             video,
             wanted,
             from.originalAudio ?? listed.current.originalAudio,
+            restore,
           )
+        },
+        alignment(found, video) {
+          const detail = detailOf(found)
+          if (
+            !detail ||
+            (restore && detail.resolution !== restore) ||
+            !mayTakeOver(from, detail)
+          )
+            return
+          if (
+            video.videoHeight &&
+            detail.resolution &&
+            !matchesQuality(
+              detail.resolution,
+              pictureHeight(
+                video.videoWidth,
+                video.videoHeight,
+                detail.resolution,
+              ),
+            )
+          ) {
+            if (restore && detail.fileId)
+              slow.current.unproved(from.fileId, detail.fileId)
+            return
+          }
+          // What she picked stays until it stops, whatever is proved.
+          if (playsHerPick(from) && !isHerPick(detail)) return 'unprovable'
+          const comparable = comparableFilm(from, wanted)
+          if (!comparable) return 'unprovable'
+          applyDelay(video.textTracks, delayFor(found))
+          return { ...comparable, continuousAudio: true }
+        },
+        unproved({ fileId }) {
+          if (fileId) slow.current.unproved(from.fileId, fileId)
+        },
+        stalled() {
+          if (slowChange.current === mine) void play(from.next, true, 'stalled')
         },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)
           tells('changed')
-          tellDelivery(from, 'stalled')
-          tellSlow(route)
+          if (!restore) {
+            tellDelivery(from, 'stalled')
+            tellSlow(route)
+          }
           slowChange.current = undefined
-          takeSlow(from, found, since)
+          takeSlow(from, { ...found, restoredHeight: restore }, since)
+        },
+        interrupted(reason) {
+          slow.current.watch.again(reason === 'alignment')
+          slow.current.searched(performance.now())
+          dropSlow()
         },
         over() {
           tells('kept')
-          if (!restore) slow.current.keeps(from)
+          if (restore) slow.current.restoreFailed(performance.now())
+          else slow.current.keeps(from)
           dropSlow()
           if (!restore) void recheckPreparing(from)
         },
@@ -5422,6 +5779,7 @@ function useSource(
     )
     const mine: SlowChanging = { change, from, voice, links: new Map() }
     slowChange.current = mine
+    if (restore) slow.current.rising(from.fileId)
     tells('found')
   }
   /** Counts the change, by the kind of the source it left and no more. */
@@ -5465,6 +5823,12 @@ function useSource(
       )
   }
 
+  /** She paused or jumped before the file beside the film was ready. */
+  function interruptSlow() {
+    const file = slowChange.current?.change.opening?.fileId
+    if (file) slow.current.interrupts(file)
+    dropSlow()
+  }
   /** What she does comes before a change of the player's own. */
   function dropSlow() {
     slow.current.cancelCheck()
@@ -5497,6 +5861,7 @@ function useSource(
       length,
       began: since,
       another,
+      discarded,
     } = mine.change.lose(checkpoint.position.current * 1000)
     const drops = (left: SourceDetail | undefined, others: boolean) => {
       for (const link of links)
@@ -5513,7 +5878,8 @@ function useSource(
       takeSlow(mine.from, opened, since!)
       return true
     }
-    drops(another, false)
+    if (discarded?.fileId) setAside.current.add(discarded.fileId)
+    drops(discarded ?? another, false)
     const going = links.filter(({ isGone }) => !isGone)
     if (going.length) {
       goingLinks.current = new GoingLinks(going)
@@ -5521,6 +5887,12 @@ function useSource(
     }
     dropSlow()
     return false
+  }
+  /** The play goes on in `height` after a stop: below what she picked, that
+   * stays what it goes back to. */
+  function reduces(height?: number) {
+    const picked = exact.current?.height
+    if (picked && height && height < picked) reduced.current = picked
   }
   /** `found` plays in the place of the slow `from`, which did not fail. */
   function takeSlow(from: Source, found: Source, since: number) {
@@ -5530,17 +5902,28 @@ function useSource(
       before !== undefined && height !== undefined && height < before
         ? height
         : undefined
-    if (before && height && height > before) slow.current.restored(found.fileId)
-    else slow.current.left(from.fileId!, lower, before)
+    const back = playsHerPick(found) && !playsHerPick(from)
+    const hers = back && found.fileId === herFile()
+    if (back || (before && height && height > before))
+      slow.current.restored(found.fileId, height, undefined, back)
+    else {
+      slow.current.left(from.fileId!, lower, before)
+      reduces(height)
+    }
+    if (hers) {
+      setAside.current.delete(found.fileId!)
+      unplayableHere.current.delete(found.fileId!)
+    }
     stopped.current = undefined
     change.current = NO_CHANGE
     // It is told here, and not again by the next file of this quality.
     toldQuality.current = height
-    onlyThis.current = false
-    setSelectedSource(undefined)
+    onlyThis.current = hers
+    setSelectedSource(hers ? found.next : undefined)
     starts.replace()
     putInPlace(from, since, {
       ...found,
+      ...(hers && { manual: true, byHand: true }),
       previous: 'slow',
       ...(lower !== undefined && {
         told: switchNotice({ kind: 'slow-quality', from: before!, to: lower }),
@@ -5668,6 +6051,7 @@ function useSource(
    * the kept link does not answer it. What is known of the files stays. */
   const asksAnew = useRef(false)
   function searchWith(audio?: string) {
+    if (audio) pickedFile.current = undefined
     const turns = keptVoices.current
     if (
       audio &&
@@ -5709,6 +6093,7 @@ function useSource(
   function pickExact(height?: number, marked?: string) {
     keepQuality(browserStorage(), props, height)
     const kept = marked ? undefined : voice
+    reduced.current = undefined
     askFor(height ? { height, anyAudio: true, marked, voice: kept } : undefined)
   }
   /** The quality of the title now. */
@@ -5723,6 +6108,7 @@ function useSource(
     if (left === asked) return
     keepQuality(browserStorage(), props, left.kept)
     askFor(left.exact)
+    if (source) reduces(heightOf(source))
   }
   /** The one kept from another play, up to what Ajustes allows now. */
   function recallQuality() {
@@ -5768,6 +6154,7 @@ function useSource(
     slow.current.picked()
     pickExact(height, marked)
     if (source && !failure?.mediaFailed && playsQuality(source, height)) {
+      pickedFile.current = undefined
       if (changing) cancelPick(source, true)
       // The film ended while a slow one's other file was on its way.
       else if (stopped.current) return goOnFromStop()
@@ -5789,6 +6176,7 @@ function useSource(
       (d) => d.next === next,
     )
     if (!language && file && blocked.current.excludes(file)) return
+    slow.current.picked()
     return requestPlay({
       from: next - 1,
       manual: true,
@@ -5829,6 +6217,7 @@ function useSource(
   /** Qualidade, while the title opens (#3466): searched for at once. */
   function searchQuality(height?: number, marked?: string) {
     slow.current.lowered = undefined
+    pickedFile.current = undefined
     pickExact(height, marked)
     forget()
     searchWith()
@@ -6651,7 +7040,16 @@ function useSource(
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
+    // A film that stopped goes on below the quality that she picked, when
+    // nothing of it is left.
+    const falls =
+      mediaFailed && automatic && filmInPlay && exact.current?.anyAudio
+    if (falls) reduced.current = exact.current?.height
+    const most = falls
+      ? Math.min(capOf(maxResolution), exact.current!.height)
+      : maxResolution
     const fixed =
+      !falls &&
       exact.current?.anyAudio &&
       ((props.episode && !filmInPlay && !manual) ||
         (mediaFailed && trigger === 'stalled')) &&
@@ -6879,7 +7277,7 @@ function useSource(
       aside: automatic
         ? () => [...asideFiles(), ...higher(), ...otherVoices]
         : undefined,
-      exact: exact.current,
+      exact: falls ? { ...exact.current!, lowers: true } : exact.current,
       listed: (found: ListAnswer) => {
         timer.mark('list')
         listed.current = {
@@ -6936,8 +7334,10 @@ function useSource(
       leaveOut()
       if (!rise() && !backTo()) takeBack()
     }
+    // A file that she picked and the network stopped gives way to another, and
+    // comes back (#6253). One that broke is hers to replace.
     const last =
-      (source?.manual && (source.byHand || !turns)) ||
+      (source?.manual && (source.byHand ? trigger !== 'stalled' : !turns)) ||
       (over && !goesOn && !(automatic && lackingOut.size + above.size))
     if (mediaFailed && source && last && !going.any && !comeBack.current.size) {
       await ranOut(source, torrents?.chosen, NOT_PLAYED)
@@ -7008,7 +7408,7 @@ function useSource(
       const waits =
         manual && requestedAudio && !detail?.toFetch ? undefined : waitFor
       try {
-        return await engine.resolve(cursor, maxResolution, {
+        return await engine.resolve(cursor, most, {
           ...recovery,
           waits,
           requestedAudio: wanted,
@@ -7033,7 +7433,7 @@ function useSource(
         )
           throw error
         if (manual || version !== revision.current) throw error
-        return engine.resolve(cursor, maxResolution, {
+        return engine.resolve(cursor, most, {
           ...recovery,
           waits,
           requestedAudio: wanted,
@@ -7169,7 +7569,7 @@ function useSource(
             const own = going.of(d.fileId)
             if (own) return own.takes(AbortSignal.any([signal, work.signal]))
             const found = await prepares(
-              engine.resolve(d.next - 1, maxResolution, {
+              engine.resolve(d.next - 1, most, {
                 ...recovery,
                 signal: AbortSignal.any([signal, work.signal]),
                 press: undefined,
@@ -7252,7 +7652,7 @@ function useSource(
             speaks(d.audio, wanted),
         )
         if (!unseen) return found
-        return await engine.resolve(from, maxResolution, {
+        return await engine.resolve(from, most, {
           ...inLanguage,
           trace: trace.begin('replacement'),
         })
@@ -7284,7 +7684,7 @@ function useSource(
 
       const triedFiles = new Set<string>()
       attempted.add(from + 1)
-      const cap = capOf(maxResolution)
+      const cap = capOf(most)
       if (!source && failure?.discoverAgain) {
         setRecovering('Buscando novas fontes')
         const fresh = await engine.refresh(cap, {
@@ -7911,7 +8311,7 @@ function useSource(
         searched.converted?.leave()
         work.signal.throwIfAborted()
         recovery.verifyOriginal = true
-        searched = await engine.resolve(0, maxResolution, {
+        searched = await engine.resolve(0, most, {
           ...recovery,
           waits: waitFor,
           trace: trace.begin('retry'),
@@ -8333,6 +8733,8 @@ function useSource(
     if (version !== revision.current) return
     stalled.current = 0
     setLooking(undefined)
+    if (newQuality || (requestedAudio && !mediaFailed))
+      pickedFile.current = undefined
     for (const file of chosen.rejectedFiles ?? []) failFile(file)
     if (filmInPlay) {
       // Another file would take the question to the TV away with the player.
@@ -8440,6 +8842,10 @@ function useSource(
   // before is left to it, once `leaveListing` let go of them (#5304), nor of
   // the copies it tried (#5757).
   const slowScope = useRef(scope)
+  const recallPick = useEffectEvent(() => {
+    pickedFile.current = handPicked(props)
+    reduced.current = undefined
+  })
   useEffect(() => {
     if (slowScope.current === scope) return
     slowScope.current = scope
@@ -8447,6 +8853,7 @@ function useSource(
     goingLinks.current = new GoingLinks()
     afterSlow.current = undefined
     slow.current.clear()
+    recallPick()
     learned.current.clear()
     setCopies(NO_COPIES)
   }, [scope])
@@ -8885,6 +9292,8 @@ function useSource(
     opensAtLast,
     rescueVideo,
     cancelRescue,
+    holdRescue,
+    dropRescue,
     followSlow,
     measureNetwork,
     receiving: async () => (source ? engine.receiving(source) : 0),
@@ -9048,6 +9457,9 @@ type ExactQuality = {
   height: number
   /** She picked it for this very play. */
   anyAudio?: boolean
+  /** The film stopped: those below play too, after the ones that have it
+   * (#6253). */
+  lowers?: boolean
   /** The language of the row she picked, marked "só em": hers has no file of
    * it. It is the first of this playback, and nothing keeps it (#4669). */
   marked?: string
@@ -9242,6 +9654,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  alignmentPreview?: boolean
   verifyOriginal?: boolean
   retainTorrent?: (link: GoingLink) => void
   episodeTap?: number
@@ -9448,6 +9861,7 @@ function checkOf(
         requestedAudio,
         acceptedAudio,
         maxResolution,
+        outputResolution: outputResolution(),
         context: browserContext(),
         browser: true,
         independent: true,
@@ -9586,6 +10000,7 @@ function useLocalEngine(
   note: Note,
   reached: Reached,
   network: () => PlayNetwork,
+  output: () => number | undefined,
 ) {
   const engine = useEngineService(reached)
   const conversions = useRef(conversionAttempt())
@@ -9674,7 +10089,7 @@ function useLocalEngine(
     }
     const ofLinks = await linkCapabilities(remux || 'motor' in data)
     signal.throwIfAborted()
-    const pinned = !manual && !!exact?.anyAudio
+    const pinned = !manual && !!exact?.anyAudio && !exact.lowers
     const finish = trace()
     const response = await post(
       props,
@@ -9692,6 +10107,7 @@ function useLocalEngine(
             ? undefined
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
+        outputResolution: output(),
         // Said, or the server takes a phone for an old app that picked (#3359).
         // A quality remembered from another play is only what comes first (#5985).
         pickedQuality: pinned,
@@ -10038,16 +10454,18 @@ function useLocalEngine(
               await probeMotor(signal)
               return convert(signal)
             },
-            inspected: inspectFile(chosen, () => Promise.resolve(local)).catch(
-              (error: unknown) => {
-                note({
-                  step: 'track',
-                  reason: 'file_unread',
-                  origin: kindOf(error),
-                })
-                return undefined
-              },
-            ),
+            inspected: inspectFile(
+              chosen,
+              () => Promise.resolve(local),
+              recovery.signal,
+            ).catch((error: unknown) => {
+              note({
+                step: 'track',
+                reason: 'file_unread',
+                origin: kindOf(error),
+              })
+              return undefined
+            }),
           }
         : selfSufficient
           ? await convert(recovery.signal)
@@ -10059,7 +10477,7 @@ function useLocalEngine(
         !chosen.container &&
         !chosen.converted &&
         !recovery.preparingOnly() &&
-        !recovery.manual &&
+        (!recovery.manual || recovery.alignmentPreview) &&
         !recovery.pickedOver &&
         !chosen.manual &&
         chosen.debridRef &&
@@ -10703,6 +11121,7 @@ export function usePlayer(
         track && track.language === lastShown?.language ? track.url : undefined,
     }
   }
+  const moves = useSubtitleMoves()
   const controls = useSource(
     props,
     playbackResume,
@@ -10736,6 +11155,7 @@ export function usePlayer(
       forgetLink(browserStorage(), key)
     },
     {
+      delay: (source) => moves.delay(source),
       speaks: () =>
         heard.current.get(fileId)?.language ??
         (spokenLanguage(
@@ -10779,7 +11199,8 @@ export function usePlayer(
         alone,
         heard.current.get(fileId)?.language,
       )
-    if (shown && !alone) keepLink(browserStorage(), key, shown)
+    if (shown && !alone && !shown.standsFor)
+      keepLink(browserStorage(), key, shown)
   }
   const {
     searchWith,
@@ -10861,6 +11282,7 @@ export function usePlayer(
       goes,
       reads: reads && video.buffered.length > 0,
       stands,
+      paused,
     })
   })
   useEffect(() => {
@@ -10970,7 +11392,7 @@ export function usePlayer(
         duration,
       }),
   )
-  const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
+  const subtitleDelay = useSubtitleDelay(reading, shown, video, fit, moves)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     // A search left halfway comes back empty, and says nothing of the file:
     // stored, it would never be asked again (#6039).
@@ -11050,18 +11472,24 @@ export function usePlayer(
     selection.current.guessed = shown?.guessedOriginal
     const again = shown?.fileId === initialTracks.fileId
     selection.current.pickedVoice = shown?.pickedVoice
-    selection.current.picked = shown?.manual || (initialTracks.picked && again)
-    selection.current.byHand = shown?.byHand || (initialTracks.byHand && again)
+    const { manual, byHand, standsFor } = shown ?? {}
+    const hers = standsFor !== undefined
+    selection.current.standsFor = standsFor
+    selection.current.picked = manual || hers || (initialTracks.picked && again)
+    selection.current.byHand = byHand || hers || (initialTracks.byHand && again)
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
+    const prepared = previewTracks.get(video)
+    previewTracks.delete(video)
     const remove =
-      shown.subtitles &&
-      addSubtitles(
-        video,
-        shown.subtitles,
-        undoneIn(browserStorage(), shown.fileId),
-      )
+      prepared ??
+      (shown.subtitles &&
+        addSubtitles(
+          video,
+          shown.subtitles,
+          undoneIn(browserStorage(), shown.fileId),
+        ))
     if (remove || video.readyState) ready()
     else
       video.addEventListener('loadedmetadata', ready, {
@@ -11214,7 +11642,7 @@ export function usePlayer(
       if ((openingPlay || controls.awaiting) && video.paused) life.intend(false)
       return
     }
-    if (video.paused) controls.cancelRescue()
+    if (video.paused) controls.holdRescue()
     life.intend(!video.paused)
     rememberPosition(video)
     save(video)
@@ -11406,7 +11834,7 @@ export function usePlayer(
   })
   const speed = useEffectEvent(receiving)
   const probe = useEffectEvent(controls.rescueVideo)
-  const cancel = useEffectEvent(controls.cancelRescue)
+  const cancel = useEffectEvent(controls.dropRescue)
   useEffect(() => {
     if (!video) return
     const watch = () =>
@@ -11487,8 +11915,8 @@ export function usePlayer(
   useEffect(() => {
     if (!video) return
     const reset = () => {
-      motion.current = null
-      began.current = null
+      if (motion.current === video) motion.current = null
+      if (began.current === video) began.current = null
     }
     video.addEventListener('emptied', reset)
     const stop = watchFirstMotion(
@@ -11929,8 +12357,12 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   function rejectPicture(video: HTMLVideoElement) {
     if (rejectLength(video)) return true
-    const fixed = controls.pickedQuality
     const playing = controls.source
+    const target = controls.pickedQuality
+    const fixed =
+      target && playing?.restoredHeight
+        ? Math.min(target, playing.restoredHeight)
+        : target
     if (
       props.episode &&
       playing &&
@@ -12121,7 +12553,11 @@ export function usePlayer(
       controls.opensAtLast()
       jumped.current = playedSeconds(video)
       setOpened(video)
-      if (sought > MOMENT) rememberPosition(video)
+      // A muted preview already emitted playing before it owned these handlers.
+      // First motion on the promoted element still has to confirm its picture.
+      const promoted = continuesPlaying(video)
+      if (promoted && !video.paused) began.current = video
+      if (promoted || sought > MOMENT) rememberPosition(video)
       if (video.currentTime !== position.current) {
         resuming.current = position.current
         sent.current = true
@@ -12139,6 +12575,7 @@ export function usePlayer(
       if (rejectLength(video, true)) return
       if (episodeLength(video, props.episode?.runtime, true) === 'pending')
         return
+      controls.cancelRescue()
       controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)
@@ -12150,7 +12587,7 @@ export function usePlayer(
     seeking(video: HTMLVideoElement) {
       if (!ownsVideo(video) || !isOpen(video)) return
       if (!sent.current) {
-        controls.cancelRescue()
+        controls.holdRescue()
         lastJump.current = { title, at: performance.now() }
       }
       sent.current = false
