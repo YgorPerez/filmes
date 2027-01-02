@@ -67,6 +67,9 @@ class EarlyUpgradeTest {
     }
 
     class Viewing : ViewingActivity() {
+        internal var window: SimulatedWindow? = SimulatedWindow()
+        internal override fun renderedChange(ready: FileTrial.Ready) = window?.check(true) ?: super.renderedChange(ready)
+
         // The test window is independent of Robolectric's small default display.
         var output = 3840 to 2160
         override fun outputSize() = output
@@ -413,19 +416,31 @@ class EarlyUpgradeTest {
         assertEquals(7_000L, viewing.player().currentPosition)
     }
 
-    @Test fun aBetterFileWithNoLanguageOnItsTrackTakesOver() {
+    @Test fun anUpgradeNeedsDecodedEvidence() = rejectedWindow(null)
+    @Test fun anUpgradeNeedsAlignedSpeech() = rejectedWindow("shifted")
+    @Test fun anUpgradeNeedsAlignedCaptions() = rejectedWindow("captions")
+
+    private fun rejectedWindow(key: String?) {
+        val viewing = playing(fullHd, fourK, original = "de")
+        viewing.window = key?.let { SimulatedWindow().apply { this.key = it } }
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun anUpgradeNeedsAnIdentifiedAudioTrack() {
         val viewing = playing(fullHd, fourK, original = "de")
         viewing.previewVoice = "und"
         viewing.watch(7)
         viewing.gotReady(fourK)
-        assertEquals(fourK.url, viewing.player().url)
+        assertEquals(fullHd.url, viewing.player().url)
     }
 
-    @Test fun aDubbedFilmMovesToABetterFileOfTheSameDub() {
+    @Test fun aDubbedFilmStaysOnItsFile() {
         val viewing = playing(fullHd, fourK, original = "ja")
         viewing.watch(7)
         viewing.gotReady(fourK)
-        assertEquals(fourK.url, viewing.player().url)
+        assertEquals(fullHd.url, viewing.player().url)
     }
 
     /** The film plays an English dub, and [others] come after it in a better file that was read in memory. */
@@ -442,7 +457,7 @@ class EarlyUpgradeTest {
     /** Her list puts the original first: the file would play that one (#5879). */
     @Test fun aDubbedFilmStaysWithAFileThatWouldPlayTheOriginal() = assertEquals(fullHd.url, dubbed(listOf("de")).player().url)
 
-    @Test fun aDubbedFilmMovesToAFileThatWouldPlayTheSameDub() = assertEquals(fourK.url, dubbed(listOf("ja")).player().url)
+    @Test fun aDubbedFilmStaysEvenWithTheSameDub() = assertEquals(fullHd.url, dubbed(listOf("ja")).player().url)
 
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
         val viewing = playing(fullHd, fourK, File(3, 2160))
@@ -678,12 +693,12 @@ class EarlyUpgradeTest {
         assertEquals(fullHd.url, viewing.player().url)
     }
 
-    @Test fun afterThirtySecondsOfVideoItStays() {
+    @Test fun upgradesRemainAvailableAfterThirtySeconds() {
         val viewing = playing(fullHd, fourK)
         viewing.watch(30)
         viewing.gotReady(fourK)
         viewing.watch(2)
-        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(fourK.url, viewing.player().url)
     }
 
     /** What counts is the video she watched: she jumps ahead, and it is still the start of the play. */
