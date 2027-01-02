@@ -2052,7 +2052,7 @@ class Looks {
 }
 
 /** Whether only an add tells if the file is ready. */
-function isUntold(file: Candidate, { now: [way] }: Ways) {
+function isUntold(file: Candidate, { now: [way] }: Pick<Ways, 'now'>) {
   return (
     way !== undefined &&
     way.id === undefined &&

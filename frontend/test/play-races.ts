@@ -437,7 +437,7 @@ function fakeClient(
   }
   const notReady = (isGoing = false) =>
     new DebridFailure('file_not_ready', {
-      ...(isGoing && { reading: { state: 'downloading' } }),
+      ...(isGoing && { reading: { state: 'going' } }),
       ...(!isGoing && { reason: 'no_source' }),
     })
   /** The entry of a file that the account did not have. */
