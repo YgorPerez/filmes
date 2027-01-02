@@ -503,9 +503,13 @@ test('a film that breaks as another opens beside it plays again, alone', async (
   rates.a = 0.5
   delete reels.b
   fails()
-  await runs(20)
+  await runs(3)
   expect(on()).toBe('a')
-  expect(reels.b).toBeUndefined()
+  await runs(20)
+  // With room for one film only, the next files play by themselves.
+  expect(on()).toBe('c')
+  expect(reels.c).toBe(reels.a)
+  expect(reels.b).toBe(reels.a)
 })
 
 test('a film whose source drops as another opens beside it goes on to the next one at once', async () => {

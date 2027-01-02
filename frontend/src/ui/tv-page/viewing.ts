@@ -248,7 +248,7 @@ const RESCUE_WAITS_MS = 30_000
 /** How long a film stands, in the last half minute, before a copy is opened for
  * it: less when its link is there already. */
 const STOPS_MS = 8000
-const STOPS_LINKED_MS = 4000
+const STOPS_LINKED_MS = 2000
 /** A TV is turned off at the wall, which says nothing to the page. */
 const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
@@ -414,6 +414,8 @@ export class Viewing {
   private _countdown: ReturnType<typeof setInterval> | undefined
   private _stopSampling?: () => void
   private _rescues = 0
+  /** A copy is open beside a film that stands. */
+  private _rescuing = false
   private _resetStops?: () => void
   private _clock: ReturnType<typeof setInterval> | undefined
   private _looks: ReturnType<typeof setInterval> | undefined
@@ -1546,9 +1548,9 @@ export class Viewing {
       this._found === first &&
       this._view.at === 'playing' &&
       !this._pending &&
-      this._rescues < CHANGES &&
+      (this._rescues < CHANGES || this._opensAlone(first)) &&
       !this._cancelOpening &&
-      Boolean(this._slow?.canRescue(first))
+      Boolean(this._slow?.canRescue)
     )
   }
 
@@ -1558,6 +1560,7 @@ export class Viewing {
     const attempt = playbackAttempt<Found, Prepared, string>({
       ...this._challenger(first, undefined, original),
       idle: () => {
+        this._rescuing = false
         this._cancelOpening = undefined
       },
       won: (ready) => {
@@ -1571,6 +1574,7 @@ export class Viewing {
             return
           }
           clearInterval(waiting)
+          this._rescuing = false
           this._cancelOpening = undefined
           this._rescued(first, ready, original)
         }
@@ -1580,17 +1584,48 @@ export class Viewing {
       },
       playing: () => {},
     })
+    this._rescuing = true
     let copy: VideoPlayer | undefined
     let waiting: ReturnType<typeof setInterval> | undefined
     const cancel = () => {
       attempt.cancel()
       clearInterval(waiting)
+      this._rescuing = false
       copy?.close()
       this._cancelOpening = undefined
     }
     this._cancelOpening = cancel
     void attempt.probe()
     return cancel
+  }
+
+  private _opensAlone(film: Found) {
+    const slow = this._slow!
+    const last = this._rescues >= CHANGES
+    return (
+      (!last && !slow.holdsTwo) || slow.hasBetter(film, this._heardIn(), last)
+    )
+  }
+
+  /** With room for one film, the next file plays once its link is there. */
+  private _followsLink(film: Found) {
+    const slow = this._slow!
+    const voice = this._heardIn()
+    if (!slow.hasLink) {
+      slow.borrow(film, voice, this._rescues >= CHANGES)
+      return false
+    }
+    this._rescues++
+    const told = slow.followsLink(film, voice)
+    this._failedFile(film, 'media_stalled')
+    void this.save()
+    this._starts?.retry()
+    const { position } = this.now()
+    void this._play(position, voice).then(() => {
+      if (this._found && this._found.detail.fileId !== film.detail.fileId)
+        this._notify(told)
+    })
+    return true
   }
 
   /** The copy opened beside a film that stands takes its place. */
@@ -1633,14 +1668,14 @@ export class Viewing {
       !original ||
       !this._files!.beside ||
       !this._player.promote ||
-      first.detail.camera ||
-      this._rescues >= CHANGES
+      first.detail.camera
     )
       return
     let cancel: (() => void) | undefined
     const sample = recentStops(
       () => {
         if (!this._mayRescue(first)) return false
+        if (this._opensAlone(first)) return this._followsLink(first)
         cancel = this._rescue(first, original)
         return true
       },
@@ -1731,11 +1766,11 @@ export class Viewing {
     }
     void this._open()
   }
-  private async _nextFile() {
+  private async _nextFile(slower = true) {
     const stop = new AbortController()
     const cancel = () => stop.abort()
     this._cancelOpening = cancel
-    const next = await this._slow!.next(stop)
+    const next = await this._slow!.next(stop, slower)
     if (this._cancelOpening === cancel) this._cancelOpening = undefined
     if (!stop.signal.aborted) return next
   }
@@ -1860,10 +1895,11 @@ export class Viewing {
       if (hers || this._pending || this._cancelOpening) return
       return this._replaceSilent(this._turn)
     }
+    const beside = this._rescuing
     this._cancelOpening?.()
     // The one that got ready beside it may be what broke it: it opens again.
     const film = this._found!
-    const ready = this._slow!.broke(film, reason)
+    const ready = this._slow!.broke(film, reason, beside)
     if (ready === 'again') this._spare = film
     else if (ready) {
       this._failedFile(film, reason)
@@ -1873,7 +1909,8 @@ export class Viewing {
     this._recover(reason)
   }
   private async _replaceSilent(mine: number) {
-    const next = await this._nextFile()
+    // Without sound the picture still moves, and one that was slow stops.
+    const next = await this._nextFile(false)
     if (!next || 'error' in next || mine !== this._turn) return
     if (this._pending || this._view.at !== 'playing') return
     this._spare = next
