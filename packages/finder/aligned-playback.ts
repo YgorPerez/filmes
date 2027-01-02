@@ -69,9 +69,8 @@ export function alignedPlayback(
   let ready = false
   let promoted = false
   const frames: (number | undefined)[] = []
+  /** What each of the two said, once both did. */
   let evidence: (PreviewEvidence | null)[] = []
-  /** Without what the film in play says, nothing tells against the other file. */
-  let filmSaid = false
   const elements = [film, video]
   const selected = (element: HTMLVideoElement) => {
     if (track) return track(element)
@@ -82,8 +81,9 @@ export function alignedPlayback(
   }
   const tracks = elements.map(selected)
   const timer = setTimeout(() => {
-    // This pair ran out of time to present a common frame.
-    if (filmSaid) outcome = 'unproven'
+    // This pair ran out of time to present a common frame. A read that is late
+    // tells nothing.
+    if (evidence.length) outcome = 'unproven'
     stop()
   }, 2500)
   work.signal.addEventListener('abort', () => {
@@ -139,22 +139,27 @@ export function alignedPlayback(
     if (film.playbackRate !== speed) stop()
   })
   const at = Math.round(start * 1000)
+  const play = () =>
+    video.play().catch((error: unknown) => {
+      if (work.signal.aborted) throw error
+      return video.play()
+    })
   void Promise.all([
-    video.play().catch(() => {
+    // A player may refuse once, as when something else interrupts it.
+    play().catch(() => {
       if (work.signal.aborted) return
       console.warn('alignment_preview_play_failed')
       rejected = true
       stop()
     }),
     read(film, at, work.signal).then((said) => {
-      filmSaid = isWhole(said)
-      if (!filmSaid) stop()
+      if (!isWhole(said) && !work.signal.aborted) {
+        outcome = 'unproven'
+        stop()
+      }
       return said
     }),
-    read(video, at, work.signal).catch(() => {
-      if (!work.signal.aborted) console.warn('alignment_candidate_unreadable')
-      return null
-    }),
+    read(video, at, work.signal),
   ]).then(
     ([, first, next]) => {
       if (work.signal.aborted) return
@@ -187,7 +192,7 @@ export function alignedPlayback(
       if (film !== current.film || original !== current.original) return false
       if (outcome) return outcome
       if (work.signal.aborted) return false
-      if (film.currentTime - start > 2) return filmSaid && 'unproven'
+      if (film.currentTime - start > 2) return evidence.length > 0 && 'unproven'
       const [atMs, other] = frames
       if (
         Math.abs(film.currentTime - video.currentTime) <= 0.001 &&

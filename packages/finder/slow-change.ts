@@ -84,7 +84,7 @@ function constrainedDevice() {
   return device.connection?.saveData || (device.deviceMemory ?? 0) < 4
 }
 
-const comparisonsAllowed = () => onWifi() && !isMetered()
+export const comparisonsAllowed = () => onWifi() && !isMetered()
 
 /** A return that lasts this long ended the trouble. One that falls before it
  * failed, and no other begins for as long. */
@@ -93,6 +93,11 @@ const STEADY_MS = 600_000
  * room for a network that got better for good, and nobody sees the picture
  * change more than about twice an hour. */
 const LONGEST_MS = 3 * STEADY_MS
+
+/** How many upgrades begin beside the same file. With the wait that doubles,
+ * they cover the first five minutes: a link that fails for longer is no
+ * passing trouble. */
+const RISES = 6
 
 /** What a play knows of its slow files. */
 export class SlowFiles {
@@ -113,6 +118,11 @@ export class SlowFiles {
   readonly lastTrial = new Map<number, string>()
   private attemptedHeight = 0
   private afterFailure = 0
+  /** The upgrades tried beside the file `from`: how many, and the files that
+   * nothing could prove. It starts again with what may change the answer:
+   * another file in play, a pick of hers, another title, or a network that did
+   * not allow it. */
+  private rises = { from: '', tries: 0, unproved: new Set<string>() }
   /** The last return to a higher quality, until it lasted or fell. */
   private risen?: { at: number; height?: number }
 
@@ -154,6 +164,33 @@ export class SlowFiles {
     return this.attemptedHeight
   }
 
+  private risesFrom(from = '') {
+    if (this.rises.from !== from)
+      this.rises = { from, tries: 0, unproved: new Set() }
+    return this.rises
+  }
+
+  /** Whether another upgrade may begin beside `from`. */
+  mayRise(from?: string) {
+    return this.risesFrom(from).tries < RISES
+  }
+
+  mayProve(from: string | undefined, file: string) {
+    return !this.risesFrom(from).unproved.has(file)
+  }
+
+  rising(from?: string) {
+    this.risesFrom(from).tries++
+  }
+
+  unproved(from: string | undefined, file: string) {
+    this.risesFrom(from).unproved.add(file)
+  }
+
+  forgetRises() {
+    this.rises = { from: '', tries: 0, unproved: new Set() }
+  }
+
   restoreFailed(now: number, exhausted = this.attemptedHeight) {
     this.afterFailure = exhausted
     this.delay = Math.min(
@@ -178,6 +215,7 @@ export class SlowFiles {
   picked() {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
+    this.forgetRises()
     // What she picks next says nothing of the return.
     this.risen = undefined
     this.kept = undefined
@@ -196,6 +234,7 @@ export class SlowFiles {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
     this.delay = this.retryAt = 0
+    this.forgetRises()
     this.risen = undefined
     this.watch.clear()
     this.files.clear()
@@ -332,6 +371,8 @@ type Trial<F, S> = {
     /** Up to where it reads, in ms; none while it rests and leaves the network
      * to the film. */
     goal?: number
+    /** The link of another was asked for, in case this one is lost. */
+    spare?: boolean
   }
   /** Up to where it holds, in ms, and when that last grew or could not have. */
   until: number
@@ -375,6 +416,9 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
     opened: S,
     video: HTMLVideoElement,
   ) => Alignment | 'unprovable' | undefined
+  /** An upgrade to `file` cannot be proved beside the film in play: no more of
+   * it while both are the same. */
+  unproved?: (file: F) => void
   /** Dry observations in a row with lost playback time can trigger normal recovery:
    * it takes the ready file by `lose`. */
   stalled?: () => void
@@ -441,14 +485,22 @@ export class SlowChange<F extends SourceDetail, S> {
     this.first = new FilmFirst(rate)
     this.time = new FilmTime(rate)
     this.began = this.now = now
-    // A connection change invalidates the measurements and pending alignment,
-    // even between two unmetered networks. It says nothing about the files.
-    if (of.restoring || of.alignment || of.interrupted)
-      this.disconnect = watchConnection(() => this.end('network'))
+    this.disconnect = watchConnection(() => this.onOtherNetwork())
   }
 
-  private networkBlocked() {
-    return this.of.restoring ? !comparisonsAllowed() : isMetered()
+  /** What was measured was of the network before. That says nothing of the
+   * files: the ready one and the search go on, and only what the new network
+   * does not allow ends, a comparison or an upgrade. */
+  private onOtherNetwork() {
+    if (this.mayNotRise) return this.end('network')
+    this.comparison.clear()
+    const { trial } = this
+    if (trial?.element && trial.alignment && !comparisonsAllowed())
+      this.keep(trial, trial.element, false)
+  }
+
+  private get mayNotRise() {
+    return this.of.restoring && !comparisonsAllowed()
   }
 
   private finish() {
@@ -513,7 +565,7 @@ export class SlowChange<F extends SourceDetail, S> {
   /** Each look at the film, which may `stand` still. */
   look(now: number, film: FilmLook, stands: boolean) {
     if (this.done) return
-    if (this.networkBlocked()) return this.end('network')
+    if (this.mayNotRise) return this.end('network')
     if (
       this.of.restoring &&
       (stands ||
@@ -677,7 +729,7 @@ export class SlowChange<F extends SourceDetail, S> {
    * (#5304). */
   private hears(link: Link<F>) {
     if (!this.links.includes(link)) return
-    if (this.networkBlocked()) return this.end('network')
+    if (this.mayNotRise) return this.end('network')
     const turn = this.line.includes(link)
     if (!this.trial && turn) return this.takeTurn()
     if (!link.broke) return
@@ -790,6 +842,7 @@ export class SlowChange<F extends SourceDetail, S> {
 
   private mismatch(trial: Trial<F, S>) {
     this.mismatches.add(trial.file.fileId)
+    if (this.of.restoring) this.of.unproved?.(trial.file)
     this.trial = undefined
     trial.stop.abort()
     this.waits = undefined
@@ -869,6 +922,12 @@ export class SlowChange<F extends SourceDetail, S> {
         : Math.min(pace, comparison.rate(now, WINDOW_MS / 2)!) >= speed
     // Another would be there in time if the film were to fall behind again.
     if (arrives && held >= OPENS_MS * speed) return this.end('recovered')
+    // The link alone: nothing of it is read beside the two.
+    if (!standby.spare && held < OPENS_MS * speed) {
+      standby.spare = true
+      const other = this.next(this.height)
+      if (other) this.ask(other, true)
+    }
     const until = heldTo(video)
     const rests = standby.goal === undefined || this.first.waits
     const still = this.still(trial, until, rests && !dry)
@@ -943,6 +1002,7 @@ export class SlowChange<F extends SourceDetail, S> {
       ) {
         // One that only holds too little may be compared once it read more.
         const short = heldTo(video) - at < ENOUGH_MS * (this.film?.speed ?? 1)
+        if (!short && this.of.restoring) this.of.unproved?.(trial.file)
         return this.keep(trial, video, !short)
       }
       if (trial.standby) holdReading(video, false)

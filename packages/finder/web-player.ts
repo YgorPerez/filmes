@@ -48,6 +48,7 @@ import {
   TooSlow,
   WrongLength,
   WrongVoice,
+  comparisonsAllowed,
 } from './slow-change'
 import {
   CHANGES,
@@ -5277,9 +5278,11 @@ function useSource(
       if (!goes || current.voice !== spokenNow()) return dropSlow()
       return current.change.look(now, film, stands)
     }
+    // An upgrade that could not be proved has another chance once the network
+    // that allows none is left.
+    if (!comparisonsAllowed()) slow.current.forgetRises()
     const counts =
       goes &&
-      !isMetered() &&
       !beside.current &&
       !rescue.current &&
       reads &&
@@ -5312,11 +5315,12 @@ function useSource(
       !speaks(source.originalAudio ?? listed.current.originalAudio, voice)
     )
       return
-    const video = live()
+    // One that proves nothing itself opens no other.
+    if (!slow.current.mayRise(source.fileId)) return
+    const comparable = comparableFilm(source, voice)
     if (
-      !video ||
-      !props.readAlignment ||
-      props.readAlignment.allowed?.(video, film.at) === false
+      !comparable ||
+      comparable.read.allowed?.(comparable.film, film.at) === false
     )
       return
     const restore = slow.current.restore(
@@ -5414,6 +5418,24 @@ function useSource(
     return undefined
   }
 
+  /** The film in play and its reader, if it may be compared with another file:
+   * in its original voice, with lines that can be read. */
+  function comparableFilm(from: Source, wanted: string | undefined) {
+    const film = live()
+    const read = props.readAlignment
+    const originals = from.originalAudio ?? listed.current.originalAudio
+    if (
+      !film ||
+      !read ||
+      !wanted ||
+      !speaks(originals, wanted) ||
+      film.dataset.styledLanguage ||
+      !handoffVoice(film, wanted, originals, audioHint(from))
+    )
+      return undefined
+    return { film, read, original: language(wanted) }
+  }
+
   /** The files that may take the place of `from`, in the server's order. */
   function besidesSlow(
     from: Source,
@@ -5446,6 +5468,7 @@ function useSource(
           !out.some((files) => files.current.has(d.fileId!)) &&
           (restore === 'higher' ||
             (restore ? d.resolution === restore : !slow.current.passes(d))) &&
+          (!restore || slow.current.mayProve(from.fileId, d.fileId)) &&
           !aside.has(d.fileId) &&
           accepts(d, turn),
       )
@@ -5508,13 +5531,25 @@ function useSource(
             if (fileOf(current, active)) {
               if (!onWifi() || isMetered()) return found
               if (!found.subtitles) {
+                // They are only for the comparison, which another network ends.
+                const leaves = new AbortController()
+                const stop = watchConnection(() => {
+                  if (!comparisonsAllowed()) leaves.abort()
+                })
                 const listed = await externalSubtitles(
                   props,
                   found,
                   () => tells('subtitle_unread'),
-                  signal,
+                  AbortSignal.any([signal, leaves.signal]),
                 )
+                  .catch((error: unknown) => {
+                    // Without them the file is as ready as it was.
+                    if (signal.aborted || !leaves.signal.aborted) throw error
+                    return undefined
+                  })
+                  .finally(stop)
                 signal.throwIfAborted()
+                if (!listed || leaves.signal.aborted) return found
                 found = { ...found, ...listed }
               }
               const remove = addSubtitles(
@@ -5554,9 +5589,6 @@ function useSource(
           )
         },
         alignment(found, video) {
-          const film = live()
-          const read = props.readAlignment
-          const originals = from.originalAudio ?? listed.current.originalAudio
           const detail = detailOf(found)
           if (
             !detail ||
@@ -5582,24 +5614,18 @@ function useSource(
                 detail.resolution,
               ),
             )
-          )
+          ) {
+            if (restore && detail.fileId)
+              slow.current.unproved(from.fileId, detail.fileId)
             return
-          if (
-            !film ||
-            !read ||
-            !wanted ||
-            !speaks(originals, wanted) ||
-            film.dataset.styledLanguage ||
-            !handoffVoice(film, wanted, originals, audioHint(from))
-          )
-            return 'unprovable'
-          applyDelay(video.textTracks, delayFor(found))
-          return {
-            film,
-            original: language(wanted),
-            read,
-            continuousAudio: true,
           }
+          const comparable = comparableFilm(from, wanted)
+          if (!comparable) return 'unprovable'
+          applyDelay(video.textTracks, delayFor(found))
+          return { ...comparable, continuousAudio: true }
+        },
+        unproved({ fileId }) {
+          if (fileId) slow.current.unproved(from.fileId, fileId)
         },
         stalled() {
           if (slowChange.current === mine) void play(from.next, true, 'stalled')
@@ -5631,6 +5657,7 @@ function useSource(
     )
     const mine: SlowChanging = { change, from, voice, links: new Map() }
     slowChange.current = mine
+    if (restore) slow.current.rising(from.fileId)
     tells('found')
   }
   /** Counts the change, by the kind of the source it left and no more. */
