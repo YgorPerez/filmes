@@ -189,14 +189,14 @@ class PickRecoveryTest {
         if (rate == null) PacedPlayer.rates -= file.url else PacedPlayer.rates[file.url] = rate
     }
 
-    private fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned"): Play {
+    private fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned", episode: String = ""): Play {
         if (two) {
             decoders.have(true, 3840, 2160, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
             PacedPlayer.pictured = true
         }
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(SlowFileOverTheFilmTest.Compared::class.java, Intent().putExtra("viewing", """{"film":"$title",
+        val viewing = screens.open(SlowFileOverTheFilmTest.Compared::class.java, Intent().putExtra("viewing", """{"film":"$title",$episode
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -300,6 +300,87 @@ class PickRecoveryTest {
         assertEquals(other.id, play.keptFile()?.file)
     }
 
+    private fun fallen(pick: Pick): Play {
+        reset()
+        // Nothing is left of what another one picked.
+        title = "tt90507${10 + pick.ordinal}"
+        files = listOf(hers, low, least)
+        val play = picked(two = true, pick)
+        rate(hers, .5)
+        play.until(150_000) { play.film == low && !play.searches }
+        return play
+    }
+
+    /** It only stood in for hers: her tap makes it the file she wants. */
+    @Test fun aTapOnTheFileThatStandsInForHersKeepsIt() {
+        for (pick in Pick.entries) {
+            val play = fallen(pick)
+            play.pick(low)
+            rate(hers, 4.0)
+            play.goesOn(180_000)
+            assertEquals("$pick", low, play.film)
+            assertEquals("$pick", low.id, play.keptFile()?.takeIf { it.byHand }?.file)
+            screens.closeAll()
+        }
+    }
+
+    @Test fun theQualityItFellToMayBecomeHers() {
+        for (pick in Pick.entries) {
+            val play = fallen(pick)
+            play.pick(720)
+            rate(hers, 4.0)
+            play.goesOn(180_000)
+            assertEquals("$pick", low, play.film)
+            assertEquals("$pick", 720, play.keptQuality())
+            assertNotEquals("$pick", hers.id, play.keptFile()?.file)
+            screens.closeAll()
+        }
+    }
+
+    /** What plays for hers is never kept as her pick: the title opens again in her file, and the next episode in her quality. */
+    @Test fun theTitleOpensAgainInWhatShePicked() {
+        for (pick in Pick.entries) {
+            fallen(pick)
+            screens.closeAll()
+            val body = plays(two = true).viewing.asked.first()
+            assertEquals("$pick", if (pick == Pick.QUALITY) "" else hers.id, body.optString("preferredFile").takeIf { body.optBoolean("handPicked") }.orEmpty())
+            assertEquals("$pick", if (pick == Pick.FILE) 0 else 1080, body.optInt("exactQuality"))
+            screens.closeAll()
+            val next = plays(two = true, episode = """"episode":{"episode":"${title}02","season":1,"number":2,"code":"T1E2","title":"Winter"},""").viewing.asked.first()
+            assertEquals("$pick", if (pick == Pick.FILE) 0 else 1080, next.optInt("exactQuality"))
+            screens.closeAll()
+        }
+    }
+
+    /** While a pause lasts nothing opens, and a jump opens nothing twice: the film still goes back to hers after them. */
+    @Test fun aPauseAndAJumpLeaveTheReturnForLater() {
+        val play = fallen(Pick.BOTH)
+        rate(hers, 4.0)
+        play.pause(true)
+        play.goesOn(2_000)
+        val before = play.openings
+        play.goesOn(120_000)
+        assertEquals(before, play.openings)
+        assertEquals(low, play.film)
+        play.pause(false)
+        play.jump(60_000)
+        play.until(300_000) { play.film == hers }
+        assertTrue("${play.opened(hers)}", play.opened(hers) <= 2)
+    }
+
+    /** What she picks while hers gets ready beside the film wins over it. */
+    @Test fun aNewPickWinsOverAReturnUnderWay() {
+        val play = fallen(Pick.BOTH)
+        rate(hers, 4.0)
+        play.until(300_000) { play.searches || play.film == hers }
+        assertEquals("It is on its way", low, play.film)
+        play.pick(least)
+        play.until(20_000) { play.film == least && !play.searches }
+        play.goesOn(180_000)
+        assertEquals(least, play.film)
+        assertEquals(least.id, play.keptFile()?.file)
+    }
+
     /** What was kept on Wi-Fi is as large as the film, and may not open on mobile data: a smaller one gets ready (#6284). */
     @Test fun mobileDataGetsASmallerCopyReadyWhenTheOneKeptIsAsLarge() {
         files = listOf(File(first.n, first.height, ""), low)
@@ -357,7 +438,8 @@ class PickRecoveryTest {
         var late = play.now
         var onSearch: (() -> Unit)? = null
         fun repick() {
-            val file = files.filter { it !in refused && it !in gone && it.height <= 1080 && rates[it] != 0.0 }.let { it[lot.nextInt(it.size)] }
+            // A tap on what plays already is no change.
+            val file = files.filter { it !in refused && it !in gone && it.height <= 1080 && rates[it] != 0.0 && it != play.film }.let { it[lot.nextInt(it.size)] }
             late = play.now
             if (lot.nextBoolean()) {
                 wantsFile = file
