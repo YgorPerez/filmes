@@ -2697,7 +2697,7 @@ class SlowFileOverTheFilmTest {
 
     private fun PickOverTheFilmTest.Searching.kept() = store.qualities.of("home", "bruno", "tt9050701")
 
-    @Test fun aFixedQualityNeverGoesDownEvenWhenEveryCopyIsSlow() {
+    @Test fun aFixedQualityGoesDownOnlyOnceTheFilmStopsAndComesBack() {
         files = listOf(playing, second, lower)
         good(playing, lower)
         slow(second)
@@ -2709,12 +2709,16 @@ class SlowFileOverTheFilmTest {
         slow(playing, .8)
         viewing.film().held = 20_000.0
         PacedPlayer.players.removeAll { it.opened == lower.url }
+        // The smaller one is ready, and waits for the stop.
         viewing.goesOn(80_000)
+        assertTrue(lower.url in tried)
         assertEquals(playing.url, viewing.player().url)
-        assertFalse(lower.url in tried)
         assertEquals(1080, viewing.kept())
+        repeat(240) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals("What she picked stays hers", 1080, viewing.kept())
         good(playing, second)
-        assertEquals(listOf(playing.url), viewing.plays(60_000))
+        assertEquals(playing.url, viewing.plays(180_000).last())
         assertEquals("Qualidade: 1080p", viewing.says())
         assertEquals(1080, viewing.kept())
     }

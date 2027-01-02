@@ -216,11 +216,22 @@ class FinderStore internal constructor(
     }
 
     /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
-    fun lastFile(person: String, title: String): LastFile? = synchronized(DownloadStore.lock) {
+    fun lastFile(person: String, title: String): LastFile? {
+        // A play asks for each file of its list, twice a second (#6253).
+        val sealed = preferences.sealed(DeviceRecord.LAST_FILES) ?: return null
+        lastRead?.takeIf { it.sealed == sealed && it.person == person && it.title == title }?.let { return it.file }
+        return synchronized(DownloadStore.lock) { openLastFile(person, title) }.also { lastRead = LastRead(sealed, person, title, it) }
+    }
+
+    /** The last answer of [lastFile], good while the record on the disk is the same [sealed] text, whoever writes it. */
+    private class LastRead(val sealed: String, val person: String, val title: String, val file: LastFile?)
+    @Volatile private var lastRead: LastRead? = null
+
+    private fun openLastFile(person: String, title: String): LastFile? {
         val hers = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)
         val saved = hers?.optString(title).orEmpty()
         val picked = saved.removeSuffix(BY_HAND)
-        picked.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        return picked.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }
             ?.let { LastFile(it, picked.endsWith(PICKED), saved.endsWith(BY_HAND), hers?.optString(VOICE + title)?.ifEmpty { null }) }
     }
 

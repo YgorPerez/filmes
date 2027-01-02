@@ -479,3 +479,31 @@ void test('preview needs timed sound and local motion on both sides of the switc
   }
   assert.equal(preview(here, local, unknown), 'audio')
 })
+
+void test('a player that holds all it may shows a file that keeps up', () => {
+  const look = (held: (ms: number) => number, left?: number) => {
+    const watch = new SlowFileWatch()
+    let said = false
+    for (let ms = 0; ms <= 20000; ms += 500)
+      said = watch.headroom(
+        ms,
+        { at: ms, held: held(ms), left, speed: 1 },
+        'wifi',
+        true,
+      )
+    return said
+  }
+  const rests = (ms: number) => 50000 - (ms % 4000)
+  assert.equal(look(rests), true, 'It rests and fills up again')
+  assert.equal(
+    look((ms) => 50000 - ms / 2),
+    false,
+    'It goes down',
+  )
+  assert.equal(
+    look(() => 20000),
+    false,
+    'That is little to hold',
+  )
+  assert.equal(look(rests, 50000), false, 'The film ends there')
+})

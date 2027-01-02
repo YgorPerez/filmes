@@ -733,8 +733,9 @@ test('a quality pick rejects a replacement above the device limit', async () => 
  * from a quality down and then up. */
 function placeOf(
   rows: { fileId: string; resolution: number }[],
-  { from, exactQuality, failedFiles }: Body,
+  { from, exactQuality, failedFiles, expectedFile }: Body,
 ) {
+  if (expectedFile) return rows.findIndex((row) => row.fileId === expectedFile)
   const picked = Number(exactQuality)
   if (!picked) return Number(from)
   const place = ({ resolution: height }: (typeof rows)[number]) =>
@@ -891,10 +892,14 @@ test('a quality that played leaves with the file of it that stopped, when it was
 })
 
 test.each(['media_error_2', 'media_stalled'])(
-  'a file lost to the connection gives way, and its quality stays (%s)',
+  'a file lost to the connection has one turn more before one above it, then gives way, and its quality stays (%s)',
   async (reason) => {
     const { proofs, says, player, video, of } = await proving(() => undefined)
     await says('quality', 480)
+    player.heard({ failed: reason })
+    await settle()
+    // The one above opened, so the connection is back (#6253).
+    expect(video.url).toBe('https://private.example/3')
     player.heard({ failed: reason })
     await settle()
     expect(video.url).toBe('https://private.example/1')
@@ -904,8 +909,8 @@ test.each(['media_error_2', 'media_stalled'])(
       [480, 'played'],
     ])
     // The search does not go back to it, and she may.
-    expect(of('resolver')).toHaveLength(3)
-    expect(of('resolver').at(-1)).toMatchObject({
+    const asked = of('resolver').filter(({ expectedFile }) => !expectedFile)
+    expect(asked.at(-1)).toMatchObject({
       exactQuality: 480,
       failedFiles: ['d'],
     })
@@ -2970,12 +2975,13 @@ test('when the time ends with copies in hers left no other language plays on Cas
     from: 0,
     failedFiles: numbered('de-720', 1, 3),
   })
-  // Hers to the end, then the others, and then once the ones that were slow.
+  // Hers to the end, then the others, and then once the ones that were slow,
+  // before the one above what she picked (#6253).
   expect(await untilNothing(cast)).toEqual([
     ...numbered('de-720', 4, 12),
     'en-720',
-    'en-1080',
     ...numbered('de-720', 2, 3),
+    'en-1080',
   ])
   // Nothing is left: the next one begins anew.
   await sendsAgain(cast)

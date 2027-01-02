@@ -88,10 +88,20 @@ const brings = (...parts: [number, number][]) =>
     Array.from({ length: lasts / 5 }, () => sends),
   )
 const given = (
-  files: [height: number, sends: number][],
+  files: [
+    height: number,
+    sends: number,
+    link?: number,
+    fault?: 'breaks' | undefined,
+  ][],
   ...parts: [number, number][]
 ): Session => ({
-  files: files.map(([height, sends]) => ({ height, sends, link: 0.5 })),
+  files: files.map(([height, sends, link = 0.5, fault]) => ({
+    height,
+    sends,
+    link,
+    fault,
+  })),
   network: brings(...parts),
   lasts: sum(parts.map(([lasts]) => lasts)),
   acts: new Map(),
@@ -162,4 +172,53 @@ describe.each(ALL)('%s: the files of before', (device) => {
     expect(changes).toBeLessThanOrEqual(15)
     expect(openings).toBeLessThanOrEqual(24)
   })
+})
+
+test('a better file whose link was asked for plays after the smaller one breaks (#6253)', async () => {
+  const of = given(
+    [
+      [1080, 3],
+      [1080, 6, 8],
+      [720, 3, 8, 'breaks'],
+      [1080, 12, 14],
+    ],
+    [45, 1],
+    [60, 20],
+    [15, 8],
+    [60, 8],
+    [30, 20],
+    [60, 8],
+    [60, 20],
+    [15, 3],
+    [30, 1],
+    [15, 20],
+    [15, 1],
+  )
+  const { on, stood } = await plays(of, 'Chromecast, one decoder')
+  expect(on).toBe('abcd')
+  expect(stood).toBeLessThan(50)
+})
+
+test('a smaller file that played well has its turn as the others do (#6253)', async () => {
+  const of = given(
+    [
+      [1080, 6],
+      [1080, 5, 0],
+      [720, 12],
+    ],
+    [30, 20],
+    [75, 3],
+    [60, 5],
+    [45, 20],
+    [60, 20],
+    [30, 3],
+    [15, 8],
+    [60, 8],
+    [15, 1],
+    [60, 20],
+  )
+  of.held = 20
+  const { on, stood } = await plays(of, 'Chromecast, one decoder')
+  expect(on).toBe('abcabac')
+  expect(stood).toBeLessThan(70)
 })

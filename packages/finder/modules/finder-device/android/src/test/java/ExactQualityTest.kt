@@ -620,6 +620,16 @@ class ExactQualityTest {
             PlayerEvents.drawn = null
         }
         for ((voice, gives) in searches) {
+            // A smaller picture in her voice is asked for by its file, beside the film that stopped (#6253).
+            val known = viewing.beside.indexOfFirst { (body) -> listed.any { it.n == gives && it.id == body.optString("expectedFile") } }
+            if (known >= 0) {
+                served = listed
+                viewing.beside.removeAt(known).let { (body, done) -> done(answers(body, film)) }
+                idle()
+                // It has the screen with its picture.
+                ready()
+                continue
+            }
             assertEquals(voice, viewing.asked.last().optString("requestedAudio"))
             viewing.answer(listed.find { it.n == gives && gives > 0 }?.let { source(it, listed).known() } ?: JSONObject().put("error", "no_source"))
             idle()
