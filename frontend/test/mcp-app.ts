@@ -77,8 +77,9 @@ export class App {
       this.grants.push(
         new URLSearchParams(await request.clone().text()).get('grant_type')!,
       )
-    if (request.url === `${ORIGIN}/api/pessoal/site`)
-      return personalRequest(request, 'site', {
+    const personal = ORIGIN + '/api/pessoal/'
+    if (request.url.startsWith(personal))
+      return personalRequest(request, request.url.slice(personal.length), {
         engine: this.engine,
         reads: requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
         cursorKey: new Uint8Array(32),

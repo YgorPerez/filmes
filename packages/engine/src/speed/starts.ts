@@ -291,11 +291,13 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
   controls = false,
 ) {
   const { today } = yield* Run
-  return yield* withSpeeds(today, (db) =>
+  // The read has its own UTC cutoff, whatever the sweep has deleted.
+  return yield* withSpeeds(today, (db, utc) =>
     db
       .prepare(`SELECT part,mode,sample,entries FROM playback_timelines
-    WHERE id=? AND control=? AND ordinal>0 ORDER BY part DESC`)
-      .all(id, Number(controls))
+    WHERE id=? AND control=? AND ordinal>0
+      AND day > date(?, '-7 days') AND day <= ? ORDER BY part DESC`)
+      .all(id, Number(controls), utc, utc)
       .map((row, _, parts) => {
         const entries = JSON.parse(
           String(row['entries']),
