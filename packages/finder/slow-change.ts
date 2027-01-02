@@ -35,6 +35,7 @@ import {
   nextDown,
   ofQuality,
   OPENS_MS,
+  PLENTY_MS,
   READY_MS,
   SlowFileWatch,
   WINDOW_MS,
@@ -93,6 +94,9 @@ const STEADY_MS = 600_000
  * room for a network that got better for good, and nobody sees the picture
  * change more than about twice an hour. */
 const LONGEST_MS = 3 * STEADY_MS
+/** How long the first return to what she picked that fell makes the next one
+ * wait. Each that falls doubles it, up to ten minutes (#6253). */
+const HERS_MS = 60_000
 
 /** How many upgrades begin beside the same file. With the wait that doubles,
  * they cover the first five minutes: a link that fails for longer is no
@@ -137,7 +141,7 @@ export class SlowFiles {
   /** The last look at the film. */
   private film?: FilmLook
   /** The last return to a higher quality, until it lasted or fell. */
-  private risen?: { at: number; height?: number }
+  private risen?: { at: number; height?: number; hers?: string }
 
   /** One that fell counts as a failed trial, and as more than one: she saw
    * both changes. */
@@ -147,28 +151,37 @@ export class SlowFiles {
     if (now - risen.at >= STEADY_MS) this.delay = 0
     else if (!fell) return
     else {
-      this.delay = Math.min(LONGEST_MS, Math.max(STEADY_MS, this.delay * 2))
+      this.delay = risen.hers
+        ? Math.min(STEADY_MS, Math.max(HERS_MS, this.delay * 2))
+        : Math.min(LONGEST_MS, Math.max(STEADY_MS, this.delay * 2))
       this.retryAt = now + this.delay
     }
     this.risen = undefined
   }
 
+  /** `to`: the quality that she picked and the film left. Nothing else is gone
+   * back to, and it may be the one in play. `higher`: each step toward it. */
   restore(
     now: number,
     film: FilmLook,
     automatic: boolean,
     height?: number,
     eligible?: readonly SourceDetail[],
+    to?: number | 'higher',
   ) {
+    const fell = height && height < (this.risen?.height ?? 0)
     // A film that stopped went down by the search, which says nothing here.
-    this.settle(now, Boolean(height && height < (this.risen?.height ?? 0)))
+    this.settle(now, Boolean(fell || (to && this.risen?.hers)))
     const network =
       automatic && comparisonsAllowed() ? browserNetwork() : undefined
-    if (!this.watch.headroom(now, film, network) || now < this.retryAt) return
+    const room = this.watch.headroom(now, film, network, to !== undefined)
+    if (!room || now < this.retryAt) return
     if (!height || !eligible) return this.previous
     const higher = eligible
       .map((file) => file.resolution ?? 0)
-      .filter((value) => value > height)
+      .filter((value) =>
+        typeof to === 'number' ? value === to : value > height,
+      )
     if (!higher.length) return
     // Rotate after an unsuccessful trial, including a slow or unsynchronized
     // file. Wrapping keeps temporary failures eligible for another attempt.
@@ -269,11 +282,17 @@ export class SlowFiles {
     this.watch.again()
   }
 
-  /** The return took over. What failed before still counts until it lasts. */
-  restored(file?: string, height?: number, now = performance.now()) {
+  /** The return took over. What failed before still counts until it lasts.
+   * `hers`: to the file that she picked. */
+  restored(
+    file?: string,
+    height?: number,
+    now = performance.now(),
+    hers = false,
+  ) {
     this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
-    this.risen = { at: now, height }
+    this.risen = { at: now, height, hers: hers ? file : undefined }
     this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
@@ -325,6 +344,11 @@ export class SlowFiles {
   /** No other took the place of the film's file. */
   keeps({ fileId, sourceDetails = [] }: Playing) {
     if (fileId) this.kept = new KeptFile(fileId, sourceDetails)
+  }
+
+  /** The film filled again: the network that none kept up on is gone. */
+  recovers() {
+    this.kept = undefined
   }
 
   cancelCheck() {
@@ -395,7 +419,8 @@ export class SlowFiles {
     previous?: number,
     now = performance.now(),
   ) {
-    this.settle(now, lower !== undefined)
+    const hers = file !== undefined && this.risen?.hers === file
+    this.settle(now, lower !== undefined || hers)
     if (file) this.files.add(file)
     this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower
@@ -475,8 +500,11 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   runtime?: number | null
   /** The quality of the film, and the language another file has to have. */
   restoring?: boolean
+  /** It goes back to what she picked. */
+  hers?: boolean
+  /** The film in play is what she picked. */
+  picked?: boolean
   lastTrial?: Map<number, string>
-  fixed?: boolean
   height?: number
   voice?: string
   /** Those that may still take its place, best first. */
@@ -707,6 +735,11 @@ export class SlowChange<F extends SourceDetail, S> {
     if (this.trial) this.trial.since = now
   }
 
+  /** A film that holds all it may loses a little while its reading rests. */
+  private isFull({ held, speed }: FilmLook) {
+    return Boolean(this.of.hers) && held >= PLENTY_MS * speed
+  }
+
   /** Each look at the film, which may `stand` still. `paused`: by her, and only
    * the ready file is looked at. */
   look(now: number, film: FilmLook, stands: boolean, paused = false) {
@@ -718,7 +751,7 @@ export class SlowChange<F extends SourceDetail, S> {
       (stands ||
         now - this.now > WINDOW_MS / 2 ||
         film.held < READY_MS * film.speed ||
-        (this.film && film.held < this.film.held))
+        (this.film && film.held < this.film.held && !this.isFull(film)))
     )
       return this.end()
     this.comparison.look(now, film.at + film.held)
@@ -771,6 +804,10 @@ export class SlowChange<F extends SourceDetail, S> {
         })
       return this.promoteTrial(trial, trial.element, film.at)
     }
+    if (stalled && trial.element && this.helps(trial, trial.element, film)) {
+      this.keep(trial, trial.element, false)
+      return this.of.stalled?.()
+    }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (
       (!trial.opened || trial.lacks) &&
@@ -779,6 +816,20 @@ export class SlowChange<F extends SourceDetail, S> {
       this.passOver(trial, new TooLate())
     else if (this.givesWay(now, trial)) this.goDown()
     else this.askNext(now, trial)
+  }
+
+  /** What she picked stopped, and a smaller file is there. Measured with both
+   * reading, it may look too slow: alone it brings more of the film. */
+  private helps(trial: Trial<F, S>, video: HTMLVideoElement, { at }: FilmLook) {
+    const { picked, height = 0 } = this.of
+    const { resolution } = trial.file
+    return Boolean(
+      picked &&
+      trial.opened &&
+      resolution &&
+      resolution < height &&
+      !this.refusal(trial, video, at),
+    )
   }
 
   /** Whether it reads on beside a film with little held: held back, one with no
@@ -802,6 +853,8 @@ export class SlowChange<F extends SourceDetail, S> {
   private givesWay(now: number, trial: Trial<F, S>) {
     const { time } = this
     if (trial.pace.fast || !this.mayGoDown) return false
+    // One of the quality that she picked goes on until the film stops.
+    if (this.of.picked && trial.opened) return time.stopped
     const ends = time.stands || !time.lasts(OPENS_MS)
     return time.stopped || (ends && this.fallsBehind(now, trial))
   }
@@ -841,7 +894,7 @@ export class SlowChange<F extends SourceDetail, S> {
 
   /** The quality that would come next, though all of it is on its way. */
   private get lower() {
-    if (this.of.restoring || this.of.fixed) return
+    if (this.of.restoring) return
     if (this.down !== undefined) return
     const { links, of } = this
     // One whose ready file went silent, with no other, leaves its turn to the
