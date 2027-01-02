@@ -156,6 +156,7 @@ export default defineConfig({
           'frontend/scripts/catalog-store.ts',
           'frontend/scripts/db-publish.ts',
           'frontend/scripts/opening-data.ts',
+          'frontend/scripts/playback-browser.ts', // Its outer finally removes the synthetic clips.
           'frontend/scripts/ssh-key.ts',
           'frontend/scripts/vps.ts',
           'packages/engine/src/catalog/update.ts',
