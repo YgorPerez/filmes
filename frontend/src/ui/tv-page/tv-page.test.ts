@@ -259,6 +259,7 @@ const DECODER_CHECKS = ['OffscreenCanvas', 'VideoDecoder']
 const DECODER_METHODS = [
   ...DECODER_CHECKS,
   '.allocationSize()',
+  '.at()',
   '.configure()',
   '.flatMap()',
   '.getType()',

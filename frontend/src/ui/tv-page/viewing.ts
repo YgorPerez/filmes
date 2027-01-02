@@ -1,7 +1,4 @@
 import {
-  isMetered,
-  onWifi,
-  watchConnection,
   deliveryMeasurement,
   deliveryOutcome,
   type DeliveryResult,
@@ -10,12 +7,14 @@ import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
 import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
 import type { StartTrigger } from '@filmes/finder/playback-start'
+import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { handoffVoice, type ReadAlignment } from '@filmes/finder/slow-change'
 import { readAlignment } from '../media-alignment'
 import { errorCode } from '@filmes/finder/failure-report'
 import { measure } from '@filmes/finder/playback-start-guard'
 import {
   deliveryOf,
+  holdReading,
   lookAt as lookAtFilm,
   readsAlone,
 } from '@filmes/finder/media-reading'
@@ -97,6 +96,7 @@ import type { Opened, Openings } from './openings'
 import { passing, Place } from './place'
 import {
   FIRST_MS,
+  videoFailure,
   videoPlayer,
   type VideoPlayer,
   type Player,
@@ -243,6 +243,12 @@ const COUNTDOWN = 10
 const STEP_MS = 10_000
 /** How often it looks at how the film arrives (#5001). */
 const LOOKS_MS = 500
+/** For how long a copy opened for a film that stood waits for its next stop. */
+const RESCUE_WAITS_MS = 30_000
+/** How long a film stands, in the last half minute, before a copy is opened for
+ * it: less when its link is there already. */
+const STOPS_MS = 8000
+const STOPS_LINKED_MS = 4000
 /** A TV is turned off at the wall, which says nothing to the page. */
 const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
@@ -410,7 +416,6 @@ export class Viewing {
   private _rescues = 0
   private _resetStops?: () => void
   private _clock: ReturnType<typeof setInterval> | undefined
-  private _disconnect?: () => void
   private _looks: ReturnType<typeof setInterval> | undefined
   private _slow: SlowSource | undefined
   private _measuredAttempt?: string
@@ -454,7 +459,6 @@ export class Viewing {
       starts.stage('player', asked)()
     }
     this._clock = setInterval(() => this._tick(), 5000)
-    this._disconnect = watchConnection(() => this._slow?.cancel())
     this._looks = setInterval(() => this._look(), LOOKS_MS)
     void this._open()
   }
@@ -517,42 +521,39 @@ export class Viewing {
     // Before a slow file gives way: it is the one that teaches what the
     // network brings (#5448).
     if (!this._casting) this._measure(video(), this._found, counts)
-    const voice = this._heardIn()
-    this._slow.look(
-      video(),
-      this._found,
-      voice,
-      counts && this._mayCompare(this._found, voice),
-    )
+    this._slow.look(video(), this._found, this._heardIn(), counts)
   }
 
-  private _mayCompare(file: Found, voice: string) {
+  /** Whether the device has room for a copy beside the film. A Chromecast with
+   * little memory has one decoder (#5001). A TV says which it is only by what
+   * opens there. */
+  private _holdsTwo() {
+    if (!this._casting) return true
+    const { deviceMemory = 0, hardwareConcurrency = 2 } =
+      navigator as Navigator & { deviceMemory?: number }
+    return deviceMemory >= 4 && hardwareConcurrency >= 2
+  }
+
+  /** The film in play, when what it shows and says can be compared with another
+   * file: it is heard in its original voice, and its subtitle is settled. */
+  private _comparable() {
+    const file = this._found
     const video = this._player.video?.()
-    const { deviceMemory, hardwareConcurrency } = navigator as Navigator & {
-      deviceMemory?: number
-    }
-    return (
-      !!video &&
-      !!this._player.promote &&
-      !!video.requestVideoFrameCallback &&
-      !this._player.preparingTrack?.() &&
-      !video.seeking &&
-      !document.hidden &&
-      !!outputResolution(video) &&
-      (deviceMemory ?? 0) >= 4 &&
-      (!!this._given.readAlignment ||
-        (/^https?:/.test(video.currentSrc) &&
-          typeof VideoDecoder !== 'undefined' &&
-          'AudioDecoder' in globalThis &&
-          typeof OffscreenCanvas !== 'undefined')) &&
-      (hardwareConcurrency === undefined || hardwareConcurrency >= 2) &&
-      onWifi() &&
-      !isMetered() &&
-      file !== this._chosen &&
-      !!voice &&
-      speaks(file.converts.original, voice) &&
-      handoffVoice(video, voice, file.converts.original, this._language())
+    if (
+      !file ||
+      !video?.requestVideoFrameCallback ||
+      this._player.preparingTrack?.() ||
+      video.seeking ||
+      document.hidden
     )
+      return undefined
+    const voice = this._heardIn()
+    const { original } = file.converts
+    return voice &&
+      speaks(original, voice) &&
+      handoffVoice(video, voice, original, this._language())
+      ? video
+      : undefined
   }
   /** What the network brings, by a film that the browser reads by itself. */
   private _measure(video: HTMLVideoElement, found: Found, counts: boolean) {
@@ -588,29 +589,42 @@ export class Viewing {
       ? (this._found!.converts.original[0] ?? '')
       : first
   }
-  /** Another file takes the place of a slow one, at the same point. */
-  private _takeOver({ file, probe }: SlowReady, told: string) {
+  /** Another file takes the place of a slow one, at the same point. `failed`:
+   * the film broke, and that was told. */
+  private _takeOver({ file, probe }: SlowReady, told: string, failed = false) {
+    const { position } = this.now()
+    const { muted, volume } = this._player.video!()
+    const next = probe.video()
+    // Only a copy that was proved moves before it takes over. It has the sound
+    // and the place of the film already.
+    const moves = !next.paused
     const pending = this._discoveringSubtitles === this._turn
-    this._turn++
+    const mine = ++this._turn
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
     const restoring =
       (file.detail.resolution ?? 0) > (this._found?.detail.resolution ?? 0)
-    if (!restoring) this._delivery(this._found, 'stalled')
+    if (!restoring && !failed) this._delivery(this._found, 'stalled')
     this._files!.take?.(file)
-    // Only an actual stop can hand us a paused preview. A moving one
-    // already owns the foreground timestamp and must never seek again.
-    const paused = probe.video().paused
-    if (paused) probe.seek(this.now().position)
     this._player.promote!(probe)
-    this._invalidateChoices()
-    this._leaveTimes()
-    this._found = file
-    this._spoken = this._language()
-    this._watchStops(file)
-    this._pictured()
-    if (pending && !this._shown()) void this._subtitles(file, this._turn)
+    if (moves) {
+      this._invalidateChoices()
+      this._leaveTimes()
+      this._found = file
+      this._spoken = this._language()
+      this._watchStops(file)
+      this._pictured()
+      if (pending && !this._shown()) void this._subtitles(file, mine)
+    } else {
+      Object.assign(next, { muted, volume })
+      // The lines were only there to be compared, and nothing proved them.
+      this._player.subtitles(undefined, () => undefined)
+      // Not hers: the start would take it for a jump.
+      movesByItself(next)
+      this._player.seek(position)
+      this._useFile(file, mine)
+    }
     if (!restoring)
       void this._given.ask('desfecho', {
         client: 'site',
@@ -619,7 +633,7 @@ export class Viewing {
         stages: { slow: Math.round(performance.now() - this._beganAt) },
       })
     this._notify(told)
-    if (paused) void this._begin()
+    if (!moves) void this._begin()
   }
 
   private async _name(mine: number) {
@@ -811,7 +825,7 @@ export class Viewing {
     told: string,
     then?: () => void,
   ) {
-    this._slow?.cancel()
+    this._slow?.hold()
     const at = this._listed.indexOf(before)
     const file = this._found
     const request = ++this._subtitleRequest
@@ -905,7 +919,7 @@ export class Viewing {
     this._changed()
   }
   private _applySubtitle(value: number, explicit = false) {
-    this._slow?.cancel()
+    this._slow?.hold()
     const track = this._listed[value - 1]
     const mine = this._turn
     const request = ++this._subtitleRequest
@@ -958,7 +972,7 @@ export class Viewing {
     this._changed()
   }
   private _setDelay(delay: number) {
-    this._slow?.cancel()
+    this._slow?.hold()
     this._delay = delay
     const file = this._found
     if (file)
@@ -1060,10 +1074,10 @@ export class Viewing {
     this._beganAt = performance.now()
     this._slow = new SlowSource({
       read: this._given.readAlignment ?? readAlignment,
-      current: () =>
-        this._found && this._mayCompare(this._found, this._heardIn())
-          ? this._player.video?.()
-          : undefined,
+      alone: this._slow?.alone,
+      holdsTwo: () => this._holdsTwo(),
+      mayRise: (film) => film !== this._chosen,
+      comparable: () => this._comparable(),
       drawnTrack: this._player.drawnTrack,
       caption: () => {
         const track = this._shown()
@@ -1397,9 +1411,18 @@ export class Viewing {
   private _challenger(first: Found, position?: number, original?: string) {
     const files = this._files!
     const deadline = Date.now() + FIRST_MS
+    // Only a film that stopped has a link waiting.
+    let link = original ? this._slow?.takeLink() : undefined
     return {
       next: async (stop: AbortController) => {
         if (first.detail.camera || Date.now() >= deadline) return
+        if (link) {
+          const { found } = link
+          link = undefined
+          const ready = await found.catch(() => undefined)
+          if (stop.signal.aborted) return
+          if (ready && this._matchesChallenger(ready, original)) return [ready]
+        }
         const file = await files.beside?.(first, stop)
         if (!file) return file
         return this._matchesChallenger(file, original) ? [file] : null
@@ -1531,44 +1554,67 @@ export class Viewing {
 
   /** Opens another copy beside `first`, and gives what stops that. */
   private _rescue(first: Found, original: string) {
-    const files = this._files!
     this._rescues++
     const attempt = playbackAttempt<Found, Prepared, string>({
       ...this._challenger(first, undefined, original),
       idle: () => {
         this._cancelOpening = undefined
       },
-      won: ({ file, probe, began }) => {
-        this._cancelOpening = undefined
-        const now = this.now()
-        if (
-          !now.playing ||
-          !now.buffering ||
-          !resumes(probe.now(), now.position)
-        )
-          return probe.close()
-        const reason = this._slow!.refusal(first, file, probe, original)
-        if (reason) {
-          files.trouble('source', { reason })
-          return probe.close()
+      won: (ready) => {
+        // While the film moves again, the copy waits for its next stop.
+        const since = performance.now()
+        const looks = () => {
+          const now = this.now()
+          if (now.playing && !now.buffering) {
+            if (performance.now() - since >= RESCUE_WAITS_MS) cancel()
+            else holdReading(ready.probe.video(), true)
+            return
+          }
+          clearInterval(waiting)
+          this._cancelOpening = undefined
+          this._rescued(first, ready, original)
         }
-        this._slow!.rescued(first, file, original)
-        this._failedFile(first, 'media_stalled')
-        files.take?.(file)
-        this._player.promote!(probe)
-        this._tell(file, began)
-        this._useFile(file, ++this._turn)
-        void this._begin()
+        copy = ready.probe
+        waiting = setInterval(looks, LOOKS_MS)
+        looks()
       },
       playing: () => {},
     })
+    let copy: VideoPlayer | undefined
+    let waiting: ReturnType<typeof setInterval> | undefined
     const cancel = () => {
       attempt.cancel()
+      clearInterval(waiting)
+      copy?.close()
       this._cancelOpening = undefined
     }
     this._cancelOpening = cancel
     void attempt.probe()
     return cancel
+  }
+
+  /** The copy opened beside a film that stands takes its place. */
+  private _rescued(
+    first: Found,
+    { file, probe, began }: Prepared,
+    original: string,
+  ) {
+    const { playing, position } = this.now()
+    const video = probe.video()
+    holdReading(video, false)
+    if (!resumes(probe.now(), position)) probe.seek(position)
+    const reason = video.error
+      ? videoFailure(video.error.code)
+      : this._slow!.refusal(first, file, probe, original)
+    if (reason) this._files!.trouble('source', { reason })
+    if (reason || !playing) return probe.close()
+    this._slow!.rescued(first, file, original)
+    this._failedFile(first, 'media_stalled')
+    this._files!.take?.(file)
+    this._player.promote!(probe)
+    this._tell(file, began)
+    this._useFile(file, ++this._turn)
+    void this._begin()
   }
 
   /** The voice a copy must have to take the place of `first`. */
@@ -1585,7 +1631,6 @@ export class Viewing {
     const original = this._voiceOf(first)
     if (
       !original ||
-      !speaks(first.converts.original, original) ||
       !this._files!.beside ||
       !this._player.promote ||
       first.detail.camera ||
@@ -1593,11 +1638,14 @@ export class Viewing {
     )
       return
     let cancel: (() => void) | undefined
-    const sample = recentStops(() => {
-      if (!this._mayRescue(first)) return false
-      cancel = this._rescue(first, original)
-      return true
-    })
+    const sample = recentStops(
+      () => {
+        if (!this._mayRescue(first)) return false
+        cancel = this._rescue(first, original)
+        return true
+      },
+      () => (this._slow?.hasLink ? STOPS_LINKED_MS : STOPS_MS),
+    )
     this._resetStops = () => sample(performance.now(), false, true)
     const video = this._player.video?.()
     const unwatch =
@@ -1814,7 +1862,14 @@ export class Viewing {
     }
     this._cancelOpening?.()
     // The one that got ready beside it may be what broke it: it opens again.
-    if (this._slow!.broke(this._found!, reason)) this._spare = this._found
+    const film = this._found!
+    const ready = this._slow!.broke(film, reason)
+    if (ready === 'again') this._spare = film
+    else if (ready) {
+      this._failedFile(film, reason)
+      void this.save()
+      return this._takeOver(ready.ready, ready.told, true)
+    }
     this._recover(reason)
   }
   private async _replaceSilent(mine: number) {
@@ -1865,7 +1920,7 @@ export class Viewing {
   }
   private _finish() {
     this._delivery(this._found, 'completed')
-    this._slow?.cancel()
+    this._slow?.end()
     this._cancelOpening?.()
     this._life.finish()
     const episode = this._next()
@@ -1924,7 +1979,7 @@ export class Viewing {
     this._pressed = trigger !== 'countdown-ended'
     this._stopCount()
     this._cancelOpening?.()
-    this._slow!.cancel()
+    this._slow!.end()
     this._spare = this._chosen = undefined
     this._held = this._told = this._voice = this._search = undefined
     this._broken.clear()
@@ -1976,7 +2031,7 @@ export class Viewing {
   pause = () => {
     if (this._view.at !== 'playing') return
     if (!this._opening) this._cancelOpening?.()
-    this._slow?.cancel()
+    this._slow?.hold()
     this._resetStops?.()
     this._life.intend(false)
     if (this._opening) {
@@ -2018,7 +2073,7 @@ export class Viewing {
   seek(position: number) {
     if (this._view.at !== 'playing') return
     if (!this._opening) this._cancelOpening?.()
-    this._slow?.cancel()
+    this._slow?.hold()
     this._resetStops?.()
     const { position: from, duration } = this.now()
     const to = this._life.seek(position, duration)
@@ -2385,7 +2440,7 @@ export class Viewing {
     const first = tiers[0]?.[0]
     if (!first || !this._mayPick()) return
     this._starts?.change()
-    this._slow?.cancel()
+    this._slow?.end()
     this._cancelOpening?.()
     const attempt = Object.assign(new AbortController(), {
       picks: true as const,
@@ -2723,7 +2778,7 @@ export class Viewing {
   leave() {
     this._starts?.left()
     this._life.intend(false)
-    this._slow?.cancel()
+    this._slow?.end()
     this._cancelOpening?.()
     this._stopCount()
     this._player.pause()
@@ -2740,9 +2795,8 @@ export class Viewing {
     this._stopCount()
     clearInterval(this._clock)
     this._stopSampling?.()
-    this._disconnect?.()
     clearInterval(this._looks)
-    this._slow?.cancel()
+    this._slow?.end()
     const player = this._player
     player.heard = () => undefined
     player.watched = undefined

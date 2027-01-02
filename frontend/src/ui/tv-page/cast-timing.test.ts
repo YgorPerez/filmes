@@ -656,23 +656,48 @@ test('the receiver counts every wait without rounding to the next sample', async
   expect(resolving).toHaveLength(2)
 })
 
-test('the receiver keeps playing when the short stops end before the preview is ready', async () => {
-  const { video, probes, link, resolving } = await baseline(false, 'stops')
-  await advance(1500)
+/** Short stops, and the copy opened for them is there only as the film moves. */
+async function stopsBeforeTheCopy() {
+  const started = await baseline(false, 'stops')
+  const stands = (is: boolean) =>
+    Object.defineProperty(started.video, 'readyState', { value: is ? 2 : 4 })
+  await advance(1460)
+  // A picture that never moved is left as one without a first frame (#5770).
+  started.frame(60)
+  await advance(40)
+  started.frame(60.04)
   for (let i = 0; i < 4; i++) {
-    Object.defineProperty(video, 'readyState', { value: 2 })
+    stands(true)
     await advance(2000)
-    Object.defineProperty(video, 'readyState', { value: 4 })
+    stands(false)
     await advance(1000)
   }
-  expect(probes).toHaveLength(1)
-  expect(probes[0]!.hasAttribute('src')).toBe(false)
-  expect(link.state().frame).toMatchObject({
+  expect(started.probes).toHaveLength(1)
+  expect(started.link.state().frame).toMatchObject({
     source: 1,
     playing: true,
-    position: 60_000,
   })
+  expect(started.resolving).toHaveLength(2)
+  return { ...started, stands }
+}
+
+test('a copy for short stops waits for the next one, with the link it has', async () => {
+  const { probes, link, resolving, stands } = await stopsBeforeTheCopy()
+  expect(probes[0]!.hasAttribute('src')).toBe(true)
+  stands(true)
+  await advance(1000)
+  expect(link.state().frame).toMatchObject({ source: 2, playing: true })
   expect(resolving).toHaveLength(2)
+})
+
+test('a copy for short stops closes when the film stands no more', async () => {
+  const { probes, link, frame } = await stopsBeforeTheCopy()
+  for (let second = 1; second <= 31; second++) {
+    frame(60 + second)
+    await advance(1000)
+  }
+  expect(probes[0]!.hasAttribute('src')).toBe(false)
+  expect(link.state().frame).toMatchObject({ source: 1, playing: true })
 })
 
 test('a receiver still stalled when the original is ready resumes at the saved position', async () => {

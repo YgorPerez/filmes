@@ -183,6 +183,8 @@ export class VideoPlayer implements Player {
     prepared._owner = this
     this._track = prepared._track
     prepared._track = undefined
+    prepared._pending?.remove()
+    prepared._pending = undefined
     this._stopDialogue = prepared._stopDialogue
     prepared._stopDialogue = undefined
     this._line.textContent = prepared._line.textContent

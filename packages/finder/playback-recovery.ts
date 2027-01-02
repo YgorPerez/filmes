@@ -499,7 +499,7 @@ const STUCK_MS = 40_000
 
 // Media transitions close the previous interval exactly. Without a transition
 // the transport sample is the only evidence (also on Android, Stops).
-export function recentStops(probe: () => boolean) {
+export function recentStops(probe: () => boolean, limit = () => 8000) {
   const recent: { start: number; end: number }[] = []
   let last: number | undefined
   let stopped = false
@@ -537,7 +537,7 @@ export function recentStops(probe: () => boolean) {
       (sum, stop) => sum + stop.end - Math.max(stop.start, cutoff),
       0,
     )
-    if (total < 8000) return
+    if (total < limit()) return
     asked = probe()
   }
 }

@@ -7,6 +7,7 @@ import {
   type RestrictedFiles,
 } from '@filmes/finder/player-pick'
 import {
+  comparisonsAllowed,
   handoffVoice,
   type ReadAlignment,
   PreviewError,
@@ -15,10 +16,16 @@ import {
   TooLate,
   TooSlow,
   WrongLength,
+  WrongVoice,
 } from '@filmes/finder/slow-change'
 import { languageBase } from '@filmes/finder/language-lists'
 import { lostMedia } from '@filmes/finder/quality-proof'
-import type { FilmLook } from '@filmes/finder/slow-file'
+import {
+  type FilmLook,
+  LIMIT_MS,
+  nextDown,
+  ofQuality,
+} from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
 import { sameFile } from './cast-files'
@@ -29,17 +36,21 @@ import {
   videoPlayer,
   type VideoPlayer,
 } from './player'
-import type { Found, NoSource, Sources } from './sources'
+import { type Found, isPassing, type NoSource, type Sources } from './sources'
 
 // A file that arrives slower than it plays gives way to another before the film
-// stops (#4998), in the browser of a TV (#5001). The rule and the change are
-// the site's. Both receivers promote only a proven, moving, muted preview.
+// stops (#4998), in the browser of a TV (#5001) and on a Chromecast (#6252). The
+// rule and the change are the site's. While the film moves only a copy proved to
+// show the same scene takes its place, and one that nothing proves waits, silent,
+// for the film to stop. A device with no room for two films gets the link alone.
 
 /** `detail`: the file as the list had it when it was chosen. */
 export type SlowReady = {
   detail: SourceDetail
   file: Found
   probe: VideoPlayer
+  /** The subtitle put on it, to be compared with the film's. */
+  caption?: Caption
 }
 
 /** Why the other file did not open, of `TV_REASONS`; none when that was told
@@ -70,12 +81,73 @@ function reasonOf(error: unknown) {
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'media_stalled'
   if (error instanceof WrongLength) return 'wrong_length'
+  if (error instanceof WrongVoice) return 'voice_unavailable'
   return error instanceof Unopened
     ? error.reason
     : errorCode((error as Error).name)
 }
 
+/** Whether `error` says nothing for good of the file: it was late, or the
+ * connection, the provider or the account failed. */
+function isPassingFailure(error: unknown) {
+  if (error instanceof TooLate) return true
+  if (error instanceof PreviewError) return lostMedia(videoFailure(error.code))
+  return (
+    error instanceof Unopened &&
+    (error.passing ||
+      error.forAll ||
+      lostMedia(error.reason) ||
+      (error.said !== undefined && isPassing(error.said)))
+  )
+}
+
 type Caption = { url: string; language: string; delay: number }
+
+/** A link that waited this long may have expired: when its file does not open,
+ * another is asked for before the file is given up. */
+const WAITED_MS = 5000
+/** What a browser says of an address that answers no more. */
+const EXPIRED = ['media_error', 'media_error_2']
+/** What it says of a picture it has no decoder for. With another film open, that
+ * may be the second decoder it does not have. */
+const UNDECODED = ['media_decoder', 'media_decoding']
+
+/** The link of a file, asked for before anything opens it. */
+class Link {
+  private readonly stop = new AbortController()
+  private free = false
+  private came = Infinity
+  readonly found: Promise<Found>
+  constructor(
+    readonly detail: SourceDetail,
+    readonly voice: string,
+    ask: (signal: AbortSignal) => Promise<Found>,
+    beside?: AbortSignal,
+  ) {
+    beside?.addEventListener('abort', () => this.free || this.leave(), {
+      once: true,
+    })
+    this.found = ask(this.stop.signal)
+    this.found.then(
+      () => (this.came = performance.now()),
+      // Whoever waits for it hears why it did not come.
+      () => undefined,
+    )
+  }
+  get waited() {
+    return performance.now() - this.came >= WAITED_MS
+  }
+  get isThere() {
+    return this.came !== Infinity
+  }
+  /** It goes on without the change it was asked for. */
+  outlives() {
+    this.free = true
+  }
+  leave() {
+    this.stop.abort()
+  }
+}
 
 type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
@@ -86,9 +158,17 @@ type Of = {
   fixed?: () => number | undefined
   now: () => Playing
   read?: ReadAlignment
-  current?: () => HTMLVideoElement | undefined
+  /** The film in play, when it may be compared with another file. */
+  comparable?: () => HTMLVideoElement | undefined
   caption?: () => Caption | undefined
   drawnTrack?: () => TextTrack | undefined
+  /** Whether the device has room for another `<video>` beside the film. */
+  holdsTwo?: () => boolean
+  /** Whether a better file may take the place of `film`, which is not one she
+   * picked by hand. */
+  mayRise?: (film: Found) => boolean
+  /** An earlier title showed that it does not hold two films. */
+  alone?: boolean
   /** The network's speed is known in a moment, and is waited for. */
   measures: (now: number, film: FilmLook) => boolean
   /** `ready` takes the place of the film; `told`: what she is told of it. */
@@ -113,15 +193,31 @@ export class SlowSource {
   private readonly _of: Of
   private readonly _slow = new SlowFiles(true)
   private _change:
-    | { change: SlowChange<SourceDetail, SlowReady>; voice?: string }
+    | {
+        change: SlowChange<SourceDetail, SlowReady>
+        film: Found
+        voice: string
+        /** Another `<video>` is open beside the film. */
+        beside?: boolean
+      }
     | undefined
-  /** The links asked for that no player opened yet, by file (#5304). */
-  private readonly _links = new Map<string, Promise<Found>>()
-  /** The files that did not open beside the film. */
+  /** The links asked for whose file shows no picture yet, by file (#5304). */
+  private readonly _links = new Map<string, Link>()
+  /** The link of the file that plays next, with nothing of it read. */
+  private _going?: Link
+  /** The files that did not open, for what they are. */
   private readonly _failed = new Set<string>()
-  /** The ones that only get no other turn beside a film: they broke, or the
-   * server may still open them. */
-  private readonly _aside = new Set<string>()
+  /** The ones with no turn beside a film until a later time: they were late, or
+   * the server or the connection failed. */
+  private readonly _aside = new Map<string, { until: number; times: number }>()
+  /** The ones with no picture beside the film, before any had one. */
+  private readonly _undecoded = new Set<string>()
+  /** The ones whose link was asked for again. */
+  private readonly _renewed = new Set<string>()
+  /** The ones that had a picture beside the film. */
+  private readonly _shown = new Set<string>()
+  /** Two films were open here at once. */
+  private _heldTwo = false
   private readonly _preparing = new Set<string>()
   /** The ones that took the place of a slow one: the list still has them. */
   private readonly _taken = new Set<string>()
@@ -131,11 +227,22 @@ export class SlowSource {
   private _later: (Found | NoSource)[] = []
   private _above: Found[] = []
   /** This TV may not hold two films at once. */
-  private _off = false
+  private _off: boolean
   private _late?: AbortController
 
   constructor(of: Of) {
     this._of = of
+    this._off = of.alone ?? false
+  }
+
+  /** Only one film plays here at a time. */
+  get alone() {
+    return this._off
+  }
+
+  /** A copy may be opened beside the film in play. */
+  private get _holdsTwo() {
+    return !this._off && (this._of.holdsTwo?.() ?? true)
   }
 
   /** Each look at the film. `counts`: it is to play, and nothing she did just
@@ -147,11 +254,20 @@ export class SlowSource {
     const goes = counts && playing
     if (!goes) this._slow.cancelCheck()
     else if (film.more && !this._late) void this._finishList(film)
-    if (!this._change) return this._consider(film, voice, now, look, goes)
-
-    this._slow.watch.again()
-    if (!goes || this._change.voice !== voice) return this.cancel()
-    this._change.change.look(now, look.film, look.stands)
+    const current = this._change
+    if (current) {
+      const { change } = current
+      // She paused, jumped or turned to another voice: it is looked at anew. A
+      // file that is ready stays, but for another voice.
+      if (current.voice !== voice || (!goes && !change.holds))
+        return this.cancel()
+      change.look(now, look.film, look.stands && playing, !playing)
+      if (this._change !== current) return
+      // With the film well again, only a better file takes the place of the
+      // ready one.
+      if (!change.parked) return this._slow.watch.again()
+    }
+    this._consider(film, voice, now, look, goes)
   }
 
   /** One continuation of the original discovery, never a periodic search. */
@@ -181,27 +297,76 @@ export class SlowSource {
     { film: look, reads }: ReturnType<typeof lookAt>,
     goes: boolean,
   ) {
-    if (this._isSlow(now, look, film, goes && reads))
-      return this._leave(film, voice, now)
-    if (!goes || this._off || this._of.fixed?.()) return
+    const measures = this._of.measures(now, look)
+    const waits =
+      this._change !== undefined ||
+      !this._slow.mayLeave(playingOf(film)) ||
+      this._slow.waits(now, look)
+    if (this._slow.watch.slow(now, look, goes && reads, measures || waits))
+      return this._holdsTwo
+        ? this._leave(film, voice, now)
+        : this._borrow(film, voice)
+    if (!comparisonsAllowed()) this._slow.forgetRises()
+    if (goes && reads && !measures) this._rise(film, voice, now, look)
+  }
+
+  /** Back to a better quality, when the film arrives with room for it and the
+   * new file can be proved. */
+  private _rise(film: Found, voice: string, now: number, look: FilmLook) {
+    const { fixed, mayRise, comparable, read } = this._of
+    if (!this._holdsTwo || fixed?.() || !mayRise?.(film)) return
+    // One that proves nothing itself opens no other.
+    if (!this._slow.mayRise(film.detail.fileId)) return
+    const video = comparable?.()
+    if (!video || !read || read.allowed?.(video, look.at) === false) return
     const restore = this._slow.restore(
       now,
       look,
       true,
       film.detail.resolution,
-      this._eligible(film, voice),
+      this._eligible(film, voice).filter(({ fileId }) =>
+        this._slow.mayProve(film.detail.fileId, fileId!),
+      ),
     )
-    if (restore) this._leave(film, voice, now, restore)
+    if (!restore) return
+    this.cancel()
+    this._slow.rising(film.detail.fileId)
+    this._leave(film, voice, now, restore)
   }
 
-  private _isSlow(now: number, look: FilmLook, film: Found, reads: boolean) {
-    const mayLeave = !this._off && this._slow.mayLeave(playingOf(film))
-    return this._slow.watch.slow(
-      now,
-      look,
-      reads && mayLeave,
-      this._of.measures(now, look),
+  /** With room for one film only, the link of the next file is all that gets
+   * ready: of the same quality once, and then of the one below. */
+  private _borrow(film: Found, voice: string) {
+    if (this._going) return
+    const { resolution } = film.detail
+    const files = this._eligible(film, voice).filter(
+      (detail) => !this._slow.passes(detail),
     )
+    const lower = this._of.fixed?.()
+      ? undefined
+      : nextDown(files, resolution, voice)
+    const [same] = ofQuality(files, resolution, voice)
+    const [below] = ofQuality(files, lower, voice)
+    const file = this._slow.files.size ? (below ?? same) : (same ?? below)
+    if (!file) return
+    const link = this._link(file, voice)
+    this._going = link
+    link.found.catch((error: unknown) => {
+      if (this._going === link) this._going = undefined
+      this._reject(file, error, false)
+    })
+  }
+
+  /** The link that waits for the film to stop, for whoever opens the next file. */
+  takeLink() {
+    const link = this._going
+    this._going = undefined
+    return link
+  }
+
+  /** Whether that link is there. */
+  get hasLink() {
+    return Boolean(this._going?.isThere)
   }
 
   canRescue(film: Found) {
@@ -253,22 +418,116 @@ export class SlowSource {
     this._late = undefined
     this._slow.watch.again()
     this._slow.cancelCheck()
-    if (this._change) this._change.change.cancel()
+    const current = this._change
     this._change = undefined
+    current?.change.cancel()
   }
 
-  /** The film broke. Whether another `<video>` may be why, and then none opens
-   * beside it again: not for a connection that dropped (#4998). */
-  broke(film: Found, reason: string) {
-    const again = this._change !== undefined && !lostMedia(reason)
+  /** What she did may explain the wait. Only a file that is ready stays. */
+  hold() {
+    if (!this._change?.change.holds) return this.cancel()
+    this._late?.abort()
+    this._late = undefined
+    this._slow.cancelCheck()
+  }
+
+  /** What was prepared is for this film no more. */
+  end() {
     this.cancel()
-    if (again) this._off = true
-    else if (film.detail.fileId) {
-      const { fileId } = film.detail
-      // One of the list may come again from it, converted.
-      ;(this._taken.has(fileId) ? this._failed : this._aside).add(fileId)
+    this._going?.leave()
+    this._going = undefined
+  }
+
+  /** The film broke. `again`: another `<video>` may be why, so none opens beside
+   * it from here on and the same file is opened once more: not for a connection
+   * that dropped (#4998). Otherwise the file that was ready, if any, plays. */
+  broke(film: Found, reason: string) {
+    const current = this._change
+    if (current?.beside && !lostMedia(reason)) {
+      this.cancel()
+      this._off = true
+      return 'again' as const
     }
-    return again
+    const ready = current && this._lose(current)
+    this.cancel()
+    const { fileId } = film.detail
+    // One of the list may come again from it, converted.
+    if (fileId && this._taken.has(fileId)) this._failed.add(fileId)
+    else if (fileId) this._setAside(fileId)
+    return ready || undefined
+  }
+
+  /** The film is gone. The file with its picture takes its place, and the link
+   * of one that had none yet is kept for the next search. */
+  private _lose(current: NonNullable<SlowSource['_change']>) {
+    const links = [...this._links.values()]
+    for (const link of links) link.outlives()
+    const { file, opened, another } = current.change.lose(
+      this._of.now().position,
+    )
+    this._change = undefined
+    this._links.clear()
+    if (another?.fileId) this._failed.add(another.fileId)
+    const next = opened
+      ? undefined
+      : (links.find(({ detail }) => file && detail.fileId === file.fileId) ??
+        links.find(({ isThere }) => isThere))
+    for (const link of links) if (link !== next) link.leave()
+    if (next) {
+      this._going?.leave()
+      this._going = next
+    }
+    return opened && this._left(current.film, opened, current.voice)
+  }
+
+  private _setAside(fileId: string) {
+    const times = this._aside.get(fileId)?.times ?? 0
+    const until = performance.now() + LIMIT_MS * 2 ** times
+    this._aside.set(fileId, { until, times: times + 1 })
+  }
+
+  /** `file` did not open beside the film. Only what it is keeps it out for
+   * good. */
+  private _reject(
+    { fileId }: SourceDetail,
+    error: unknown,
+    restoring: boolean,
+  ) {
+    const id = fileId!
+    this._links.delete(id)
+    const reason = reasonOf(error)
+    if (error instanceof TooSlow || (restoring && error instanceof TooLate))
+      this._slow.files.add(id)
+    else if (error instanceof Unopened && error.said === 'preparing')
+      this._preparing.add(id)
+    else if (this._mayRenew(id, reason)) this._renewed.add(id)
+    else if (isPassingFailure(error)) this._setAside(id)
+    else this._failed.add(id)
+    if (UNDECODED.includes(reason ?? '')) this._notDecoded(id)
+    if (reason) this._of.files().trouble('source', { reason })
+    return !(error instanceof Unopened && error.forAll)
+  }
+
+  /** A ready file whose address answers no more has one more link asked for. */
+  private _mayRenew(fileId: string, reason?: string) {
+    return (
+      this._shown.has(fileId) &&
+      !this._renewed.has(fileId) &&
+      EXPIRED.includes(reason ?? '')
+    )
+  }
+
+  /** Two different files with no picture, where none ever had one beside the
+   * film: it is the device, and each may play by itself. */
+  private _notDecoded(fileId: string) {
+    if (this._heldTwo) return
+    this._undecoded.add(fileId)
+    if (this._undecoded.size < 2) return
+    this._off = true
+    for (const each of this._undecoded) {
+      this._failed.delete(each)
+      this._setAside(each)
+    }
   }
 
   private _available(detail: SourceDetail) {
@@ -278,7 +537,8 @@ export class SlowSource {
       fileId !== undefined &&
       !toFetch &&
       !this._failed.has(fileId) &&
-      !this._aside.has(fileId)
+      !(performance.now() < (this._aside.get(fileId)?.until ?? 0)) &&
+      this._slow.mayOpen(fileId)
     )
   }
 
@@ -314,53 +574,21 @@ export class SlowSource {
         files: () =>
           this._eligible(film, voice).filter((detail) =>
             restore
-              ? detail.resolution === restore
+              ? detail.resolution === restore &&
+                this._slow.mayProve(film.detail.fileId, detail.fileId!)
               : !this._slow.passes(detail),
           ),
         ask: (file, signal) => this._ask(file, voice, signal),
-        open: (detail, signal, placed) =>
-          this._open(detail, voice, signal, placed),
-        failed: ({ fileId }, error) => {
-          this._links.delete(fileId!)
-          if (error instanceof TooSlow || (restore && error instanceof TooLate))
-            this._slow.files.add(fileId!)
-          else if (error instanceof Unopened && error.said === 'preparing')
-            this._preparing.add(fileId!)
-          else if (error instanceof Unopened && error.passing)
-            this._aside.add(fileId!)
-          else this._failed.add(fileId!)
-          const reason = reasonOf(error)
-          if (reason) this._of.files().trouble('source', { reason })
-          return !(error instanceof Unopened && error.forAll)
+        open: (detail, signal, placed) => {
+          this._slow.opens(detail.fileId!)
+          mine.beside = true
+          signal.addEventListener('abort', () => (mine.beside = false))
+          return this._open(detail, voice, signal, placed)
         },
-        alignment: ({ file, probe }) => {
-          const current = this._of.current?.()
-          const read = this._of.read
-          if (
-            !current ||
-            !read ||
-            !speaks(film.converts.original, voice) ||
-            !eligibleChallenger(
-              file.detail,
-              this._of.maxResolution,
-              this._of.fixed?.(),
-              this._of.output?.(),
-            )
-          )
-            return
-          const active = this._of.drawnTrack?.()
-          const next = probe.drawnTrack()
-          if (this._of.caption?.() && (!active || !next)) return
-          return {
-            film: current,
-            original: languageBase(voice),
-            read,
-            track: (element: HTMLVideoElement) =>
-              element === current
-                ? this._of.drawnTrack?.()
-                : probe.drawnTrack(),
-          }
-        },
+        failed: (file, error) => this._reject(file, error, !!restore),
+        alignment: (ready) => this._alignment(film, ready, voice),
+        unproved: ({ fileId }) =>
+          this._slow.unproved(film.detail.fileId, fileId!),
         refused: ({ detail, file, probe }) => {
           if (
             detail.resolution &&
@@ -370,63 +598,125 @@ export class SlowSource {
           const reason = this.refusal(film, file, probe, voice)
           return reason && new Unopened(reason)
         },
+        stalled: () => {
+          if (this._change !== mine) return
+          const ready = this._lose(mine)
+          if (ready) this._of.takes(ready.ready, ready.told)
+        },
         won: (ready) => {
           this._slow.watch.prepared(performance.now() - now)
           this._change = undefined
-          this._won(film, ready, voice)
+          const { told } = this._left(film, ready, voice)
+          this._of.takes(ready, told)
         },
         interrupted: (reason) => {
+          // It forgets what was seen, so the wait for a recovery comes after.
           this.cancel()
           this._slow.watch.again(reason === 'alignment')
+          this._slow.searched(performance.now())
         },
         over: () => {
           this._change = undefined
           if (restore) return this._slow.restoreFailed(performance.now())
-          this._slow.keeps(playingOf(film))
-          const { availability } = this._of.files()
-          if (availability)
-            void this._slow
-              .recheck(playingOf(film), this._preparing, availability)
-              .then((listed) => {
-                if (listed) film.listed = listed
-              })
+          this._kept(film)
         },
       },
       this._slow.watch.rate,
       now,
     )
-    this._change = { change, voice }
+    const mine: NonNullable<SlowSource['_change']> = { change, film, voice }
+    this._change = mine
   }
 
-  private _won(film: Found, ready: SlowReady, voice: string) {
+  /** None took the place of `film`. It stays while the list is the same, unless
+   * one of them only failed for now. */
+  private _kept(film: Found) {
+    const listed = film.listed ?? []
+    if (listed.some(({ fileId }) => fileId && this._aside.has(fileId)))
+      return this._slow.searched(performance.now())
+    this._slow.keeps(playingOf(film))
+    const { availability } = this._of.files()
+    if (!availability) return
+    void this._slow
+      .recheck(playingOf(film), this._preparing, availability)
+      .then((found) => {
+        if (found) film.listed = found
+      })
+  }
+
+  /** What to compare before `ready` takes the place of a film that moves. */
+  private _alignment(film: Found, ready: SlowReady, voice: string) {
+    const { file, probe } = ready
+    const { maxResolution, fixed, output, comparable, read } = this._of
+    if (!eligibleChallenger(file.detail, maxResolution, fixed?.(), output?.()))
+      return undefined
+    const current = comparisonsAllowed() ? comparable?.() : undefined
+    if (!current || !read || !speaks(film.converts.original, voice))
+      return 'unprovable' as const
+    if (!this._captioned(ready)) return 'unprovable' as const
+    return {
+      film: current,
+      original: languageBase(voice),
+      read,
+      continuousAudio: true,
+      track: (element: HTMLVideoElement) =>
+        element === current ? this._of.drawnTrack?.() : probe.drawnTrack(),
+    }
+  }
+
+  /** Whether the lines of both can be compared. The subtitle may have changed
+   * since `ready` was. */
+  private _captioned(ready: SlowReady) {
+    const wanted = this._of.caption?.()
+    const { caption, probe } = ready
+    if (
+      wanted?.url !== caption?.url ||
+      wanted?.language !== caption?.language ||
+      wanted?.delay !== caption?.delay
+    ) {
+      this._caption(ready, wanted)
+      return !wanted
+    }
+    return !wanted || Boolean(this._of.drawnTrack?.() && probe.drawnTrack())
+  }
+
+  /** `film` was left for `ready`, and what she is told of it. */
+  private _left(film: Found, ready: SlowReady, voice: string) {
     const from = film.detail.resolution ?? 0
     const to = ready.file.detail.resolution ?? 0
     const lower = to > 0 && to < from
     if (to > from) this._slow.restored(ready.detail.fileId, to)
     else this.rescued(film, ready.file, voice, from)
-    this._of.takes(
-      ready,
-      switchNotice(
-        lower
-          ? { kind: 'slow-quality', from, to }
-          : {
-              kind: 'source',
-              label: sourceLabel(ready.detail),
-              previous: to > from ? undefined : 'slow',
-            },
-      ),
+    const told = switchNotice(
+      lower
+        ? { kind: 'slow-quality', from, to }
+        : {
+            kind: 'source',
+            label: sourceLabel(ready.detail),
+            previous: to > from ? undefined : 'slow',
+          },
+    )
+    return { ready, told }
+  }
+
+  private _link(file: SourceDetail, voice: string, beside?: AbortSignal) {
+    return new Link(
+      file,
+      voice,
+      (signal) => this._found(file, voice, signal),
+      beside,
     )
   }
 
   /** The link of `file`, which waits for whoever opens it. */
   private _ask(file: SourceDetail, voice: string, signal: AbortSignal) {
     const fileId = file.fileId!
-    const found = this._found(file, voice, signal)
-    this._links.set(fileId, found)
+    const link = this._link(file, voice, signal)
+    this._links.set(fileId, link)
     signal.addEventListener('abort', () => {
-      if (this._links.get(fileId) === found) this._links.delete(fileId)
+      if (this._links.get(fileId) === link) this._links.delete(fileId)
     })
-    return found
+    return link.found
   }
 
   private _pick(detail: SourceDetail, voice: string, signal: AbortSignal) {
@@ -453,58 +743,77 @@ export class SlowSource {
     signal: AbortSignal,
     placed: (video: HTMLVideoElement) => void,
   ): Promise<SlowReady> {
-    const { now } = this._of
-    const found = this._links.get(detail.fileId!)!
-    this._links.delete(detail.fileId!)
-    const file = await found
+    const link = this._links.get(detail.fileId!)!
+    const file = await link.found
     if (signal.aborted) throw new Unopened()
+    const ready = { detail, file }
+    try {
+      return await this._show(ready, voice, signal, placed)
+    } catch (error) {
+      const reason = error instanceof Unopened ? error.reason : undefined
+      if (signal.aborted || !link.waited || !EXPIRED.includes(reason ?? ''))
+        throw error
+      // The reason it did not open is told if the new link does not either.
+      const again = await this._found(detail, voice, signal)
+      return this._show({ detail, file: again }, voice, signal, placed)
+    } finally {
+      if (this._links.get(detail.fileId!) === link)
+        this._links.delete(detail.fileId!)
+    }
+  }
+
+  private async _show(
+    { detail, file }: Omit<SlowReady, 'probe'>,
+    voice: string,
+    signal: AbortSignal,
+    placed: (video: HTMLVideoElement) => void,
+  ): Promise<SlowReady> {
     const { player: probe, video } = videoPlayer()
     video.muted = true
-    signal.addEventListener('abort', () => probe.close())
-    const opening = probe.open(file.url, now().position, file.film)
+    const close = () => probe.close()
+    signal.addEventListener('abort', close)
+    const opening = probe.open(file.url, this._of.now().position, file.film)
     // After the player's own, which takes it to the film's place.
     video.addEventListener('loadedmetadata', () => placed(video), {
       once: true,
     })
     const reason = await opening
-    if (!reason && !signal.aborted && this._speaks(file, voice)) {
-      const caption = this._of.caption?.()
-      if (caption) await this._prepareCaption(probe, caption, signal)
-      if (!signal.aborted) return { detail, file, probe }
+    if (signal.aborted) throw new Unopened()
+    if (!reason && this._speaks(file, voice)) {
+      this._heldTwo = true
+      this._shown.add(detail.fileId!)
+      const ready: SlowReady = { detail, file, probe }
+      this._caption(ready, this._of.caption?.())
+      return ready
     }
-    if (!signal.aborted) probe.close()
+    signal.removeEventListener('abort', close)
+    probe.close()
     throw new Unopened(reason ?? 'voice_unavailable')
   }
-  private _prepareCaption(
-    probe: VideoPlayer,
-    caption: Caption,
-    signal: AbortSignal,
-  ) {
-    return new Promise<void>((resolve, reject) => {
-      let loaded = false
-      const stop = () => reject(new Unopened())
-      signal.addEventListener('abort', stop, { once: true })
-      probe.subtitles(
-        caption.url,
-        (ok, reason) => {
-          signal.removeEventListener('abort', stop)
-          if (!ok) {
-            if (loaded)
-              return this._of
-                .files()
-                .trouble('subtitle', { reason: reason ?? 'subtitle_missing' })
-            return reject(new Unopened(reason ?? 'subtitle_missing'))
-          }
-          loaded = true
-          if (caption.delay) probe.delaySubtitles(caption.delay)
-          resolve()
-        },
-        false,
-        false,
-        caption.language,
-      )
-    })
+
+  /** Puts the film's subtitle on `ready`, only to compare the two. One that does
+   * not come leaves the file as ready as it was. */
+  private _caption(ready: SlowReady, caption?: Caption) {
+    if (!caption) {
+      ready.caption = undefined
+      return ready.probe.subtitles(undefined, () => undefined)
+    }
+    if (!comparisonsAllowed()) return
+    ready.caption = caption
+    ready.probe.subtitles(
+      caption.url,
+      (ok, reason = 'subtitle_missing') => {
+        if (ready.caption !== caption) return
+        if (ok) {
+          if (caption.delay) ready.probe.delaySubtitles(caption.delay)
+        } else this._of.files().trouble('subtitle', { reason })
+      },
+      false,
+      false,
+      caption.language,
+    )
   }
+
   private _speaks({ film, audio }: Found, voice: string) {
     const heard = film ? film.voices.language() : audio
     return !heard || speaks([heard], voice)
@@ -518,6 +827,8 @@ export class SlowSource {
   async next(cancel: AbortController): Promise<Found | NoSource> {
     const later = this._later.shift()
     if (later) return later
+    const going = await this._goingFile(cancel)
+    if (going) return going
     for (;;) {
       const next = await this._of.files().next(cancel)
       if (cancel.signal.aborted) return next
@@ -527,6 +838,32 @@ export class SlowSource {
       this._later = [...this._above, next]
       this._above = []
       return this._later.shift()!
+    }
+  }
+  /** The file whose link was already asked for. */
+  private async _goingFile(cancel: AbortController) {
+    const link = this.takeLink()
+    if (!link) return undefined
+    const { detail } = link
+    const fixed = this._of.fixed?.()
+    if (
+      this._slow.passes(detail) ||
+      this._failed.has(detail.fileId!) ||
+      this._of.blocked.excludes(detail) ||
+      (fixed && detail.resolution !== fixed)
+    )
+      return void link.leave()
+    const leave = () => link.leave()
+    cancel.signal.addEventListener('abort', leave, { once: true })
+    try {
+      const file = await link.found
+      this._taken.add(detail.fileId!)
+      return file
+    } catch (error) {
+      if (!cancel.signal.aborted) this._reject(detail, error, false)
+      return undefined
+    } finally {
+      cancel.signal.removeEventListener('abort', leave)
     }
   }
   /** Whether `file` has no turn now. One above the quality waits for later. */
