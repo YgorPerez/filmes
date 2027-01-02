@@ -5554,15 +5554,6 @@ function useSource(
           const film = live()
           const read = props.readAlignment
           const originals = from.originalAudio ?? listed.current.originalAudio
-          if (
-            !film ||
-            !read ||
-            !wanted ||
-            !speaks(originals, wanted) ||
-            film.dataset.styledLanguage ||
-            !handoffVoice(film, wanted, originals, audioHint(from))
-          )
-            return
           const detail = detailOf(found)
           if (
             !detail ||
@@ -5590,6 +5581,15 @@ function useSource(
             )
           )
             return
+          if (
+            !film ||
+            !read ||
+            !wanted ||
+            !speaks(originals, wanted) ||
+            film.dataset.styledLanguage ||
+            !handoffVoice(film, wanted, originals, audioHint(from))
+          )
+            return 'unprovable'
           applyDelay(video.textTracks, delayFor(found))
           return {
             film,

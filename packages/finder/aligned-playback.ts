@@ -58,6 +58,8 @@ export function alignedPlayback(
   let promoted = false
   const frames: (number | undefined)[] = []
   let evidence: (PreviewEvidence | null)[] = []
+  /** Without what the film in play says, nothing tells against the other file. */
+  let filmSaid = false
   const elements = [film, video]
   const selected = (element: HTMLVideoElement) => {
     if (track) return track(element)
@@ -69,7 +71,7 @@ export function alignedPlayback(
   const tracks = elements.map(selected)
   const timer = setTimeout(() => {
     // This pair ran out of time to present a common frame.
-    mismatch = true
+    mismatch = filmSaid
     stop()
   }, 2500)
   work.signal.addEventListener('abort', () => {
@@ -132,7 +134,11 @@ export function alignedPlayback(
       rejected = true
       stop()
     }),
-    read(film, at, work.signal),
+    read(film, at, work.signal).then((said) => {
+      filmSaid = said !== null
+      if (!filmSaid) stop()
+      return said
+    }),
     read(video, at, work.signal).catch(() => {
       if (!work.signal.aborted) console.warn('alignment_candidate_unreadable')
       return null
@@ -168,7 +174,7 @@ export function alignedPlayback(
       if (film !== current.film || original !== current.original) return false
       if (mismatch) return 'mismatch'
       if (work.signal.aborted) return false
-      if (film.currentTime - start > 2) return 'mismatch'
+      if (film.currentTime - start > 2) return filmSaid && 'mismatch'
       const [atMs, other] = frames
       if (
         Math.abs(film.currentTime - video.currentTime) <= 0.001 &&

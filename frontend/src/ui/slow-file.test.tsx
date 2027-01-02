@@ -9,6 +9,14 @@ import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import {
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacket,
+  EncodedVideoPacketSource,
+  MkvOutputFormat,
+  Output,
+} from 'mediabunny'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import controls from '../../../packages/finder/alignment-golden.json'
 import arrivals from '../../../packages/finder/slow-arrival-golden.json'
@@ -1502,6 +1510,234 @@ it('keeps risk recovery but skips optional upgrades on an unknown network', asyn
   await film.runs(40)
   expect(expected()).not.toContain('a')
   expect(film.file()).toBe('c')
+})
+
+/** What the browser has to read a comparison, all but what `connection` says. */
+function readsComparisons(connection: object) {
+  vi.stubGlobal('navigator', { deviceMemory: 8, connection })
+  for (const api of ['VideoDecoder', 'AudioDecoder', 'OffscreenCanvas'])
+    vi.stubGlobal(api, class {})
+}
+
+/** A Matroska file with one picture and one voice, as most releases are:
+ * without the edition, or without what says that the voice is the original. */
+async function untagged(lacks: 'edition' | 'original') {
+  const target = new BufferTarget()
+  const output = new Output({ format: new MkvOutputFormat(), target })
+  const picture = new EncodedVideoPacketSource('vp8')
+  const voice = new EncodedAudioPacketSource('opus')
+  output.addVideoTrack(picture)
+  output.addAudioTrack(voice, {
+    languageCode: 'por',
+    disposition: { original: lacks !== 'original' },
+  })
+  if (lacks !== 'edition') output.setMetadataTags({ raw: { EDITION: 'one' } })
+  await output.start()
+  await picture.add(new EncodedPacket(new Uint8Array(8), 'key', 0, 1), {
+    decoderConfig: { codec: 'vp8', codedWidth: 128, codedHeight: 96 },
+  })
+  await voice.add(new EncodedPacket(new Uint8Array(8), 'key', 0, 1), {
+    decoderConfig: { codec: 'opus', numberOfChannels: 2, sampleRate: 48_000 },
+  })
+  await output.finalize()
+  return new Uint8Array(target.buffer!)
+}
+
+/** The film's links answer with the bytes of `media`. */
+function servesRanges(media: Uint8Array) {
+  const server = fetch
+  vi.stubGlobal('fetch', async (to: string | Request, init?: RequestInit) => {
+    const url = to instanceof Request ? to.url : to
+    if (!url.startsWith('https://link.example/')) return server(url, init)
+    const range = new Headers(init?.headers).get('range') ?? 'bytes=0-'
+    const [from, to_] = range.slice(6).split('-')
+    const end = Math.min(Number(to_ || Infinity), media.length - 1)
+    return new Response(media.slice(Number(from), end + 1) as BodyInit, {
+      status: 206,
+      headers: {
+        'content-range': `bytes ${from}-${end}/${media.length}`,
+        'content-length': String(end + 1 - Number(from)),
+      },
+    })
+  })
+}
+
+/** The elements say what they read, as the real reader asks. */
+function addressed(reel: Reel, letter: string) {
+  const { video } = reel
+  Object.defineProperty(video, 'currentSrc', {
+    value: 'https://link.example/' + letter,
+  })
+  reel.paused = letter !== 'a'
+  video.play = async () => void (reel.paused = false)
+  video.pause = () => void (reel.paused = true)
+}
+
+/** Plays until the film of a slow file gave way. Gives the seconds of film it
+ * lost, and checks that only one of the two is ever heard. */
+async function untilItGivesWay(session: Awaited<ReturnType<typeof playing>>) {
+  const first = session.reel()
+  const began = first.at
+  let looks = 0
+  let copy: Reel | undefined
+  while (session.file() === 'a' && looks < 200) {
+    copy = session.candidate() ?? copy
+    await session.runs(0.5)
+    looks++
+    if (session.file() !== 'a') break
+    expect(first.video.muted).toBe(false)
+    // One that opens is only paused: what compares it turns its sound off.
+    expect(!copy || copy.paused || copy.video.muted).toBe(true)
+  }
+  const stood = looks / 2 - (first.at - began)
+  // The page shows the one that plays now.
+  await session.runs(0.5)
+  return { stood, copy: copy!, first }
+}
+
+it.each([
+  ['a computer that does not say its network', 'network'],
+  ['a file that names no edition', 'edition'],
+  ['a file that does not say which voice is the original', 'original'],
+  ['a film in a dub', 'dub'],
+] as const)(
+  'with %s the ready copy waits silent for the actual stop',
+  async (_, lacks) => {
+    const compare = vi
+      .spyOn(props, 'readAlignment')
+      .mockImplementation(readAlignment)
+    props.readAlignment!.allowed = readAlignment.allowed
+    readsComparisons(lacks === 'network' ? {} : { type: 'wifi' })
+    const media = await untagged(lacks === 'original' ? 'original' : 'edition')
+    servesRanges(media)
+    // The page gets it from the server: that takes none of the film's time.
+    await import('./decode-alignment')
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    if (lacks === 'dub') originalAudio = ['en']
+    const session = await playing(
+      0.5,
+      20,
+      false,
+      undefined,
+      addressed,
+      false,
+      'pt-BR',
+    )
+    await session.runs(20)
+    expect(session.file()).toBe('a')
+    expect(session.beside()).toBe('c')
+    expect(session.candidate()!.video.muted).toBe(true)
+    expect(session.candidate()!.paused).toBe(true)
+    // Only a comparison that may be made reads the files again, and once.
+    const compares = ['edition', 'original'].includes(lacks)
+    expect(compare).toHaveBeenCalledTimes(compares ? 2 : 0)
+    const { stood, copy, first } = await untilItGivesWay(session)
+    expect(session.file()).toBe('c')
+    expect(session.reel()).toBe(copy)
+    expect(copy.video.muted).toBe(false)
+    expect(first.end - first.at).toBeLessThan(0.1)
+    expect(stood).toBeLessThanOrEqual(1)
+    expect(expected()).toEqual(['c'])
+    expect(slowSteps()).not.toContain('kept')
+    await session.runs(5)
+    expect(session.reel().at).toBeGreaterThan(first.at + 3)
+  },
+)
+
+it('a ready copy outlasts the minute that a search has', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  const session = await playing(0.9, 8, false, undefined, addressed)
+  const began = session.reel().at
+  const { stood, first } = await untilItGivesWay(session)
+  expect(first.at - began).toBeGreaterThan(75)
+  expect(session.file()).toBe('c')
+  expect(stood).toBeLessThanOrEqual(1.5)
+  expect(expected()).toEqual(['c'])
+})
+
+it('a copy that waits for the stop reads only what the film will need', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  const session = await playing()
+  session.rates.c = 6
+  let most = 0
+  while (session.file() === 'a' && session.reel().at < 100) {
+    await session.runs(0.5)
+    const copy = session.candidate()
+    if (copy) most = Math.max(most, copy.end - session.reel().end)
+  }
+  expect(session.file()).toBe('c')
+  // Twice what it starts with, and the last half second of a fast host.
+  expect(most).toBeLessThanOrEqual(8 + 3)
+})
+
+it('lets go of the waiting copy once the film recovers, and finds it again', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  const session = await playing(0.5, 20, false, undefined, addressed)
+  await session.runs(20)
+  expect(session.beside()).toBe('c')
+  session.reel().rate = 2
+  await session.runs(14)
+  expect(session.beside()).toBeUndefined()
+  expect(session.file()).toBe('a')
+  session.reel().rate = 0.5
+  const { stood } = await untilItGivesWay(session)
+  expect(session.file()).toBe('c')
+  expect(stood).toBeLessThanOrEqual(1)
+  expect(expected()).toEqual(['c', 'c'])
+})
+
+it('a waiting copy whose voice turned into a dub never plays', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  originalAudio = ['en']
+  files = [
+    file(1, 'a', 1080, ['en']),
+    file(2, 'b', 720, ['en']),
+    file(3, 'd', 720, ['pt-BR']),
+    file(4, 'c', 720, ['en']),
+  ]
+  const session = await playing(0.5, 20, false, undefined, addressed)
+  await session.runs(20)
+  const waits = session.candidate()!
+  expect(session.beside()).toBe('b')
+  Object.assign(waits.video, {
+    audioTracks: Object.assign(new EventTarget(), {
+      0: { language: 'pt-BR', enabled: true },
+      length: 1,
+    }),
+  })
+  await untilItGivesWay(session)
+  expect(session.file()).toBe('c')
+  expect(waits.heard).toBe(0)
+  expect(expected()).not.toContain('d')
+})
+
+it('a stop that leaves a sliver of film in the buffer is a stop', async () => {
+  vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
+  props.readAlignment!.allowed = readAlignment.allowed
+  readsComparisons({})
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  const session = await playing()
+  await session.runs(20)
+  const film = session.reel()
+  // A decoder stops before the last frames that it holds.
+  film.end = film.at + 0.08
+  film.rate = 0
+  film.paused = false
+  const { at } = film
+  film.goes = () => void (film.at = at)
+  await session.runs(1.5)
+  expect(session.file()).toBe('c')
 })
 
 it('retries the same descent on a second drain after Wi-Fi returns', async () => {

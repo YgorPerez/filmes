@@ -306,7 +306,7 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
-          if (restore) return
+          if (restore) return this._slow.restoreFailed(performance.now())
           this._slow.keeps(playingOf(film))
           const { availability } = this._of.files()
           if (availability)

@@ -893,6 +893,32 @@ test('a TV browser restores the previous quality after sustained headroom', asyn
   expect(film.reel().at).toBeCloseTo(96, 0)
 })
 
+test('a quality that stays slow is tried again less and less often', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 0.5
+  const opened: number[] = []
+  let last = reels.a
+  for (let look = 0; look < 600; look++) {
+    await film.runs(0.5)
+    if (reels.a !== last) opened.push(look / 2)
+    last = reels.a
+  }
+  expect(film.on()).toBe('c')
+  const waits = opened.slice(1).map((at, i) => at - opened[i]!)
+  expect(opened.length).toBeGreaterThan(1)
+  expect(opened.length).toBeLessThanOrEqual(7)
+  // The same steps as on the site, up to the longest one.
+  expect(waits[1]!).toBeGreaterThan(waits[0]!)
+  expect(waits.at(-1)!).toBeGreaterThanOrEqual(waits[1]!)
+  rates.a = 2
+  await film.runs(80)
+  expect(film.on()).toBe('a')
+})
+
 test('a fixed TV quality never borrows a lower link', async () => {
   const film = {
     detail: file(1, 'a', 1080),

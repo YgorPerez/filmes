@@ -274,6 +274,8 @@ type Trial<F, S> = {
   began: number
   opens: number
   alignment?: ReturnType<typeof alignedPlayback>
+  /** Whether its sound was off before a comparison turned it off. */
+  muted?: boolean
   pace: CandidatePace
   opened?: S
   element?: HTMLVideoElement
@@ -281,6 +283,10 @@ type Trial<F, S> = {
   from: number
   /** It holds too little from where the film is. */
   lacks?: boolean
+  /** It is ready and nothing can prove the same scene: silent and paused until
+   * the film really stops. `compared`: the film's own file gave no evidence,
+   * and would give none again. */
+  standby?: { compared: boolean; rests: boolean }
 }
 
 export type SlowChangeOf<F extends SourceDetail, S> = {
@@ -313,12 +319,20 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   failed: (file: F, error: unknown, early: boolean) => boolean
   /** Recheck the prepared stream immediately before either transfer. */
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
-  alignment?: (opened: S, video: HTMLVideoElement) => Alignment | undefined
-  /** Two dry observations with lost playback time can trigger normal recovery. */
+  /** What to compare before a change with the film in play. `unprovable`: the
+   * film in play cannot be compared with any file, so a ready one waits for the
+   * actual stop. None when `opened` itself may not take its place. */
+  alignment?: (
+    opened: S,
+    video: HTMLVideoElement,
+  ) => Alignment | 'unprovable' | undefined
+  /** Dry observations in a row with lost playback time can trigger normal recovery:
+   * it takes the ready file by `lose`. */
   stalled?: () => void
   won: (opened: S, began: number) => void
-  /** Neither a network change nor an inconclusive alignment exhausts the list. */
-  interrupted?: (reason: 'network' | 'alignment') => void
+  /** None of these exhausts the list. `recovered`: the film arrives well again,
+   * and the file that waited for its stop is let go. */
+  interrupted?: (reason: 'network' | 'alignment' | 'recovered') => void
   /** None keeps up: the film stays on its file. */
   over: () => void
 }
@@ -335,6 +349,9 @@ type Link<F> = {
 
 /** A place this far behind the film is brought to it. */
 const BEHIND_MS = 4000
+/** A player that stops may keep its last frames: with less than this ahead, one
+ * that stands has nothing left to play. */
+const DRY_MS = 250
 
 export class SlowChange<F extends SourceDetail, S> {
   private readonly of: SlowChangeOf<F, S>
@@ -363,6 +380,9 @@ export class SlowChange<F extends SourceDetail, S> {
   /** The last look: when it was, and at what. */
   private now: number
   private film?: FilmLook
+  /** Whether it had nothing to play then, and the film lost since it has. */
+  private wasDry = false
+  private lost = 0
   private readonly comparison = new FilmPace(WINDOW_MS)
   private readonly disconnect?: () => void
 
@@ -413,8 +433,8 @@ export class SlowChange<F extends SourceDetail, S> {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
     }
-    // An alignment preview has already started its own clock. Never reuse
-    // that element as a paused recovery source, even between observations.
+    // A preview in the middle of its alignment runs on its own clock. Never
+    // reuse that element as a recovery source. One on standby stopped it.
     if (trial.alignment) {
       this.cancel()
       return { length, discarded: trial.file }
@@ -434,8 +454,10 @@ export class SlowChange<F extends SourceDetail, S> {
     this.dropLinks()
     // One with its picture stays open: it is what plays next.
     if (!trial.opened) trial.stop.abort()
-    else if (trial.element && this.first.waits)
+    else if (trial.element && (this.first.waits || trial.standby)) {
       holdReading(trial.element, false)
+      if (trial.muted !== undefined) trial.element.muted = trial.muted
+    }
     return {
       length,
       file: trial.file,
@@ -461,15 +483,15 @@ export class SlowChange<F extends SourceDetail, S> {
       if (!this.comparison.surplus(now, film.speed))
         this.dropLinks((link) => link === this.ahead)
     }
-    const dry = stands && film.held === 0
-    // An empty range alone can be transient. Require the clock to have
-    // lost at least half a normal observation interval while dry.
-    const stalled =
-      dry &&
-      this.time.stands &&
-      this.film?.held === 0 &&
-      (now - this.now) * film.speed - (film.at - this.film.at) >=
-        250 * film.speed
+    const dry = stands && film.held < DRY_MS
+    // An empty range alone can be transient. Require the clock to have lost
+    // at least half a normal observation interval while dry: at once, or a
+    // little at each look when the film still trickles in.
+    if (dry && this.wasDry && this.film)
+      this.lost += (now - this.now) * film.speed - (film.at - this.film.at)
+    else this.lost = 0
+    this.wasDry = dry
+    const stalled = dry && this.lost >= 250 * film.speed
     this.now = now
     this.film = film
     this.first.look(
@@ -480,8 +502,8 @@ export class SlowChange<F extends SourceDetail, S> {
       this.trial && this.mayRead(this.trial),
     )
     this.time.look(now, film, stands)
-    if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
+    if (now - this.began >= LIMIT_MS && !trial?.standby) return this.goDown()
     if (!trial) return this.waits === undefined ? this.tryNext() : this.wait()
     if (trial.alignment?.rejected)
       return this.passOver(
@@ -492,6 +514,12 @@ export class SlowChange<F extends SourceDetail, S> {
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
       return this.passOver(trial, new WrongLength())
+    if (trial.element && trial.standby)
+      return this.standBy(trial, trial.element, trial.standby, {
+        film,
+        dry,
+        stalled,
+      })
     if (
       trial.element &&
       (trial.alignment || this.keepsUp(now, trial, trial.element, film))
@@ -502,7 +530,7 @@ export class SlowChange<F extends SourceDetail, S> {
         if (!stalled) return
         if (trial.alignment) return this.mismatch(trial)
         if (!this.of.alignment(trial.opened!, trial.element))
-          return this.end('alignment')
+          return this.ineligible(trial)
         return this.of.stalled?.()
       }
       return this.promoteTrial(trial, trial.element, film.at)
@@ -517,7 +545,8 @@ export class SlowChange<F extends SourceDetail, S> {
   /** Whether it reads on beside a film with little held: held back, one with no
    * verdict gets none, and one that arrives well but holds too little from where
    * the film is never has enough (#5886). */
-  private mayRead({ pace, lacks }: Trial<F, S>) {
+  private mayRead({ pace, lacks, standby }: Trial<F, S>) {
+    if (standby) return false
     return pace.needsProof || (Boolean(lacks) && pace.fast)
   }
 
@@ -719,6 +748,63 @@ export class SlowChange<F extends SourceDetail, S> {
     this.waits = undefined
   }
 
+  /** What this file turned out to be may not take the place, and another may. */
+  private ineligible(trial: Trial<F, S>) {
+    return this.of.restoring ? this.end('alignment') : this.mismatch(trial)
+  }
+
+  /** The change cannot be proved with the film in play. An upgrade waits for a
+   * later comparison. Below a slow film the ready file is its recovery. */
+  private unprovable(
+    trial: Trial<F, S>,
+    video: HTMLVideoElement,
+    compared: boolean,
+  ) {
+    if (this.of.restoring) return this.end('alignment')
+    trial.alignment?.stop()
+    trial.alignment = undefined
+    trial.muted ??= video.muted
+    video.muted = true
+    trial.standby ??= { compared, rests: false }
+    trial.standby.compared ||= compared
+    this.dropLinks()
+  }
+
+  /** The ready file keeps enough for when the film stops, and reads no more
+   * than that: the network is the film's. */
+  private standBy(
+    trial: Trial<F, S>,
+    video: HTMLVideoElement,
+    standby: NonNullable<Trial<F, S>['standby']>,
+    { film, dry, stalled }: { film: FilmLook; dry: boolean; stalled: boolean },
+  ) {
+    const { at, held, speed } = film
+    this.comparison.look(this.now, at + held)
+    // Another would be there in time if the film were to fall behind again.
+    if (held >= OPENS_MS * speed && this.comparison.surplus(this.now, speed))
+      return this.end('recovered')
+    if (video.seeking) return
+    const until = heldTo(video)
+    const spare = until - (at + held)
+    standby.rests = spare >= (standby.rests ? 1 : 2) * ENOUGH_MS
+    const waits = standby.rests || this.first.waits
+    holdReading(video, waits)
+    const behind = at - video.currentTime * 1000
+    // The film went past what it holds, or the browser reads no further from
+    // where the file stands.
+    if (until <= at || (!waits && behind > BEHIND_MS && readingRests(video))) {
+      if (behind > 0) video.currentTime = at / 1000
+      return
+    }
+    const error = this.refusal(trial, video, at)
+    // It may only lack film for now: the next look asks again.
+    if (error instanceof TooLate) return
+    if (error) return this.passOver(trial, error)
+    if (stalled) return this.of.stalled?.()
+    // What was missing may be there now, as a film that held too little.
+    if (!dry && !standby.compared) this.promoteTrial(trial, video, at)
+  }
+
   private promoteTrial(
     trial: Trial<F, S>,
     video: HTMLVideoElement,
@@ -729,17 +815,20 @@ export class SlowChange<F extends SourceDetail, S> {
     if (error) return this.passOver(trial, error)
     if (this.of.alignment) {
       const source = this.of.alignment(trial.opened!, video)
-      if (!source) return this.end('alignment')
+      if (!source) return this.ineligible(trial)
       if (
+        source === 'unprovable' ||
         !source.film.requestVideoFrameCallback ||
         source.read.allowed?.(source.film, at) === false
       )
-        return this.end('alignment')
+        return this.unprovable(trial, video, false)
       if (
         !video.requestVideoFrameCallback ||
         source.read.allowed?.(video, at) === false
       )
         return this.mismatch(trial)
+      trial.standby = undefined
+      trial.muted ??= video.muted
       if (!trial.alignment) {
         trial.alignment = alignedPlayback(
           source,
@@ -768,7 +857,7 @@ export class SlowChange<F extends SourceDetail, S> {
       const aligned = trial.alignment.promote(source)
       if (aligned === undefined) return
       if (aligned === 'mismatch') return this.mismatch(trial)
-      if (!aligned) return this.end('alignment')
+      if (!aligned) return this.unprovable(trial, video, true)
     }
     this.finish()
     this.dropLinks()
@@ -921,14 +1010,15 @@ export class SlowChange<F extends SourceDetail, S> {
       this.of.lastTrial?.set(file.resolution, file.fileId)
   }
 
-  private end(reason?: 'network' | 'alignment') {
+  private end(reason?: 'network' | 'alignment' | 'recovered') {
     if (this.done) return
     if (reason !== 'network' && this.trial) this.rememberTrial(this.trial.file)
     this.cancel()
     // A later drain has a different alignment window. Upgrades already
     // retry through their own backoff and sustained headroom checks.
     if (this.of.interrupted) {
-      if (reason === 'network') return this.of.interrupted(reason)
+      if (reason === 'network' || reason === 'recovered')
+        return this.of.interrupted(reason)
       if (
         !this.of.restoring &&
         (reason === 'alignment' || this.mismatches.size)
