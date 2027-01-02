@@ -23,6 +23,18 @@ vi.mock('#/content/owner', async (original) => ({
 vi.mock('#/content/site-origin', () => ({
   siteOrigin: async () => 'https://finder.example',
 }))
+// Only the server function: what the page does with its answer is the real one.
+vi.mock('@tanstack/react-start', async (original) => ({
+  ...(await original<object>()),
+  createServerFn: () => ({
+    handler: () => async () => 'of-this-login',
+    validator: () => ({ handler: () => async () => null }),
+    middleware: () => ({
+      handler: () => async () => null,
+      validator: () => ({ handler: () => async () => null }),
+    }),
+  }),
+}))
 
 // `/entrar` has no scripts of its own, and the picker there needs them.
 it.each(['/voce', '/entrar'])(
@@ -57,5 +69,7 @@ it.each(['/voce', '/entrar'])(
     expect(html).toContain('action="/auth/logout"')
     expect(html).not.toContain('a page of hers')
     expect(html).not.toContain('data-profile')
+    // Who picks another face still has starts of this login to send.
+    expect(html).toContain('data-access="of-this-login"')
   },
 )
