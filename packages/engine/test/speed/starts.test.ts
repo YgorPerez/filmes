@@ -157,7 +157,7 @@ test('one time closes less of the starts that told a lot', async () => {
 
 test('the rows keep the order the starts ended in, and are gone after 30 days', async () => {
   const f = useFixture()
-  await keep(f, { id: 'z', report: 'old' })
+  await keep(f, { id: 'z', report: 'old' }, T, '2026-10-22')
   await close(f, T + QUIET, '2026-10-22')
   await keep(f, { id: 'y', report: 'second' }, T + 10)
   await keep(f, { id: 'x', report: 'third' }, T + 20)
@@ -514,3 +514,77 @@ test.each([
     }
   },
 )
+
+// Received at 23:59 UTC on the 14th, so quiet on the 15th.
+test.each([
+  ['real', 'the first sweep', '2026-11-21'],
+  ['controlled', 'the first sweep', '2026-11-21'],
+  ['real', 'normal judgment', '2026-11-15'],
+  ['controlled', 'normal judgment', '2026-11-15'],
+])(
+  'a pending v3 %s Cast without a timeline keeps its receipt day through %s',
+  async (sample, by, day) => {
+    const { f, db, id, vars } = await upgradeCast(
+      useFixture(),
+      sample,
+      'pending',
+    )
+    vars.FILMES_HOJE = day
+    const castJudge = () => ({ ...judge([]), mode: 'cast', sample })
+    const swept = by === 'the first sweep'
+    try {
+      const total = [
+        {
+          day: '2026-11-14',
+          mode: 'cast',
+          sample,
+          verdict: swept ? 'inconclusive' : 'missed',
+        },
+      ]
+      // Any access sweeps first, so there is nothing left to close then.
+      expect(await f.ok(closePlaybackStarts(castJudge, quietAt), vars)).toBe(
+        swept ? 0 : 1,
+      )
+      expect(await f.ok(playbackStarts, vars)).toMatchObject(total)
+      expect(db.prepare('SELECT * FROM open_starts').all()).toEqual([])
+      const late = { ...vars, FILMES_HOJE: '2026-11-21' }
+      const receiver = told({
+        id,
+        part: 'receiver',
+        timeline: snapshot('2026-11-15'),
+      })
+      expect(
+        await f.ok(keepPlaybackStart(receiver, quietAt, 4, castJudge), late),
+      ).toBe(true)
+      expect(await f.ok(closePlaybackStarts(castJudge, quietAt), late)).toBe(0)
+      const control = sample === 'controlled'
+      expect(await f.ok(playbackTimelineByCode(id, !control), late)).toEqual([])
+      expect(
+        await f.ok(playbackTimelineByCode(id, control), late),
+      ).toMatchObject([{ part: 'receiver' }])
+      const on = (date: string) =>
+        f.ok(playbackStarts, { ...vars, FILMES_HOJE: date })
+      const kept = await on('2026-12-13')
+      expect(kept).toHaveLength(1)
+      expect(kept).toMatchObject(total)
+      expect(await on('2026-12-14')).toEqual([])
+    } finally {
+      db.close()
+    }
+  },
+)
+
+test('a start told without a timeline expires and is counted by its receipt day', async () => {
+  const f = useFixture()
+  const days = async (today: string) =>
+    (await f.ok(playbackStarts, { FILMES_HOJE: today })).map(({ day }) => day)
+  await keep(f, { id: 'a' }, T, '2026-11-14')
+  await close(f, T + QUIET, '2026-11-15')
+  expect(await days('2026-11-15')).toEqual(['2026-11-14'])
+  await keep(f, { id: 'never-judged' }, T, '2026-11-14')
+  // Told again later, which does not renew it.
+  await keep(f, { id: 'never-judged', events: 2 }, T, '2026-11-16')
+  expect(await days('2026-11-21')).toEqual(['2026-11-14', '2026-11-14'])
+  expect(onDisk(f)).not.toContain('never-judged')
+  expect(await days('2026-12-14')).toEqual([])
+})

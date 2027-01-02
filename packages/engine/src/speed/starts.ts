@@ -49,7 +49,7 @@ export interface KeptStart extends ClosedStart {
 function prepareForExpiry(
   db: DatabaseSync,
   id: string,
-  occurrence: string | null,
+  occurrence: string,
   judge: (reports: readonly string[]) => ClosedStart,
 ) {
   // Both halves must expire together from the pending judgment. Their
@@ -61,17 +61,13 @@ function prepareForExpiry(
     .all(id)
   const first = parts[0]?.['day']
   const day =
-    typeof first === 'string' && (!occurrence || first < occurrence)
-      ? first
-      : occurrence
-  if (day) {
-    const provisional = judge(parts.map((p) => String(p['report'])))
-    db.prepare('UPDATE open_starts SET day=?, provisional=? WHERE id=?').run(
-      day,
-      JSON.stringify(provisional),
-      id,
-    )
-  }
+    typeof first === 'string' && first < occurrence ? first : occurrence
+  const provisional = judge(parts.map((p) => String(p['report'])))
+  db.prepare('UPDATE open_starts SET day=?, provisional=? WHERE id=?').run(
+    day,
+    JSON.stringify(provisional),
+    id,
+  )
 }
 
 /** Keeps what was told of a start until `quietAt`, or until more is told. One
@@ -85,11 +81,12 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
 ) {
   const { today: local } = yield* Run
   return yield* withSpeeds(local, (db, today) => {
-    const occurrence = timeline?.day ?? null
+    // Without an occurrence day the first receipt is the only available
+    // upper bound. An earlier day already kept wins over it.
+    const occurrence = timeline?.day ?? today
     if (
-      occurrence &&
-      (occurrence > today ||
-        Date.parse(today) - Date.parse(occurrence) >= 7 * 86400000)
+      occurrence > today ||
+      Date.parse(today) - Date.parse(occurrence) >= 7 * 86400000
     )
       return 'expired' as const
     const digest = part === 'whole' ? null : castDigest(id)
@@ -109,8 +106,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       open: number
     }
     if (!closed && !known && !waits && open >= most) return false
-    // Even legacy Cast halves without detail need a marker. Without an
-    // occurrence day the first receipt is the only available upper bound.
+    // Even legacy Cast halves without detail need a marker.
     // A late control must label both parts even after judgment.
     const marker =
       digest === null
@@ -121,13 +117,9 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       ON CONFLICT(digest) DO UPDATE SET
         day=min(day,excluded.day), control=max(control,excluded.control)
       RETURNING control`)
-            .get(
-              digest,
-              occurrence ?? today,
-              Number(timeline?.control ?? false),
-            )
+            .get(digest, occurrence, Number(timeline?.control ?? false))
     if (timeline) {
-      const { day = today, mode, sample, control, ordinal, entries } = timeline
+      const { mode, sample, control, ordinal, entries } = timeline
       const controlled = Number(control || marker?.['control'] === 1)
       // Offline delivery never resets the clock. A control on either Cast
       // device labels the entire play, even when reports arrive out of order.
@@ -142,7 +134,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         mode,
         sample,
         controlled,
-        day,
+        occurrence,
         ordinal,
         entries,
       )

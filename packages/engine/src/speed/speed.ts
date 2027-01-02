@@ -121,6 +121,32 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
       SELECT cast_digest(id),day,1 FROM closed_starts c
       WHERE length(replace(id,'-',''))=32 AND id NOT GLOB '*[^0-9a-f-]*'
         AND NOT EXISTS (SELECT 1 FROM playback_timelines t WHERE t.id=c.id);`,
+    // The other v3 starts without a timeline are as old as that receipt.
+    // Without a day they never expire, and closing would date them anew.
+    // The same fallback verdict counts them if the first sweep is late.
+    `WITH told AS (
+      SELECT id, quiet_at,
+        CASE WHEN part='whole' THEN body ->> 'mode' ELSE 'cast' END AS mode,
+        coalesce(body ->> 'sample','controlled') AS sample
+      FROM (SELECT *, CASE WHEN json_valid(report) THEN report END AS body
+        FROM open_starts WHERE day IS NULL)
+    ), pending AS (
+      SELECT id, date(min(quiet_at)/1000-300,'unixepoch') AS day,
+        min(mode) AS mode,
+        CASE
+          WHEN count(DISTINCT sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))=1
+            THEN min(sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))
+          WHEN max(sample NOT IN ('real','own-copy')) THEN 'controlled'
+          WHEN max(sample='own-copy') THEN 'own-copy'
+          ELSE 'real' END AS sample
+      FROM told GROUP BY id
+    )
+    UPDATE open_starts SET day=pending.day,
+      provisional=CASE WHEN pending.mode IS NOT NULL THEN json_object(
+        'mode',pending.mode,'sample',pending.sample,
+        'verdict','inconclusive','reason','unmeasured',
+        'cancelled',0,'retries',0,'stages',json('{}')) END
+    FROM pending WHERE pending.id=open_starts.id`,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
