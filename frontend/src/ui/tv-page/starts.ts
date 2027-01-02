@@ -1,3 +1,4 @@
+import { deviceStorage, tellCuts } from '@filmes/finder/pending-starts'
 import { playbackCodes } from '@filmes/finder/playback-code'
 import {
   playbackStarts,
@@ -21,6 +22,13 @@ export const tvStarts = (
   profile?: () => string | undefined,
 ): PlaybackStarts => {
   const { rememberCode } = playbackCodes(true)
+  const told = async (body: object) =>
+    isTold((await ask('desfecho', body))?.status)
+  const outbox = startOutbox('tv', (start) => told({ start }))
+  // What waited went first.
+  void outbox.resumed.then(() =>
+    tellCuts(['tv'], (_, body) => told(body), deviceStorage()),
+  )
   return playbackStarts(
     (sample) => ({
       id: rememberCode(startId(), profile?.() ?? ''),
@@ -29,9 +37,7 @@ export const tvStarts = (
       sample: navigator.webdriver ? 'controlled' : sample,
       events: [],
     }),
-    startOutbox('tv', async (start) =>
-      isTold((await ask('desfecho', { start }))?.status),
-    ),
+    outbox,
   )
 }
 

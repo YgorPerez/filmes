@@ -5,6 +5,11 @@ import { playbackClock } from '../../test/playback-clock'
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { forgetFiles } from '@filmes/finder/forget-links'
+import { startsOf } from '@filmes/finder/pending-starts'
+import {
+  pageLocks,
+  realLocks,
+} from '../../../packages/finder/page-locks.fixture'
 import { latestCode } from '@filmes/finder/playback-code'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
@@ -73,6 +78,7 @@ afterEach(() => {
   cleanup()
   Reflect.deleteProperty(navigator, 'webdriver')
   Reflect.deleteProperty(document, 'hidden')
+  realLocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -1007,6 +1013,50 @@ it.each([false, true])(
     ])
   },
 )
+
+const marks = () =>
+  Object.keys(localStorage).filter((key) => key.endsWith('.open'))
+
+it.each(['she leaves', 'the page goes to the Back cache', 'the film ends'])(
+  'a play is marked as open, also paused, until %s',
+  async (how) => {
+    document.documentElement.dataset.access = 'conta-1'
+    startsOf(film.person, localStorage, false)
+    pageLocks()().open()
+    const { play, show, run, leave, video } = open()
+    await play()
+    await show()
+    const [id] = told.keys()
+    expect(marks()).toEqual([expect.stringContaining(id!)])
+    await run(12_000)
+    await act(async () => video.pause())
+    await pass(120_000)
+    expect(marks()).toHaveLength(1)
+    if (how === 'she leaves') await leave()
+    else if (how === 'the film ends')
+      await act(async () => void video.dispatchEvent(new Event('ended')))
+    else await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    expect(marks()).toEqual([])
+    const entries = told.get(id!)?.timeline?.entries
+    expect(['left', 'ended']).toContain(entries?.at(-1)?.type)
+  },
+)
+
+it('a paused film goes on reporting, well within what the server waits', async () => {
+  const { play, show, run, video } = open()
+  await play()
+  await show()
+  await run(70_000)
+  await act(async () => video.pause())
+  await pass(20_000)
+  const last = () => [...told.values()][0]?.timeline?.entries.at(-1)?.order ?? 0
+  // The server calls it silent after five minutes.
+  for (let i = 0; i < 5; i++) {
+    const before = last()
+    await pass(120_000)
+    expect(last()).toBeGreaterThan(before)
+  }
+})
 
 it('a player already open at sign-out cannot store a later play', async () => {
   const old = open()

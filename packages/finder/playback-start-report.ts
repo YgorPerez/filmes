@@ -25,7 +25,7 @@ import { notMeasured } from './playback-start-guard.ts'
 import { playbackTimeline } from './playback-timeline.ts'
 import { startOutbox } from './playback-start-outbox.ts'
 import { MOST_TOLD } from './playback-start-validation.ts'
-import { pageAccess } from './pending-starts.ts'
+import { deviceStorage, pageAccess, tellSiteCuts } from './pending-starts.ts'
 import { PAGE_ACCESS, siteFetch } from './web-profile.ts'
 
 export { startOutbox, MOST_TOLD }
@@ -85,8 +85,12 @@ export type StartTeller = {
   report: () => StartReport
 }
 
-/** Gives `false`, or a promise of it, for a report worth sending again. */
-export type SendStart = (report: StartReport) => unknown
+/** Gives `false`, or a promise of it, for a report worth sending again. `open`,
+ * where the device can keep that a play has no end yet, gives how to say that it
+ * has one. */
+export type SendStart = ((report: StartReport) => unknown) & {
+  open?: (id: string) => () => void
+}
 
 /** Tells one start by `send`. `begun` has no events yet, or the ones another
  * page told. */
@@ -207,7 +211,7 @@ export function tellStart(
  * and never fails the film. */
 export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) => {
   const access = pageAccess()
-  return startOutbox(
+  const outbox = startOutbox(
     shared ? 'shared' : 'site',
     async (report: StartReport): Promise<boolean> => {
       const said = await siteFetch(`/api/${shared ? 'casa' : 'tv'}/desfecho`, {
@@ -228,4 +232,7 @@ export const sendWebStart = ({ shared = false }: { shared?: boolean } = {}) => {
       return isTold(typeof said === 'number' ? said : undefined)
     },
   )
+  // What waited went first.
+  void outbox.resumed.then(() => tellSiteCuts(deviceStorage()))
+  return outbox
 }

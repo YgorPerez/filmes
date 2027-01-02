@@ -41,6 +41,54 @@ export function pendingKeys(storage: PendingStore) {
   return keys
 }
 
+/** Beside the reports, so that whatever ends them ends it: a play of `id` has
+ * no end yet (#6328). */
+const MARK = '.open'
+export const isMark = (key: string) => key.endsWith(MARK)
+
+/** A page cannot see whether another one is alive, but the browser takes a lock
+ * from a page that dies, and only then. Old TVs have none: nothing is marked. */
+const pageLocks = () =>
+  measure(() => globalThis.navigator?.locks as LockManager | undefined)
+
+/** Marks the play `id` for as long as it has no end, with what `body` says once
+ * the browser gives the lock; the player waits for nothing. Gives how to say
+ * that it ended. A mark is there only while its lock is held, unless the page
+ * died. */
+export function markOpen(
+  scope: StartScope,
+  id: string,
+  storage: PendingStore,
+  body: () => string | undefined,
+) {
+  const key = PENDING + scope + '.' + id + MARK
+  let ended = false
+  let release = () => {}
+  measure(() => {
+    pageLocks()
+      ?.request(key, () => {
+        const text = ended ? undefined : body()
+        if (!text) return
+        storage.setItem(key, text)
+        return new Promise<void>((done) => (release = done))
+      })
+      .catch(notMeasured)
+  })
+  return () => {
+    if (ended) return
+    ended = true
+    measure(() => storage.removeItem(key))
+    release()
+  }
+}
+
+/** `tell`, once no page has the play of the mark `key`. */
+async function whenDead(key: string, tell: () => Promise<void>) {
+  await pageLocks()?.request(key, { ifAvailable: true }, (lock) =>
+    lock ? tell() : undefined,
+  )
+}
+
 /** A value is when it was kept, on the site whose it is (`Player`), then the
  * report. The browser lists its keys in no order of ours. What an older tab
  * kept has no time, and counts as older. */
@@ -89,7 +137,9 @@ export function expireStarts(storage: PendingStore | undefined, now = utcDay) {
 }
 
 type Left = { key: string; scope: StartScope; body: string }
-type Post = (scope: StartScope, start: unknown) => Promise<boolean>
+/** What the server takes: a report, or that a play was cut off. */
+export type StartMessageBody = { start: unknown } | { cut: { id: string } }
+type Post = (scope: StartScope, body: StartMessageBody) => Promise<boolean>
 
 /** What waits in `scopes`, the newest first. */
 function leftIn(scopes: readonly StartScope[], storage: PendingStore) {
@@ -102,7 +152,8 @@ function leftIn(scopes: readonly StartScope[], storage: PendingStore) {
   return left.sort((a, b) => keptAt(b.body) - keptAt(a.body))
 }
 
-/** One try of each, all at once, for a second at most. */
+/** One try of each, all at once, for a second at most. That a play was cut off
+ * goes after its report, and not without it. */
 async function tryOnce(
   left: readonly Left[],
   post: Post,
@@ -110,17 +161,26 @@ async function tryOnce(
 ) {
   if (!left.length) return
   let timer: ReturnType<typeof setTimeout> | undefined
+  const unsent = new Set<string | undefined>()
+  async function send(one: Left, message: StartMessageBody) {
+    if (!current(reportIn(one.body), utcDay())) return
+    if (!(await post(one.scope, message))) return
+    unsent.delete(playOf(one.key))
+    told?.(one)
+  }
+  const each = (kind: readonly Left[], tell: (one: Left) => Promise<void>) =>
+    Promise.all(kind.map((one) => tell(one).catch(notMeasured)))
+  const reports = left.filter(({ key }) => !isMark(key))
+  for (const { key } of reports) unsent.add(playOf(key))
+  const marks = left.filter(({ key }) => isMark(key))
   await Promise.race([
-    Promise.all(
-      left.map(async (one) => {
-        try {
-          const report = reportIn(one.body)
-          if (current(report, utcDay()) && (await post(one.scope, report)))
-            told?.(one)
-        } catch (error) {
-          notMeasured(error)
-        }
-      }),
+    each(reports, async (one) => send(one, { start: reportIn(one.body) })).then(
+      () =>
+        each(marks, async (one) => {
+          const id = playOf(one.key)
+          if (id && !unsent.has(id))
+            await whenDead(one.key, () => send(one, { cut: { id } }))
+        }),
     ),
     new Promise<void>((resolve) => {
       timer = setTimeout(() => {
@@ -130,6 +190,38 @@ async function tryOnce(
     }),
   ])
   clearTimeout(timer)
+}
+
+const playOf = (key: string) => key.split('.')[3]
+/** What was told leaves the device, unless a player still open said more. */
+const dropFrom =
+  (storage: PendingStore) =>
+  ({ key, body }: Left) =>
+    measure(() => {
+      if (storage.getItem(key) === body) storage.removeItem(key)
+    })
+
+/** As a page opens: tells of the plays `player` left in pages that died. One
+ * whose report still waits here is for the next time. */
+export async function tellCuts(
+  scopes: readonly StartScope[],
+  post: Post,
+  storage: PendingStore | undefined,
+  player: Player = '',
+) {
+  if (!storage) return
+  const cut = measure(() => {
+    const waiting = new Set(
+      pendingKeys(storage)
+        .filter((key) => !isMark(key))
+        .map(playOf),
+    )
+    return leftIn(scopes, storage).filter(
+      ({ key, body }) =>
+        isMark(key) && playerIn(body) === player && !waiting.has(playOf(key)),
+    )
+  })
+  await tryOnce(cut ?? [], post, dropFrom(storage))
 }
 
 /** A login that ended: nothing of it stays. */
@@ -186,8 +278,8 @@ export function replaced(player: Player, storage: PendingStore | undefined) {
  * (`casa`), whose access is the same in every profile. */
 function sitePost(player: Player, casa = false): Post {
   let room = KEEPALIVE_ROOM
-  return async (scope, start) => {
-    const body = JSON.stringify({ start })
+  return async (scope, message) => {
+    const body = JSON.stringify(message)
     room -= body.length
     const { ok, status } = await fetch(
       `/api/${casa || scope === 'shared' ? 'casa' : 'tv'}/desfecho`,
@@ -214,6 +306,10 @@ const leftBy = (player: Player | undefined, storage: PendingStore) =>
     ? leftIn(SITE, storage).filter(({ body }) => playerIn(body) === player)
     : []
 
+/** The same of whoever this page opened, by her. */
+export const tellSiteCuts = async (storage: PendingStore | undefined) =>
+  here && tellCuts(SITE, sitePost(here), storage, here)
+
 /** Signing out of the site, whose browser has either login: nothing stays,
  * whatever the network says. Who signs out gets one try of each, and the page
  * waits for it a second at most. */
@@ -235,12 +331,7 @@ export async function tellStartsBefore(
   const player = storage && measure(() => playerNow(storage))
   if (!player || personOf(player) === next) return
   const left = measure(() => leftBy(player, storage)) ?? []
-  await tryOnce(left, sitePost(player), ({ key, body }) =>
-    measure(() => {
-      // A player still open may have said more since.
-      if (storage.getItem(key) === body) storage.removeItem(key)
-    }),
-  )
+  await tryOnce(left, sitePost(player), dropFrom(storage))
 }
 
 /** `person`'s profile is open: nothing stays but what she played in this
@@ -267,5 +358,6 @@ export function startsOf(
     if (before) void tryOnce(last, sitePost(before, true))
     if (player) storage.setItem(PLAYER, player)
     else storage.removeItem(PLAYER)
+    void tellSiteCuts(storage)
   })
 }

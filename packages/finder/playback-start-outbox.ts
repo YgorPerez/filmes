@@ -3,8 +3,10 @@ import { measure, notMeasured } from './playback-start-guard.ts'
 import {
   current,
   deviceStorage,
+  isMark,
   isSite,
   keptAt,
+  markOpen,
   PENDING,
   PENDING_BEFORE,
   pendingKeys,
@@ -47,6 +49,7 @@ export function startOutbox(
   function waiting(store: PendingStore) {
     const reports: Pending[] = []
     for (const key of pendingKeys(store)) {
+      if (isMark(key)) continue
       const body = store.getItem(key)
       const report: unknown =
         body && body.length <= LONGEST && measure(() => reportIn(body))
@@ -60,15 +63,25 @@ export function startOutbox(
     }
     return reports
   }
+  const signed = (kept: object) =>
+    `${Date.now()}${player ? '|' + player : ''}${JSON.stringify(kept)}`
+  /** The play `id` began here; gives how to say that it ended. */
+  function open(id: string) {
+    if (!storage || player === undefined || !login.kept) return () => {}
+    return markOpen(scope, id, storage, () =>
+      over() ? undefined : signed({ timeline: { day: today() } }),
+    )
+  }
   function keep(report: StartReport) {
     if (!storage || player === undefined || !login.kept || over()) return
     if (!isReport(report) || !current(report, today())) return
     return measure(() => {
       const key = keyOf(report)
-      const body =
-        Date.now() + (player && '|' + player) + JSON.stringify(report)
+      const body = signed(report)
       if (body.length > LONGEST) return
-      const pending = pendingKeys(storage).filter((other) => other !== key)
+      const pending = pendingKeys(storage).filter(
+        (other) => other !== key && !isMark(other),
+      )
       if (pending.length >= 16) {
         const age = new Map(
           pending.map((other) => [other, keptAt(storage.getItem(other))]),
@@ -140,5 +153,5 @@ export function startOutbox(
     return entry ? deliver(entry) : post(report)
   }
   const resumed = storage ? drain() : Promise.resolve()
-  return Object.assign(send, { keep, drain, resumed })
+  return Object.assign(send, { keep, open, drain, resumed })
 }

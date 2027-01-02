@@ -189,6 +189,12 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         id,
       )
     }
+    // The sender of a Cast stops as the TV takes over: its silence says nothing.
+    if (timeline && timeline.ordinal > 0 && part !== 'sender')
+      db.prepare(
+        `INSERT INTO live_plays VALUES (?, ?, ?)
+         ON CONFLICT DO UPDATE SET quiet_at=max(quiet_at,excluded.quiet_at)`,
+      ).run(id, occurrence, quietAt)
     if (closed || (known && !waits)) {
       if (digest !== null && marker?.['control'] === 1)
         becameControl(db, digest, timeline?.sample)
@@ -240,6 +246,7 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
 ) {
   const { today: local } = yield* Run
   return yield* withSpeeds(local, (db, today) => {
+    db.prepare('DELETE FROM live_plays WHERE quiet_at <= ?').run(now)
     const quiet = db
       .prepare(
         `SELECT id, min(day) AS day FROM open_starts
@@ -377,7 +384,8 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
     db
       .prepare(`SELECT part,mode,sample,entries,
       EXISTS (SELECT 1 FROM cut_plays AS cut
-        WHERE cut.id=playback_timelines.id AND part='whole' AND cut.ordinal=playback_timelines.ordinal) AS cut
+        WHERE cut.id=playback_timelines.id AND part='whole' AND cut.ordinal=playback_timelines.ordinal) AS cut,
+      EXISTS (SELECT 1 FROM live_plays WHERE live_plays.id=playback_timelines.id) AS live
     FROM playback_timelines
     WHERE id=? AND control=? AND ordinal>0
       AND day > date(?, '-7 days') AND day <= ? ORDER BY part DESC`)
@@ -387,15 +395,21 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
           String(row['entries']),
         ) as readonly Observation[]
         const part = String(row['part'])
+        const missing = missingObservations(entries, part, parts.length === 1)
+        const cutOff = row['cut'] === 1
         return {
           part,
           mode: String(row['mode']),
           sample: String(row['sample']),
           entries,
           gaps: missingIntervals(entries),
-          missing: missingObservations(entries, part, parts.length === 1),
+          missing,
           // Without it a play with no end may still be open.
-          cutOff: row['cut'] === 1,
+          cutOff,
+          // Its player is expected to report each minute, also paused. That it
+          // stopped proves no cut: it may be asleep, frozen or offline.
+          silent:
+            !cutOff && row['live'] !== 1 && missing.includes('termination'),
         }
       }),
   )

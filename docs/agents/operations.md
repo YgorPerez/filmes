@@ -185,7 +185,7 @@ Um início entra na conta uns 5 minutos depois do último relatório dele. O som
 
 Operações, em “Diagnóstico da reprodução”, faz as mesmas duas perguntas no navegador: a linha do tempo por código e os totais. As duas telas chamam `playbackReport` e recebem a mesma resposta (#6271).
 
-Na linha do tempo, `missing` com `termination` quer dizer que ninguém contou o fim. `cutOff` verdadeiro diz por quê: o app Android fechou sem registrá-lo, e ninguém sabe a hora (#6308). Falso, a reprodução pode estar aberta, o app pode não ter sido aberto de novo ou ser antigo, ou quem tocou foi o site, a página da TV ou o Chromecast, que não avisam (#6328).
+Na linha do tempo, `missing` com `termination` quer dizer que ninguém contou o fim. `cutOff` verdadeiro diz por quê: o app Android, a aba do site ou a página da TV fechou sem registrá-lo, e ninguém sabe a hora (#6308). Falso, olhe `silent` (#6328). Verdadeiro, o player parou de mandar relatórios há uns 5 minutos ou mais: pode ter sido interrompido, estar suspenso ou estar sem rede. Falso, ele mandou um há pouco. O Chromecast e o navegador de uma TV antiga só chegam a `silent`, e quem fechou de repente e não abriu de novo também.
 
 `node frontend/scripts/site-login.ts cohorts lasting [--mode <modo>] [--version <código>] [--route <rota>] [--opening start|resume|reopen] [--controls]` compara versões, rotas e Aberturas de qualquer máquina com login de administrador. Os valores aceitos estão em `packages/finder/playback-start.ts`, e a versão é o `code` de `app-version.json`. Ao ler a resposta:
 

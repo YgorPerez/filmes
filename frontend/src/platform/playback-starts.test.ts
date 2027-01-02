@@ -472,6 +472,7 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
       gaps: [{ from: 4, to: 6 }],
       missing: ['firstByte', 'decoderReady', 'motion', 'sound', 'effective'],
       cutOff: false,
+      silent: false,
     },
   ])
   expect(await read('2026-11-26')).toEqual([])
@@ -627,6 +628,77 @@ test('a play whose end is known is never cut off', async () => {
   }
 })
 
+test('a play that went quiet is told apart from one that still reports, and goes on again', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const read = async () => (await fixture.ok(playbackTimelineByCode(ID)))[0]
+  await it.tell(played([OPEN]))
+  expect(await read()).toMatchObject({ silent: false, cutOff: false })
+  await closeStarts(it.engine, Date.now() + QUIET_MS - 1000)
+  expect(await read()).toMatchObject({ silent: false })
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  const quiet = await read()
+  // It proves no cut, and makes up no moment.
+  expect(quiet).toMatchObject({ silent: true, cutOff: false, entries: [OPEN] })
+  // A laptop that woke up, or a network that came back, after its start was judged.
+  await it.tell(played([OPEN, { type: 'pause', order: 2, at: 1000 }]))
+  expect(await read()).toMatchObject({ silent: false })
+  // What the browser's next opening proves says more.
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  await it.tell(CUT)
+  expect(await read()).toMatchObject({ silent: false, cutOff: true })
+})
+
+test('the same report again is news of the play, and judges nothing twice', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const read = async () => (await fixture.ok(playbackTimelineByCode(ID)))[0]
+  await it.tell(played([OPEN]))
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  expect(await read()).toMatchObject({ silent: true })
+  const judged = await fixture.ok(playbackStarts)
+  await it.tell(played([OPEN]))
+  expect(await read()).toMatchObject({ silent: false, entries: [OPEN] })
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  expect(await fixture.ok(playbackStarts)).toEqual(judged)
+})
+
+test('a play that ended is not silent, however long ago', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  await it.tell(played([OPEN, { type: 'left', order: 2, at: 5000 }]))
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toMatchObject([
+    { silent: false, cutOff: false },
+  ])
+})
+
+test('of a Cast only the TV is expected to go on reporting', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const read = () => fixture.ok(playbackTimelineByCode(ID))
+  const timeline = { day: '2026-11-20', entries: [OPEN] }
+  await it.tell(half('receiver', { events: [] }, { timeline }))
+  await closeStarts(it.engine, Date.now() + QUIET_MS)
+  // The phone still tells its half, which says nothing of the TV.
+  await it.tell(half('sender', { events: [STARTED] }, { timeline }))
+  expect(await read()).toMatchObject([
+    { part: 'sender', silent: false, cutOff: false },
+    { part: 'receiver', silent: true, cutOff: false },
+  ])
+})
+
+test('a browser in a Casa says that its play was cut off, with no title', async () => {
+  const fixture = useFixture()
+  const { engine } = personalPlayback(fixture)
+  const { casa } = await casaBrowser(engine)
+  await casa('desfecho', played([OPEN]))
+  expect((await casa('desfecho', CUT)).status).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toMatchObject([
+    { cutOff: true },
+  ])
+})
+
 test('a cut off play changes no row and goes with its timeline', async () => {
   const fixture = useFixture()
   const it = telling(fixture)
@@ -640,7 +712,8 @@ test('a cut off play changes no row and goes with its timeline', async () => {
     readOnly: true,
   })
   onTestFinished(() => db.close())
-  expect(db.prepare('SELECT * FROM cut_plays').all()).toEqual([])
+  for (const table of ['cut_plays', 'live_plays'])
+    expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
 })
 
 test('a cut off play the server does not have is acknowledged and not kept', async () => {

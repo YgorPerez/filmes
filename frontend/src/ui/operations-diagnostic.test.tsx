@@ -69,6 +69,7 @@ const part: PlaybackPart = {
   gaps: [{ from: 2, to: 4 }],
   missing: ['firstByte', 'motion', 'sound', 'termination'],
   cutOff: false,
+  silent: false,
 }
 const cohort = {
   asked: {},
@@ -118,12 +119,13 @@ test('a play shows what happened in order, what was lost and what nobody measure
 })
 
 test.each([
-  [true, /^Interrompida\./, 'sem registrar o fim'],
-  [false, /^Sem fim registrado\./, 'Pode estar aberta'],
+  [{ cutOff: true }, /^Interrompida\./, 'sem registrar o fim'],
+  [{ silent: true }, /^Parou de dar notícia\./, 'não prova'],
+  [{}, /^Sem fim registrado\./, 'pode estar aberta'],
 ])(
-  'a play with no end says what is known of it, cut off: %s',
-  async (cutOff, name, why) => {
-    ask.mockResolvedValue({ status: 200, parts: [{ ...part, cutOff }] })
+  'a play with no end says what is known of it: %j',
+  async (known, name, why) => {
+    ask.mockResolvedValue({ status: 200, parts: [{ ...part, ...known }] })
     typed()
     look()
     const told = await one().findByText(name)
@@ -137,7 +139,9 @@ test('a play whose end is known says nothing more of it', async () => {
   typed()
   look()
   await one().findByRole('table')
-  expect(one().queryByText(/^(Interrompida|Sem fim registrado)/)).toBeNull()
+  expect(
+    one().queryByText(/^(Interrompida|Parou de dar|Sem fim registrado)/),
+  ).toBeNull()
 })
 
 test('the two halves of a Cast stay apart, each with its own clock', async () => {

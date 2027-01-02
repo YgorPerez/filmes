@@ -504,6 +504,28 @@ it.each(['leave', 'refused'])('closes the pending question on %s', (how) => {
   )
 })
 
+it.each(['answers', 'leaves', 'refused'])(
+  'a question left open goes on reporting, and nothing new, until she %s',
+  async (how) => {
+    const { starts, begin, reports, run } = asked()
+    starts.asks()
+    const last = reports.at(-1)
+    for (let minute = 1; minute <= 10; minute++) {
+      const before = reports.length
+      await run(60_000)
+      expect(reports.length).toBe(before + 1)
+      expect(reports.at(-1)).toEqual(last)
+    }
+    if (how === 'answers') begin()
+    else if (how === 'leaves') starts.left()
+    else starts.fails('refused')
+    await run(20_000)
+    const sent = reports.length
+    await run(180_000)
+    expect(reports.length).toBe(sent)
+  },
+)
+
 it('never moves a cache control into real plays when she answers', () => {
   const sent: StartReport[] = []
   const starts = playbackStarts(
