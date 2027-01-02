@@ -174,6 +174,58 @@ test('a browser that refuses the database keeps the edit in the old place, and t
   await expect(page).toHaveURL(/\/entrar$/)
 })
 
+test('a transaction that the browser aborts is done again, and is no failure', async ({
+  page,
+}, info) => {
+  // Each project has its own writer.
+  const email = `davi-${info.project.name}@example.org`
+  await addOwner(`Davi ${info.project.name}`, email)
+  await loginAs(page, email)
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/falhas') && request.method() === 'POST')
+      reports.push(request.postData() ?? '')
+  })
+  // The browser's own abort, once for a reading and once for a write.
+  await page.addInitScript(() => {
+    const aborted: string[] = []
+    Object.assign(window, { aborted })
+    const transaction = Reflect.get(IDBDatabase.prototype, 'transaction') as (
+      this: IDBDatabase,
+      ...asked: unknown[]
+    ) => IDBTransaction
+    IDBDatabase.prototype.transaction = function (...asked) {
+      const tx = transaction.apply(this, asked)
+      if (this.name === 'finder-edits' && !aborted.includes(tx.mode)) {
+        aborted.push(tx.mode)
+        queueMicrotask(() => tx.abort())
+      }
+      return tx
+    }
+  })
+  await rateOffline(page)
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { aborted: string[] }).aborted,
+    ),
+  ).toEqual(['readonly', 'readwrite'])
+  // The database has the edit, and not the place for when it is refused.
+  expect.soft(await oldPlace(page)).toEqual([])
+
+  await page.context().setOffline(false)
+  await expect(page.getByText('Alterações sincronizadas.')).toBeVisible()
+  // The reports leave in order: once this one did, any before it did too.
+  await page.evaluate(() => {
+    const error = new RangeError('last')
+    error.stack = `RangeError: last\n    at f (${location.origin}/assets/last.js:1:1)`
+    dispatchEvent(new ErrorEvent('error', { error }))
+  })
+  await expect.poll(() => reports.join()).toContain('"range_error"')
+  expect(reports.filter((body) => body.includes('"edits_'))).toEqual([])
+  await page.reload()
+  await expect(page.getByText(RATED)).toBeVisible()
+})
+
 test('Sair asks about the Notas not saved, and leaves none behind', async ({
   page,
 }, info) => {

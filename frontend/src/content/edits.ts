@@ -2,7 +2,11 @@ import { openStorage } from '#/ui/open-storage'
 import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
-import { errorCode, reportFailure } from '@filmes/finder/failure-report'
+import {
+  errorCode,
+  isCancelled,
+  reportFailure,
+} from '@filmes/finder/failure-report'
 import { openEdits } from './edits-database'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -59,6 +63,17 @@ function refused(error: unknown) {
   reportFailure({ operation: 'page', code, film: undefined })
 }
 
+/** Runs `run` once more when the browser aborts it, as it does to what is under
+ * way when it closes the database under the page. Nothing of an aborted
+ * transaction was written, so the second run is the only one that counts; one
+ * aborted too is thrown, as any other refusal. */
+const againIfAborted = <T>(run: () => Promise<T>, renew?: () => void) =>
+  run().catch((error: unknown) => {
+    if (!isCancelled(error)) throw error
+    renew?.()
+    return run()
+  })
+
 /** A browser may leave the opening with no answer; she does not wait. */
 const OPEN_MS = 5000
 async function openInTime() {
@@ -70,7 +85,8 @@ async function openInTime() {
     )
   })
   try {
-    return await Promise.race([openEdits(() => (opening = undefined)), late])
+    const open = () => openEdits(() => (opening = undefined))
+    return await Promise.race([againIfAborted(open), late])
   } catch (error) {
     refused(error)
   } finally {
@@ -78,9 +94,26 @@ async function openInTime() {
   }
 }
 type Database = Awaited<ReturnType<typeof openEdits>>
-let opening: Promise<Database | undefined> | undefined
 /** Undefined where it is refused, for as long as the page is open. */
-const database = () => (opening ??= openInTime())
+let opening: Promise<Database | undefined> | undefined
+
+/** What `use` makes of the database, in one transaction; undefined where it is
+ * refused. Aborted, it runs again on another connection: the one it had may be
+ * closed before the browser says so. */
+function inDatabase<T>(use: (db: Database) => Promise<T>) {
+  let used: typeof opening
+  return againIfAborted(
+    async () => {
+      used = opening ??= openInTime()
+      const db = await used
+      return db && { value: await use(db) }
+    },
+    () => {
+      // Another call may have opened the new one already.
+      if (opening === used) opening = undefined
+    },
+  )
+}
 
 /** Every edit that waits, in either place. The old one is read first: an edit
  * on its way is then in one of them or in both, never in none. `unread`: the
@@ -88,13 +121,13 @@ const database = () => (opening ??= openInTime())
 async function held() {
   const older = olderEdits()
   const locked = olderLocked()
-  const db = await database()
-  if (!db) {
+  const read = await inDatabase((db) => db.read())
+  if (!read) {
     // With neither place, what waits is not known.
     storage()
     return { rows: [...older.values()], locked, unread: true }
   }
-  const kept = await db.read()
+  const kept = read.value
   for (const id of kept.moved) older.delete(id)
   for (const row of kept.rows) older.set(row.id, row)
   return {
@@ -116,9 +149,7 @@ async function adopt() {
   const older = olderEdits()
   const locked = olderLocked()
   if (!older.size && !locked) return
-  const db = await database()
-  if (!db) return
-  await db.adopt(older, locked)
+  if (!(await inDatabase((db) => db.adopt(older, locked)))) return
   forgetOlder(older.keys())
   if (locked) openStorage()?.removeItem(lockedKey)
 }
@@ -137,9 +168,7 @@ async function write(rows: Edit[], previous: Edit[]) {
     older.has(id),
   )
   try {
-    const db = await database()
-    if (db) {
-      await db.change(put, drop, moved)
+    if (await inDatabase((db) => db.change(put, drop, moved))) {
       forgetOlder(moved)
       return
     }
@@ -156,10 +185,9 @@ const queue = editQueue(async () => (await held()).rows, write)
 
 /** Whose edits wait for her to sign in again; undefined to let them go. */
 async function lockEdits(person?: string) {
-  const db = await database()
-  if (db) await db.lock(person)
-  else if (person) storage().setItem(lockedKey, person)
-  if (db || !person) openStorage()?.removeItem(lockedKey)
+  const done = await inDatabase((db) => db.lock(person))
+  if (!done && person) storage().setItem(lockedKey, person)
+  if (done || !person) openStorage()?.removeItem(lockedKey)
 }
 
 const waits = (rows: Edit[] | undefined, person?: string) =>
