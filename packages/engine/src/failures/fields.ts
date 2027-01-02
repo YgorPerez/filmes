@@ -268,6 +268,17 @@ const frame = shape({
   name: matching(/^[\w$]{1,60}$/),
 })
 
+const network = oneOf(['wifi', 'cellular', 'wired', 'unknown'])
+const openingNetwork = shape({
+  network,
+  connected: flag,
+  validated: flag,
+  metered: flag,
+  // Link estimate from the OS or browser, not a transfer measurement.
+  downKbps: upTo(100_000_000),
+  rttMs: upTo(60_000),
+})
+
 const report = shape({
   /** Who sends it; `server` is only the server itself. */
   client: oneOf(['site', 'phone', 'tv', 'server']),
@@ -427,7 +438,7 @@ const report = shape({
     kind: oneOf(['phone', 'tablet', 'tv', 'desktop']),
     /** The app's only (#2930): a browser does not know it. */
     model,
-    network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
+    network,
     browser: code,
     browserVersion: numbers,
     engine: oneOf(['blink', 'webkit', 'gecko']),
@@ -467,6 +478,11 @@ const report = shape({
     stall: oneOf(['stalled', 'recovered', 'unavailable']),
     cancelled: flag,
     retries: count,
+  }),
+  opening: shape({
+    before: openingNetwork,
+    after: openingNetwork,
+    steps: listOf(step, 8),
   }),
   steps: listOf(step, 40),
 })

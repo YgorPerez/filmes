@@ -117,6 +117,7 @@ type FailedPlay = {
   audio?: string
   /** `off` for no subtitle. */
   subtitle?: string
+  opening?: FailureReport['opening']
   playbackStart?: FailureReport['playbackStart']
   steps?: FailureStep[]
   stutter?: Stutter

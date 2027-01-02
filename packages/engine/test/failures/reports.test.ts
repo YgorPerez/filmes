@@ -50,6 +50,11 @@ const REPORT = {
     system: 'android',
     systemVersion: '16',
   },
+  opening: {
+    before: { network: 'wifi', validated: true, downKbps: 12000 },
+    after: { metered: false, rttMs: 90 },
+    steps: [{ step: 'start', ago: 41000, duration: 100 }],
+  },
   playbackStart: {
     id: 'd'.repeat(32),
     movingAudioMs: 3200,
@@ -116,6 +121,10 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
       watchers: [],
       report: {
         ...REPORT,
+        opening: {
+          ...REPORT.opening,
+          before: { ...REPORT.opening.before, ssid: 'private wifi', rttMs: -1 },
+        },
         playbackStart: {
           ...REPORT.playbackStart,
           dialogue: 'private words',

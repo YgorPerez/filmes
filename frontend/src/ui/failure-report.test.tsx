@@ -1046,10 +1046,15 @@ it('nothing her own file does becomes a step or a report', async () => {
 
 it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
   using _ = reporting()
+  const connection = { type: 'wifi', downlink: 12, rtt: 40, ssid: 'private' }
+  vi.stubGlobal('navigator', { ...navigator, connection })
   let now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   const { player } = open()
   await act(() => player().play(0))
+  for (let n = 0; n < 50; n++)
+    player().fileStart().note({ step: 'link_test', reason: 'readable' })
+  connection.downlink = 2
   now += 9_500
   await act(async () => player().recovered())
   // A second recovered() or leaving later does not emit again.
@@ -1058,9 +1063,22 @@ it('emits playback/slow_start once when first frame takes over 8 s, with took, f
   cleanup()
   await settled()
   expect(codes()).toEqual(['slow_start'])
+  expect((posted[0] as Sent).report.opening).toMatchObject({
+    steps: { length: 8 },
+  })
+  expect(JSON.stringify((posted[0] as Sent).report.opening)).not.toContain(
+    'ssid',
+  )
   expect((posted[0] as Sent).report).toMatchObject({
     operation: 'playback',
     code: 'slow_start',
+    opening: {
+      before: { network: 'wifi', downKbps: 12000, rttMs: 40 },
+      after: { network: 'wifi', downKbps: 2000, rttMs: 40 },
+      steps: expect.arrayContaining([
+        expect.objectContaining({ step: 'start' }),
+      ]),
+    },
     took: 9500,
     file: { id: 'a'.repeat(64), name: 'Mare.Baixa.a.1080p.mkv' },
   })
