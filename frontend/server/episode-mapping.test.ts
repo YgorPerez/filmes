@@ -1213,3 +1213,135 @@ test('Ordinary discovery filters distant conflicts before merging a pack', async
     expect(streams.flatMap((stream) => stream.addons)).toEqual(['valid'])
   }
 })
+
+const matchedNames = (season: number, names: string[]) =>
+  matchedFiles(
+    { ...chosen, season },
+    names.map((filename) => ({
+      hash: 'a'.repeat(40),
+      filename,
+      audio: ['ja'],
+      addons: ['offline'],
+    })),
+  ).map((s) => s.filename)
+
+test.each(
+  ['23.976', '59.94', '119.88', '143.856', '143.8561', '239.76'].flatMap(
+    (rate) => ['fps', ' FPS', '.fps', '_fps'].map((unit) => rate + unit),
+  ),
+)('The decimal rate %s is not an episode', (rate) => {
+  const name = (label: string) => 'Black Clover ' + label + ' ' + rate + '.mkv'
+  const right = [name('183'), name('S02E13 (183)')]
+  const former = name('S02E13 2018')
+  const wrong = [
+    name('182'),
+    name('S02E12 (183)'),
+    name('S02E13'),
+    name('S02E13 (182)'),
+    name('Final Declaration 119'),
+    name('Final Declaration 143'),
+  ]
+  expect(matchedNames(5, [...right, former, ...wrong])).toEqual(right)
+  expect(matchedNames(2, [...right, former, ...wrong])).toEqual([former])
+})
+
+test.each([
+  '182.24fps',
+  '182.976fps',
+  '119.24fps',
+  '119.8fps',
+  '143.60fps',
+  'E119.88fps',
+  'Ep 143.8561fps',
+  '143.856kbps',
+  '119.88 MB',
+])('The dotted number in %s may still be another episode', (field) => {
+  const name = 'Black Clover Final Declaration ' + field + '.mkv'
+  expect(matchedNames(5, [name])).toEqual([])
+})
+
+const seasonForms = [
+  (season: string, rest: string) => season + ' - ' + rest,
+  (season: string, rest: string) => (season + ' - ' + rest).replace(/ /g, '.'),
+  (season: string, rest: string) => (season + ' - ' + rest).replace(/ /g, '_'),
+  (season: string, rest: string) => season + '-' + rest,
+]
+
+test.each(seasonForms)(
+  'A dash after the season separates the episode, form %#',
+  (form) => {
+    const name = (season: string, rest: string) =>
+      'Black Clover ' + form(season, rest) + '.mkv'
+    const seasons = ['2nd Season', 'Season 2', 'Season 02', 'S2']
+    const right = seasons.flatMap((season) => [
+      name(season, '13 (183)'),
+      name(season, '13v2 [183] [1080p]'),
+      name(season, '13 - 183'),
+    ])
+    const former = seasons.map((season) => name(season, '13 (2018)'))
+    const wrong = [
+      ...seasons.flatMap((season) =>
+        ['12 (183)', '3 (183)', '13', '13 (182)'].map((rest) =>
+          name(season, rest),
+        ),
+      ),
+      ...['1st Season', '3rd Season', '13th Season', 'Season 1'].flatMap(
+        (season) => [name(season, '13 (183)'), name(season, '2 (183)')],
+      ),
+    ]
+    expect(matchedNames(5, [...right, ...former, ...wrong])).toEqual(right)
+    expect(matchedNames(2, [...right, ...former, ...wrong])).toEqual(former)
+  },
+)
+
+test.each([
+  '2nd Season - 13-14 (183)',
+  '2nd Season - 13~24 (183)',
+  '2nd Season - 13 to 24 (183)',
+  '2nd Season - 13 Episodes (183)',
+  '2nd Season - 13.5 (183)',
+  '2nd Season - 01-13 (183)',
+  '2nd Season 12 (183)',
+  '2nd Season [12] (183)',
+  '3rd Season 2nd Season - 13 (183)',
+  '2nd Season - 13 (183) Season 3',
+  'Season 2 - 12 Final Declaration',
+  'Season 2 - 12 Final Declaration 119.88fps',
+  'S2 12 (183) 143.8561fps',
+  '1st Season Final Declaration',
+])('%s does not name one episode of the second season', (suffix) => {
+  expect(matchedNames(5, ['Black Clover ' + suffix + '.mkv'])).toEqual([])
+})
+
+test.each([
+  'Season 2 - 13 Final Declaration',
+  'Season 2 - 183',
+  'Season 2 183 119.88fps',
+  'S2 10-bit 183',
+  'S2 1080p 183',
+  '2nd Season Final Declaration',
+])('%s still names the episode', (suffix) => {
+  const name = 'Black Clover ' + suffix + '.mkv'
+  expect(matchedNames(5, [name])).toEqual([name])
+})
+
+test('A season and a dash number the file that the air date confirms', () => {
+  const catalogEpisode = { episode: 'tt54016008', airDate: '2026-12-29' }
+  const name = (label: string) => 'Black Clover ' + label + '.mkv'
+  const right = name('2nd Season - 13 [2026-12-29]')
+  const streams = [
+    right,
+    name('2nd Season - 12 [2026-12-29]'),
+    name('2nd Season - 13 [2026-12-28]'),
+    name('2nd Season - 13 (183) 2026-12-28.24fps'),
+    name('S02E13.183.2026.12.28.700MB'),
+  ].map((filename) => ({
+    hash: 'a'.repeat(40),
+    filename,
+    audio: [],
+    addons: ['offline'],
+  }))
+  expect(
+    matchedFiles({ ...chosen, catalogEpisode }, streams).map((s) => s.filename),
+  ).toEqual([right])
+})

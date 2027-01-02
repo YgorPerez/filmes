@@ -49,6 +49,11 @@ function episodeTokens(name: string) {
   )
 }
 
+// 88fps and 8561fps are no rates, so the dot in 119.88fps and 143.8561fps
+// is decimal. In 182.24fps it can still separate an episode from its rate.
+const isDecimalRate = (field: string) =>
+  /^(?:119\.88|143\.8[56]|239\.76)\d*\D*fps$/.test(field)
+
 // `dotted` gets the 3 digits before a dotted rate, as in 183.192kbps.
 function releaseFields(
   name: string,
@@ -61,11 +66,12 @@ function releaseFields(
       // Bit depth is integral, so 183.10bit has two fields.
       .replace(/\b\d+\s*bits?\b/g, ' ')
       .replace(
-        /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
+        /(?<!\b20\d\d[ .-]\d\d[ .-])\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
         // A dot may separate fields or be a decimal point. Its left side
-        // can veto a match, but cannot establish either identity.
+        // can veto a match, but cannot establish either identity. The day
+        // of a date is no quantity: 2026-12-28.24fps keeps its date.
         (found: string, whole: string, fraction?: string) => {
-          if (!fraction?.startsWith('.')) return ' '
+          if (!fraction?.startsWith('.') || isDecimalRate(found)) return ' '
           ambiguous.push(whole)
           const isSize = /[kmg]i?b(?:its?)?$/.test(found)
           if (!isSize && whole.length === 3) dotted.push(whole)
@@ -78,10 +84,26 @@ function releaseFields(
   )
 }
 
+// "2nd Season - 13" and "Season 2 - 13" are S02E13. Only a number that ends
+// its field is proof: in 13~24, 13.5 and "13 Episodes" it can only veto, as
+// another season after "2nd Season" and as an episode after "Season 2".
+function numberedSeasons(fields: string) {
+  return fields
+    .replace(/\b(\d+)(?:st|nd|rd|th)[ .-]+season\b/g, 'season $1 season')
+    .replace(
+      /\bs(?:eason)?[ .]*(\d+)(?: season)?[ .]*-[ .]*(\d{1,2})(?=[ .]*(?:$|[-–—()[\]{}]|\d{3,4}(?!\d)|(?:mkv|mp4|webm|m4v|avi|mov|srt|ass)$))(?![^a-z0-9]*\d{1,2}(?!\d))/g,
+      's$1e$2',
+    )
+    .replace(
+      /\b(s(?:eason)?[ .]*\d+[ .#~–—-]+)(?=\d{1,2}(?!\d|[ .-]*bit))/g,
+      '$1e',
+    )
+}
+
 function words(name: string) {
   const ambiguous: string[] = []
   const dotted: string[] = []
-  const fields = releaseFields(name, ambiguous, dotted)
+  const fields = numberedSeasons(releaseFields(name, ambiguous, dotted))
   // Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
   // name without any code has only that number to say which episode it is.
   const coded = /\b(?:s\d+)?e\d+\b/.test(fields)
