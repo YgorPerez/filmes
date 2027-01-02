@@ -54,6 +54,81 @@ test.beforeEach(({ isMobile }, info) =>
 )
 
 test(
+  'Assistir filme keeps pan and pinch and opens once on tap',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Native touch gestures need a mobile viewport')
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const play = page.getByRole('button', {
+      name: 'Assistir filme',
+      exact: true,
+    })
+    await reactHydrated(play)
+    await expect(play).toHaveCSS('touch-action', 'manipulation')
+    const answer = await holdResolver(page)
+    let requests = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/tv/resolver')) requests++
+    })
+    const clicks = await play.evaluateHandle((button) => {
+      const count = { clicks: 0 }
+      button.addEventListener('click', () => {
+        count.clicks++
+      })
+      return count
+    })
+    const touch = await page.context().newCDPSession(page)
+    const gesture = async (steps: { x: number; y: number }[][]) => {
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: steps[0],
+      })
+      await expect(play).toBeVisible()
+      for (const touchPoints of steps.slice(1))
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints,
+        })
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+    }
+    const center = async () => {
+      await play.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const box = (await play.boundingBox())!
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    const from = await center()
+    const top = await page.evaluate(() => scrollY)
+    await gesture([0, 30, 60, 90].map((dy) => [{ x: from.x, y: from.y - dy }]))
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(top)
+    const { x, y } = await center()
+    await gesture(
+      [30, 50, 70, 90].map((dx) => [
+        { x: x - dx, y },
+        { x: x + dx, y },
+      ]),
+    )
+    await expect
+      .poll(() => page.evaluate(() => window.visualViewport!.scale))
+      .toBeGreaterThan(1)
+    expect((await clicks.jsonValue()).clicks).toBe(0)
+    expect(requests).toBe(0)
+    await touch.send('Emulation.resetPageScaleFactor')
+    await touch.detach()
+    await play.tap()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Procurando fonte' }),
+    ).toBeVisible()
+    expect((await clicks.jsonValue()).clicks).toBe(1)
+    await expect.poll(() => requests).toBe(1)
+    answer()
+  },
+)
+
+test(
   'show controls precede the fold and choosing leaves playback idle',
   { tag: '@layout' },
   async ({ page }, info) => {
@@ -79,6 +154,10 @@ test(
     await expect(
       page.getByRole('button', { name: 'Assistir T1E2' }),
     ).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Assistir T1E2' })).toHaveCSS(
+      'touch-action',
+      'auto',
+    )
     await choose.press('Enter')
     await expect(page.getByRole('region', { name: 'Temporadas' })).toBeFocused()
     await expect(page.locator('video')).toHaveCount(0)

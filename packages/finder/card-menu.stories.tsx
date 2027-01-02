@@ -207,6 +207,20 @@ async function held({ canvas, canvasElement }: Play) {
     throw new Error('The long press opened the title')
 }
 
+/** Her finger lands on the card and never on its picture, which may fail and
+ * leave under it: a phone loses the tap then (#4872). */
+function underFinger({ canvas }: Play) {
+  const card = canvas.getByLabelText(film.title)
+  const { left, top, width } = card.getBoundingClientRect()
+  // The room of the ⋯ over it lets the finger through on the phone only.
+  const touched = document
+    .elementsFromPoint(left + width / 2, top + width / 2)
+    .find((node) => card.contains(node))
+  const picture = card.querySelector('img')
+  if (!picture || touched === picture || !touched?.contains(picture))
+    throw new Error(`The finger lands on ${touched?.outerHTML.slice(0, 120)}`)
+}
+
 /** The form of a new Lista, in the place of the options (#2986). */
 async function listing(play: Play) {
   await open(play)
@@ -257,6 +271,12 @@ export const PhoneHeld = {
   ...phone,
   render: () => <Card onTv={false} />,
   play: held,
+}
+
+export const PhoneTouched = {
+  ...phone,
+  render: () => <Card onTv={false} />,
+  play: underFinger,
 }
 
 export const TVHeld = { ...tv, render: () => <Card onTv />, play: held }

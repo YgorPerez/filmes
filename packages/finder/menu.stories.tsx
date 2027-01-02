@@ -288,6 +288,9 @@ export const TVKeepsThePage = {
     piece('back')!.click()
     await until('Início', () => poster.checkVisibility())
     if (piece(card) !== poster) throw new Error('Início was drawn again')
+    // By this name the TV's window finds the page she is on (FinderHost.kt).
+    if (!poster.closest('[data-testid="shell-page"]'))
+      throw new Error('The window cannot tell which page she is on')
     await until('remote where it was', () => document.activeElement === poster)
     await until('end of the dissolve', () => !piece('leaving'))
     if (piece('back')) throw new Error('The page she left is still there')

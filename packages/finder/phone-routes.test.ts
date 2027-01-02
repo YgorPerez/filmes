@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PHONE_ROUTES } from './phone-routes.ts'
+import { listsMore, PHONE_ROUTES } from './phone-routes.ts'
 import timing from './player-timing.json' with { type: 'json' }
 import { phoneScreenPlan, planSeconds, regionBoxes } from './phone-screen.ts'
 
@@ -69,6 +69,10 @@ void test('no tap on Início lands on Continuar assistindo, whose cards play at 
       'id' in target && target.id === 'poster/1/',
       JSON.stringify(target),
     )
+  for (const [flow, { steps }] of Object.entries(PHONE_ROUTES))
+    for (const id of JSON.stringify(steps(APP)).match(/"id":"poster[^"]*"/g) ??
+      [])
+      assert.equal(id, '"id":"poster/1/"', flow)
 })
 
 void test('a page is moved to a rehearsed place by a wheel, never by a finger', () => {
@@ -159,4 +163,111 @@ void test('a route looks whether another app came to the front after every step 
     }
     assert.ok(looked, name)
   }
+})
+
+const control = (id: string, label: string, bounds: string) =>
+  `<node resource-id="${id}" package="${APP}" content-desc="${label}" enabled="true" clickable="true" selected="true" bounds="${bounds}" />`
+const home =
+  control('menu/explore', 'Explorar', '[216,2178][432,2321]') +
+  control('menu/you', 'Você', '[864,2178][1080,2321]') +
+  control('', 'Ana', '[939,2190][1005,2256]')
+const footer = control('grid/more', 'Mais resultados', '[44,1900][1036,2050]')
+const grid = (page: number, end = true, x = 44) =>
+  home +
+  control('', `Private ${page} (2024), 95 min`, `[${x},1200][344,1650]`) +
+  control('', `Secret ${page} (2025)`, '[360,1200][660,1650]') +
+  (end ? footer : '')
+const title = control('title-header', '', '[420,300][980,800]')
+const sample = 'TOTAL PSS: 321000\nNative Heap: 95000\nGraphics: 10000\n'
+
+function diagnostic(
+  screens: string[],
+  scripts: string[],
+  memory = sample,
+  restart = false,
+) {
+  let checks = 0
+  return listsMore(
+    APP,
+    'Ana',
+    (command, input) => {
+      if (command === 'pidof ' + APP) return restart && checks++ ? '200' : '100'
+      if (command === 'read') return screens.shift() ?? ''
+      assert.equal(command, 'play')
+      assert.ok(input)
+      scripts.push(input)
+      return (
+        (input.includes('dumpsys meminfo') ? memory : '') +
+        input
+          .split('\n')
+          .filter((line) => line.startsWith('mark '))
+          .join('\n') +
+        '\n'
+      )
+    },
+    'read',
+    'play',
+  )
+}
+
+void test('lists-more measures three distinct footers in the same process, only after a verified return', () => {
+  const scripts: string[] = []
+  const log = diagnostic(
+    [
+      home,
+      ...[1, 2, 3].flatMap((n) => [
+        grid(n, false),
+        grid(n),
+        title,
+        grid(n),
+        ...(n < 3 ? [grid(n)] : []),
+      ]),
+    ],
+    scripts,
+  )
+  const plan = scripts.join('')
+  assert.doesNotMatch(log + plan, /Private|Secret|Ana/)
+  assert.equal(plan.match(/force-stop/g)?.length, 1)
+  assert.equal(plan.match(/input mouse scroll/g)?.length, 3)
+  assert.equal(
+    plan.match(/more tap grid\/grid\/end\ndown 540 1975/g)?.length,
+    2,
+  )
+  assert.equal(plan.match(/open-title tap .*\ndown 194 1425/g)?.length, 3)
+  assert.equal(plan.match(/return key .*\nkey 4/g)?.length, 3)
+  assert.equal(log.match(/TOTAL PSS/g)?.length, 3)
+  assert.ok(planSeconds(plan) + 15 * 3 < 165)
+  assert.deepEqual(regionBoxes('grid'), [{ x: 165, y: 100, w: 263, h: 440 }])
+})
+
+void test('lists-more stops before another input on ambiguous, stale or missing evidence', () => {
+  const first = [home, grid(1), title, grid(1)]
+  for (const [screens, reason, touches] of [
+    [[home.replace('Ana', 'Bob')], /profile/, 0],
+    [[home, grid(1) + footer], /ambiguous/, 1],
+    [
+      [home, grid(1) + control('', 'Other', '[100,1300][330,1600]')],
+      /unsafe/,
+      1,
+    ],
+    [[home, grid(1), grid(1)], /did not open/, 2],
+    [[home, grid(1), title, grid(1, true, 54)], /position/, 3],
+    [[...first, grid(2)], /moved/, 3],
+    [[...first, grid(1), grid(1)], /repeated/, 4],
+  ] as const) {
+    const scripts: string[] = []
+    assert.throws(() => diagnostic([...screens], scripts), reason)
+    assert.equal(scripts.join('').match(/^(down|key) /gm)?.length ?? 0, touches)
+  }
+  assert.throws(() => diagnostic(first, [], 'TOTAL PSS: 10'), /incomplete/)
+  assert.throws(() => diagnostic([home], [], sample, true), /process changed/)
+})
+
+void test('lists-more bounds the search for a missing footer', () => {
+  const scripts: string[] = []
+  assert.throws(
+    () => diagnostic([home, ...Array<string>(4).fill(grid(1, false))], scripts),
+    /wheel limit/,
+  )
+  assert.equal(scripts.join('').match(/input mouse scroll/g)?.length, 3)
 })

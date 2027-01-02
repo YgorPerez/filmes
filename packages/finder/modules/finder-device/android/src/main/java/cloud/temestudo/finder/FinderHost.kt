@@ -23,6 +23,7 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 /**
  * What the app's own MainActivity and Application did before Expo generated them (#2754): the artwork cache, the
@@ -162,6 +163,14 @@ internal class RailFocus(
     private var pressing: View? = null
     /** Where the card was, from side to side, that she left for the button under its grid (#4878). */
     private var column: IntRange? = null
+    /** Where the remote was last on each page of the shell, the one kept for Back too. */
+    private val rests = WeakHashMap<View, WeakReference<View>>()
+    /** The control Back returned her to, and where she is since she left it. The JavaScript asks for the
+     * first again when it gets to it, some frames later: by then it would undo her arrow. */
+    private var landed: View? = null
+    private var onward: View? = null
+    /** An arrow went down, and the focus has not moved yet. */
+    private var arrow = false
     private val slide = RowSlide(root)
     private val gridScroll = GridScroll(root.context)
 
@@ -172,6 +181,7 @@ internal class RailFocus(
         root.viewTreeObserver.addOnPreDrawListener {
             gridScroll.frame()
             keepInMenu()
+            backOnHerPage()
             val current = root.findFocus()
             if (current != null && current !== last) moved(last, current)
             true
@@ -212,8 +222,29 @@ internal class RailFocus(
         if (pressing === item) item.isPressed = true
     }
 
+    /** The page of the shell `piece` is on (`Dissolve` in page-dissolve.tsx). */
+    private fun pageOf(piece: View) =
+        generateSequence(piece) { it.parent as? View }.firstOrNull { it.tag == PAGE || it.tag == LEAVING }
+
+    /** The remote is on the page that shows, before a frame or a key finds it on the one she left. The page Back
+     * shows again has it where she left it: the JavaScript says so only after all its work on the page, and an
+     * arrow until then was lost on the page that fades (#4877). */
+    private fun backOnHerPage() {
+        val current = root.findFocus() ?: return
+        if (current === landed && onward?.takeIf { it.isAttachedToWindow && it.isShown }?.requestFocus() == true) return
+        if (pageOf(current)?.tag != LEAVING) return
+        val (_, rest) = rests.entries.firstOrNull { (page, _) -> page.tag == PAGE && page.isShown } ?: return
+        val piece = rest.get()?.takeIf { it.isAttachedToWindow && it.isShown } ?: return
+        if (!piece.requestFocus()) return
+        landed = piece
+        onward = null
+    }
+
     private fun moved(previous: View?, current: View?) {
         if (taken(current)) return
+        if (current?.isClickable == true) pageOf(current)?.let { rests[it] = WeakReference(current) }
+        if (arrow || current !== landed) onward = current.takeIf { landed != null && it !== landed }
+        arrow = false
         if (current?.inMenu() != true) walked = null
         else if (walking && previous?.inMenu() == true) walked = current
         walking = false
@@ -244,6 +275,7 @@ internal class RailFocus(
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         keepInMenu()
+        backOnHerPage()
         val ok = event.keyCode in OK
         if (event.action != KeyEvent.ACTION_DOWN) {
             if (ok) {
@@ -259,6 +291,12 @@ internal class RailFocus(
         }
         walking = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_BACK) letGo()
+        arrow = event.keyCode in ARROWS
+        // From here on, what asks for that control is her own doing.
+        if (!arrow) {
+            landed = null
+            onward = null
+        }
         if (event.keyCode in ARROWS) {
             repeats = event.repeatCount > 0
             held = repeats || event.eventTime - arrowAt < REST_MS
@@ -359,6 +397,9 @@ internal class RailFocus(
         const val REST_MS = 250
         /** The first poster of Buscar (`TvSearch` in tv-search.tsx). */
         const val FIRST_RESULT = "search/first"
+        /** A page of the shell, and the one that fades (page-dissolve.tsx). */
+        const val PAGE = "shell-page"
+        const val LEAVING = "leaving"
         /** The posters of a page, and the button under them (`held-grid.tsx`). */
         const val GRID = "grid"
         const val MORE = "grid/more"

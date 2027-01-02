@@ -228,6 +228,23 @@ Em seguida, repetimos a comparação de memória na ordem A/B/B/A com os mesmos 
 
 Não se repetiu uma diferença sustentada de pelo menos 10 MiB nos dois pares nem um aumento relativo dessa ordem entre o primeiro e o sexto ciclo. O processo manteve uma atividade e o mesmo número de views em cada versão. A verificação do alvo consultou a árvore da interface entre as amostras, e os dados do app persistiram entre partidas. O teste não explica a diferença vista com as sondas nem mede sessões longas ou imagens pela rede.
 
+### Manter o tamanho da página de baixo (#4871, #6145)
+
+**Retiramos a mudança.** Em vez de esconder a página com `display: none`, H a deixava transparente, com o mesmo tamanho e sem receber toques ou foco do leitor de tela. Isso evitava refazer o layout ao voltar. O ganho se repetiu, mas a abertura de Reprodução ultrapassou o [limite de piora de 16,7 ms](https://github.com/YgorPerez/filmes/issues/4871#issuecomment-8260610205).
+
+No Redmi, o pedido 596 comparou a base A (`92b76ad50`) e H (`32085f812`) na ordem A H H A A H, com duas gravações da rota `pages` por rodada. Os 336 comandos responderam. Em cada par, a mediana do Voltar caiu, de 333,7 para 196,0 ms, de 332,5 para 190,6 ms e de 336,6 para 186,9 ms.
+
+Medianas em ms, da base para H, com 24 idas e voltas por versão em cada origem de Título e 18 em cada tela de ajustes.
+
+- Título pela prateleira abriu em 319,1 → 252,0 e voltou em 289,3 → 156,5.
+- Título por Explorar abriu em 351,3 → 232,5 e voltou em 357,6 → 201,8.
+- Ajustes abriu em 249,7 → 238,1 e voltou em 237,0 → 118,9.
+- Reprodução abriu em 482,7 → 525,2 e voltou em 561,6 → 550,6.
+
+Nas 84 aberturas por versão, o p95 da resposta subiu de 524,0 para 551,6 ms. Em Reprodução, a pior abertura (2.731,5 ms) e a pior volta (1.642,2 ms) ocorreram em sequência na mesma gravação de H. Com 18 voltas, o p95 é o máximo. A causa desse episódio segue em aberto. A piora da mediana de abertura de Reprodução por si só reprova H.
+
+O custo médio por quadro registrado subiu de 16,67 para 19,03 ms (+14,1%, limite de 10%). Dividimos a soma dos custos pelo total de quadros em cada versão. As voltas à prateleira contribuíram com 768 quadros em A e apenas 24 em H. A mediana da memória ao fim da rota caiu de 551.153 para 509.803 KiB. Conta e Sessão ficaram fora por falta de acesso no perfil de teste.
+
 ## Listas (#4439)
 
 **A lista começa a se mover em até 77 ms, mas abrir um título leva 236 ms e voltar, 238 ms (medianas).** Os 44 arrastos e lançamentos que moveram a lista responderam em até 100 ms. As 24 aberturas e voltas, não. O mesmo título abriu nas 12 vezes, e Voltar chegou à mesma altura da lista.

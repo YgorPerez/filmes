@@ -240,6 +240,75 @@ class RailFocusTest {
         assertEquals(listOf("menu/you", ""), told)
     }
 
+    /** Início kept unseen under the film's page, which has the remote; then Back, as React Native shows it. */
+    private inner class Return {
+        private fun page() = LinearLayout(activity).apply { tag = "shell-page"; root.addView(this) }
+        private fun LinearLayout.piece() = Button(activity).apply { isFocusableInTouchMode = true }.also(::addView)
+        private val home = page()
+        val above = home.piece()
+        val card = home.piece()
+        private val film = page()
+        val play = film.piece()
+
+        init {
+            assertTrue(card.requestFocus())
+            assertTrue(play.requestFocus())
+            home.visibility = View.INVISIBLE
+        }
+
+        fun shows() {
+            home.visibility = View.VISIBLE
+            film.tag = "leaving"
+            film.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            assertSame("Android leaves it on the film's page", play, root.findFocus())
+        }
+
+        fun up() {
+            key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
+            assertSame("the arrow finds the remote on Início", card, root.findFocus())
+            assertTrue(above.requestFocus())
+        }
+    }
+
+    @Test fun thePageBackShowsHasTheRemoteInItsFirstFrame() = Return().run {
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame("the page she is on keeps it", play, root.findFocus())
+        shows()
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(card, root.findFocus())
+    }
+
+    @Test fun anArrowRightAfterBackIsNotUndoneWhenTheJavaScriptAsksForTheCard() = Return().run {
+        shows()
+        up()
+        repeat(2) {
+            assertTrue(card.requestFocus())
+            root.viewTreeObserver.dispatchOnPreDraw()
+            assertSame(above, root.findFocus())
+        }
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(card.requestFocus())
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame("her own arrow goes back to it", card, root.findFocus())
+    }
+
+    @Test fun afterAnotherKeyThePageMayTakeTheRemoteToThatCardAgain() = Return().run {
+        shows()
+        up()
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(card.requestFocus())
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(card, root.findFocus())
+    }
+
+    @Test fun aNewPageTakesNoFocusFromHere() = Return().run {
+        val next = LinearLayout(activity).apply { tag = "shell-page"; root.addView(this) }
+        (play.parent as View).tag = "leaving"
+        next.addView(Button(activity).apply { isFocusableInTouchMode = true })
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(play, root.findFocus())
+    }
+
     private fun key(action: Int, code: Int) = rail.dispatchKeyEvent(KeyEvent(action, code))
 
     /** To what has the focus, as the window hands it on. */

@@ -447,7 +447,7 @@ Aparelho: Fire Stick AFTMM, Fire OS 6 (Android 7.1.2), 1920 × 1080 a 59,94 Hz. 
 | Busca                | limpar a busca                           |        2 |          0 | 492 / 506                   | 539 / 542           | aberta  |
 | Busca                | ir aos resultados                        |        2 |          0 | 66 / 76                     | 209 / 216           | aberta  |
 | Busca                | abrir um título                          |        2 |          0 | 445 / 628                   | 1.296 / 1.530       | aberta  |
-| Busca                | voltar                                   |        2 |          0 | 444 / 804                   | 2.322 / 2.346       | aberta  |
+| Busca                | voltar                                   |        2 |          0 | 444 / 804                   | 1.004 / 1.228       | aberta  |
 | Busca rápida         | digitar rápido                           |        4 |          0 | 222 / 566                   | 351 / 1.935         | aberta  |
 | Busca sem resultado  | andar no teclado                         |       17 |          2 | 58 / 73                     | 111 / 139           | parcial |
 | Busca sem resultado  | digitar uma letra                        |        3 |          0 | 221 / 228                   | 357 / 371           | aberta  |
@@ -456,7 +456,7 @@ Aparelho: Fire Stick AFTMM, Fire OS 6 (Android 7.1.2), 1920 × 1080 a 59,94 Hz. 
 | Busca e volta        | limpar a busca                           |        1 |          0 | 438 / 438                   | 438 / 438           | aberta  |
 | Busca e volta        | ir aos resultados                        |        3 |          0 | 45 / 64                     | 246 / 278           | aberta  |
 | Busca e volta        | abrir um título                          |        3 |          0 | 415 / 445                   | 682 / 1.446         | aberta  |
-| Busca e volta        | voltar                                   |        3 |          0 | 404 / 670                   | 2.272 / 2.272       | aberta  |
+| Busca e volta        | voltar                                   |        3 |          0 | 404 / 670                   | 1.020 / 2.272       | aberta  |
 | Ajustes              | andar nos ajustes                        |       15 |         14 | 66 / 69                     | 66 / 209            | parcial |
 | Ajustes              | abrir a página do aparelho               |        2 |          0 | 83 / 114                    | 481 / 483           | aberta  |
 | Ajustes              | escolher a qualidade                     |       12 |          0 | 92 / 102                    | 159 / 178           | aberta  |
@@ -471,6 +471,16 @@ Com menos de 20 amostras, o p95 é o pior caso ou quase.
 - **Busca e volta:** uma das quatro letras apagadas não teve primeira mudança reconhecida.
 - **Perturbação:** os primeiros 27 minutos (o primeiro menu, a série, os dois toques, a primeira lista e parte da primeira busca) não puderam ser conferidos no log do Stick.
 - **Ajustes:** a qualidade terminou em 4K, como estava antes.
+
+### O que mudou por último ao abrir e voltar
+
+O pedido 597 releu 45 trocas de página do pedido 592. Só a volta a Buscar passou na [regra definida antes da releitura](https://github.com/YgorPerez/filmes/issues/4877). Em quatro das cinco voltas, na metade da espera só as colunas 469 a 471 ainda mudavam mais de seis tons de cinza. Sem a barra e duas colunas de folga de cada lado, a mediana das cinco caiu de 2.271 para 1.020 ms. A tabela acima corrige só as duas linhas de volta a Buscar. É uma correção da medida na mesma gravação.
+
+- **Busca** teve respostas em 1.004 e 1.228 ms. **Busca e volta** teve 1.020 e 790 ms nas duas primeiras voltas. Na terceira, a coluna 193 também mudou. A releitura manteve os 2.272 ms originais nela, portanto o p95 é conservador.
+- **Menu e troca de destino** terminaram em geral com mudanças espalhadas pelo conteúdo. Na segunda passagem pelo menu, ao abrir Buscar, os últimos cinco quadrados ficaram na borda direita (x = 464, y de 30 a 94). Ainda havia mudanças fora da borda até 2.178 dos 2.395 ms. Um caso isolado não justifica descontar a barra ao abrir.
+- **Listas** terminou de abrir os títulos na metade direita, em cima. Ao carregar mais, mudaram os resultados até a parte de baixo. Na volta, mudaram quadrados espalhados pela lista. Numa das voltas, houve uma mudança tardia perto de 2,19 s depois de a maior parte parar por volta de 1,7 s.
+- **Busca e série** terminaram de abrir os títulos em áreas que variam de uma abertura para outra. **Ajustes** mudou em quase toda a largura ao abrir e voltar. Nos outros 40 comandos fora das cinco voltas a Buscar, ainda mudavam de 134 a 427 colunas na metade da espera.
+- **Voltar da série** deixou de 7 a 23 quadrados de 16 pixels de lado espalhados pela página mudando juntos entre 2.037 e 2.086 ms, com quase tudo pronto perto de 1,1 s. Sem cruzar com os quadros apresentados pelo app, não dá para separar uma atualização dele de um efeito da gravação nessa volta e na de Listas. Os tempos continuam na tabela.
 
 ### O que ficou sem medir
 
