@@ -76,6 +76,8 @@ type Props = {
   id: string
   code: string
   approval?: Approval
+  /** Brings it once it is to show, where the page did not wait for it. */
+  askApproval?: () => Promise<Approval | undefined>
   path?: string
   /** The part of the Casa she tapped (#2988): it opens after the code. */
   part?: string
@@ -171,6 +173,7 @@ export function Manage({
   id,
   code,
   approval,
+  askApproval,
   path,
   part,
   managers,
@@ -458,6 +461,7 @@ export function Manage({
     code,
     personal,
     approval,
+    ask: askApproval,
     openPage,
     authorized: () => void change({ action: 'open' }),
   }

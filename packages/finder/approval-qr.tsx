@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Text } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
@@ -14,7 +15,8 @@ export function ApprovalQr({
   device,
   code,
   personal,
-  approval,
+  approval: drawn,
+  ask,
   openPage,
   authorized,
   primary = false,
@@ -25,11 +27,19 @@ export function ApprovalQr({
   personal?: string
   /** None when the device could not draw it: the code alone does. */
   approval?: Approval
+  /** Asks for it, when it did not come with the page. */
+  ask?: () => Promise<Approval | undefined>
   openPage: (url: string) => void
   authorized: () => void
   /** Já autorizei is the page's one velvet button. */
   primary?: boolean
 }) {
+  const [asked, setAsked] = useState<Approval>()
+  const approval = drawn ?? asked
+  const bring = useEffectEvent(() => {
+    if (!drawn) void ask?.().then(setAsked)
+  })
+  useEffect(() => bring(), [])
   const form = personal
     ? 'Autorizar minha Conta no aparelho'
     : 'Administrar no aparelho'
