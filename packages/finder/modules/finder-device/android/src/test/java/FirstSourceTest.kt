@@ -240,7 +240,8 @@ class FirstSourceTest : PickScenes() {
         originals = emptyList()
         refused += other
         links[uhd] = 20_000
-        val behind = Start(mode, tv, leads = other, refusal = true, audio = "original").starts(5_500)
+        // A film goes on by the race of its torrents too, where a better one is waited for five seconds.
+        val behind = Start(mode, tv, leads = other, refusal = true, audio = "original").starts(if (mode == Mode.EPISODE) 5_500 else 8_000)
         assertEquals("$mode $behind", listOf(hd), behind.loaded)
     }
 

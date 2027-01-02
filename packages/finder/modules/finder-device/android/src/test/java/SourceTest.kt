@@ -673,6 +673,10 @@ class SourceTest {
             assertFalse(observe())
             live.start()
             assertFalse(player.playWhenReady)
+            assertTrue(observe())
+            assertFalse(race.mayReplaceOpening(0))
+            // It stands for three seconds from where she went on.
+            clock.advance(3000)
             assertTrue(observe() && race.mayReplaceOpening(0))
             playback.remember(live)
             assertTrue(playback.playWhenReady)

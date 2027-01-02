@@ -7976,8 +7976,8 @@ open class ViewingActivity : Activity() {
             keepsOthers = true,
             later = { it is TorrentQuiet },
             // The language she stopped waiting for (#2703) goes behind the others.
-            // With no language known to look for, a play with no picture yet waits for none.
-            wanted = { language.avoided == null && (speaks(it) || ranked == null && tap != null) },
+            // With no language known to look for, an opening holds no file for it.
+            wanted = { language.avoided == null && (speaks(it) || ranked == null && openingTap != null) },
             heavy = { exact == null && isHeavyTorrent(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
