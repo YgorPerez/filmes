@@ -320,7 +320,7 @@ class PickRecoveryTest {
         assertFalse("Before the stop", play.stands)
     }
 
-    /** How a play of eight minutes went, with what she picked and a network that comes and goes. */
+    /** How a play of ten minutes went, with what she picked and a network that comes and goes. */
     private data class Went(val lost: Long, val changes: Int, val openings: Int, val onHers: Boolean, val above: Boolean, val kept: Boolean)
 
     private fun drawn(seed: Int): Went {
@@ -348,9 +348,9 @@ class PickRecoveryTest {
         var at = play.now + 5_000
         var good = false
         while (at < play.now + LASTS_MS - 120_000) {
-            val now = if (good) one(1.6, 2.5, 4.0) else one(.35, .5, .7)
+            val now = if (good) one(1.6, 2.5, 4.0) else one(.25, .4, .55)
             doing[at] = { network(now) }
-            at += 1_000L * if (good) one(60, 90, 150) else one(30, 60, 90)
+            at += 1_000L * if (good) one(60, 90, 150) else one(60, 120, 200)
             good = !good
         }
         doing[at] = { network(4.0) }
@@ -389,12 +389,14 @@ class PickRecoveryTest {
             val film = play.film
             if (film != null && play.now > late + 60_000 && film.height > wantsHeight) above = true
         }
+        story = "two=$two tv=$tv pick=$pick wants=${wantsFile?.n}/$wantsHeight files=${files.map { it.n }} refused=${refused.map { it.n }} gone=${gone.map { it.n }} $play"
         val film = play.film
         val last = play.keptFile()
         return Went(play.lost - waited, play.shown.size - 1, play.openings - before, film != null && if (wantsFile != null) film == wantsFile else film.height == wantsHeight,
             above, wantsFile == null || last?.file == wantsFile?.id && last?.byHand == true)
     }
 
+    private var story = ""
     @Test fun measure() {
         val out = System.getenv("PICKS_OUT") ?: return
         val part = System.getenv("PICKS_SEEDS")!!.split("-").map(String::toInt)
@@ -404,13 +406,13 @@ class PickRecoveryTest {
                 title = "tt${9_100_000 + seed}"
                 rates.clear(); links.clear(); refused.clear(); gone.clear()
                 val went = runCatching { drawn(seed) }
-                file.write("$seed ${went.getOrNull() ?: went.exceptionOrNull()}\n"); file.flush()
+                file.write("$seed ${went.getOrNull() ?: went.exceptionOrNull()} $story\n"); file.flush()
                 screens.closeAll()
             }
         }
     }
 
     private companion object {
-        const val LASTS_MS = 480_000L
+        const val LASTS_MS = 600_000L
     }
 }
