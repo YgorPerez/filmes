@@ -5195,8 +5195,9 @@ open class ViewingActivity : Activity() {
         }
         val file = source.data.optString("fileId")
         val follows = backupSearch == null && controls.prepared != null && !replacing && player.playWhenReady && !spared && !source.local && replay == null && file.isNotBlank() &&
-            // Two are enough for a play that chooses by itself. What she picked is gone back to, and the returns wait ever longer.
-            (stopMoves < Stops.MOVES || picked(source)) && toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
+            // Two are enough for a play that chooses by itself. What she picked is gone back to where a second decoder can prove
+            // it, and the returns wait ever longer.
+            (stopMoves < Stops.MOVES || picked(source) && hasSecondDecoder(playingHeight())) && toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val counts = follows && (player.isLoading || media?.ahead?.more == true)
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
         // A player that holds all it may rests, and its pace says nothing.
