@@ -1,4 +1,4 @@
-import { matchedFiles } from './episode-mapping'
+import { episodeCode, mappedPath, matchedFiles } from './episode-mapping'
 import { torrentSources } from './real-debrid'
 import { lookedFile } from './debrid-files'
 import { playbackFile, tracksFile } from './playback-file'
@@ -1212,4 +1212,251 @@ test('Ordinary discovery filters distant conflicts before merging a pack', async
     const { streams } = await discoverUntil(episode, signal, addons)
     expect(streams.flatMap((stream) => stream.addons)).toEqual(['valid'])
   }
+})
+
+const matchedNames = (season: number, names: string[]) =>
+  matchedFiles(
+    { ...chosen, season },
+    names.map((filename) => ({
+      hash: 'a'.repeat(40),
+      filename,
+      audio: ['ja'],
+      addons: ['offline'],
+    })),
+  ).map((s) => s.filename)
+
+test.each(
+  ['23.976', '59.94', '119.88', '143.856', '143.8561', '239.76'].flatMap(
+    (rate) => ['fps', ' FPS', '.fps', '_fps'].map((unit) => rate + unit),
+  ),
+)('The decimal rate %s is not an episode', (rate) => {
+  const name = (label: string) => 'Black Clover ' + label + ' ' + rate + '.mkv'
+  const right = [name('183'), name('S02E13 (183)')]
+  const former = name('S02E13 2018')
+  const wrong = [
+    name('182'),
+    name('S02E12 (183)'),
+    name('S02E13'),
+    name('S02E13 (182)'),
+    name('Final Declaration 119'),
+    name('Final Declaration 143'),
+  ]
+  expect(matchedNames(5, [...right, former, ...wrong])).toEqual(right)
+  expect(matchedNames(2, [...right, former, ...wrong])).toEqual([former])
+})
+
+test.each([
+  '182.24fps',
+  '182.976fps',
+  '119.24fps',
+  '119.8fps',
+  '143.60fps',
+  'E119.88fps',
+  'Ep 143.8561fps',
+  '143.856kbps',
+  '119.88 MB',
+])('The dotted number in %s may still be another episode', (field) => {
+  const name = 'Black Clover Final Declaration ' + field + '.mkv'
+  expect(matchedNames(5, [name])).toEqual([])
+})
+
+const seasonForms = [
+  (season: string, rest: string) => season + ' - ' + rest,
+  (season: string, rest: string) => (season + ' - ' + rest).replace(/ /g, '.'),
+  (season: string, rest: string) => (season + ' - ' + rest).replace(/ /g, '_'),
+  (season: string, rest: string) => season + '-' + rest,
+]
+const matchedRelease = (
+  season: number,
+  { filename, release }: { filename?: string; release: string },
+) =>
+  matchedFiles({ ...chosen, season }, [
+    { hash: 'a'.repeat(40), filename, release, audio: [], addons: ['offline'] },
+  ]).length > 0
+
+test.each(seasonForms)(
+  'A dash after the season separates the episode, form %#',
+  (form) => {
+    const name = (season: string, rest: string) =>
+      'Black Clover ' + form(season, rest) + '.mkv'
+    const seasons = ['2nd Season', 'Season 2', 'Season 02', 'S2']
+    const right = seasons.flatMap((season) => [
+      name(season, '13 (183)'),
+      name(season, '13v2 [183] [1080p]'),
+      name(season, '13 - 183'),
+      name(season, '13 Final Declaration'),
+    ])
+    const former = seasons.map(
+      (season) => 'Black Clover 2018 ' + form(season, '13 (64) [1080p].mkv'),
+    )
+    const wrong = [
+      ...seasons.flatMap((season) =>
+        ['12 (183)', '3 (183)', '13', '13 (182)'].map((rest) =>
+          name(season, rest),
+        ),
+      ),
+      ...['1st Season', '3rd Season', '13th Season', 'Season 1'].flatMap(
+        (season) => [name(season, '13 (183)'), name(season, '2 (183)')],
+      ),
+    ]
+    expect(matchedNames(5, [...right, ...former, ...wrong])).toEqual(right)
+    expect(matchedNames(2, [...right, ...former, ...wrong])).toEqual(former)
+  },
+)
+
+const notOneEpisode = [
+  ' - 13-24 X',
+  ' 13~24 X',
+  ' - 13~24 X',
+  ' - 13 to 24 X',
+  ' - 13 + 14 X',
+  ' - 13.5 X',
+  ' - 13 of 24 X',
+  ' - 13 Episodes X',
+  '.13.Episodes.X.1080p',
+  ' - 13 (24) X',
+  ' - 13-24.700MB X',
+  ' - 13 [BD] X 01-51',
+  ' - 13 [1080p] 14 X',
+  ' - X',
+  ' 12 X',
+]
+test.each(
+  notOneEpisode.flatMap((rest) =>
+    ['S2', 'S02', 'Season 2', '2nd Season'].map((season) => season + rest),
+  ),
+)('%s is no proof of one episode', (suffix) => {
+  const name = (number: string) =>
+    'Black Clover ' + suffix.replace('X', number) + '.mkv'
+  expect(matchedNames(2, [name('2018'), name('(2018)')])).toEqual([])
+  const ordinal = suffix.startsWith('2nd')
+  const names = ordinal ? [name('(183)'), name('2026')] : [name('2026')]
+  // "2nd Season - 183" names the absolute episode.
+  const right = suffix === '2nd Season - X' ? [name('(183)')] : []
+  expect(matchedNames(5, names)).toEqual(right)
+})
+
+test.each([
+  '3rd Season 2nd Season - 13 (183)',
+  '2nd Season - 13 (183) Season 3',
+  '2nd Season - 13 (183) 2026-12-28.24fps 12',
+  'Season 2 - 12 Final Declaration',
+  'S2 12 (183) 143.8561fps',
+  '12 Final Declaration 119.88fps',
+  '183.12.119.88fps',
+  '2nd Season - 13 (183).12.700MB',
+  '2nd Season 2026 183.192kbps',
+  '12 - 2nd Season - 13 (183)',
+  '1st Season E13 (183) 119.88fps',
+  'S02E13.2026.12.183.5MB',
+  'S02E13 2026-12 183 MB',
+])('%s does not name the alternate episode', (suffix) => {
+  expect(matchedNames(5, ['Black Clover ' + suffix + '.mkv'])).toEqual([])
+})
+
+test.each([
+  '183 2026 12 700 MB',
+  'Season 2 183 119.88fps',
+  '183 DDP5.1 119.88fps',
+  'Season 2 - 183',
+  'S2 - 2 Audios - 183',
+  'Season 2 29.12.2026 Final Declaration',
+  'S2 01 of 13 183',
+  'S2 10-bit 183',
+  '2nd Season Final Declaration',
+  '5th Season Final Declaration',
+  'Season 2 - 13.183.24fps',
+  '2nd Season 1080p 183.24fps',
+  '2nd.Season.1080p.183.192kbps',
+])('%s still names the alternate episode', (suffix) => {
+  const name = 'Black Clover ' + suffix + '.mkv'
+  expect(matchedNames(5, [name])).toEqual([name])
+})
+
+test('A size after a year and a month keeps the 2018 episode', () => {
+  const name = 'Black Clover S02E13 2018 12 350 MB.mkv'
+  expect(matchedNames(2, [name])).toEqual([name])
+})
+
+test.each([
+  ['Season 2 - 01-51 [BD 1080p]', true],
+  ['S02 01-51 BDRip', true],
+  ['S2 01~24', true],
+  ['2nd Season - 01-51 [BD 1080p]', true],
+  ['2nd Season 01~24', true],
+  ['2nd Season - 01-12 [BD 1080p]', false],
+  ['2nd Season - 12 [1080p]', false],
+  ['2nd Season - 12 - 183', false],
+  ['3rd Season 01-51', false],
+])('The release and the folder %s hold episode 13: %s', (label, holds) => {
+  const batch = '[G] Black Clover - ' + label
+  for (const [season, filename] of [
+    [5, 'Black Clover - 183.mkv'],
+    [2, 'Black Clover 2018 S02E13.mkv'],
+  ] as const) {
+    expect(matchedRelease(season, { filename, release: batch })).toBe(holds)
+  }
+  const filename = 'Black Clover - 183.mkv'
+  expect(mappedPath(batch + '/' + filename, filename)).toBe(holds)
+})
+
+test('A batch in the canonical numbering keeps its file', () => {
+  const filename = 'Black Clover S05E13.mkv'
+  for (const release of ['Season 5 01-51', '5th Season 01-51'])
+    expect(
+      matchedRelease(5, { filename, release: 'Black Clover ' + release }),
+    ).toBe(true)
+})
+
+test.each([
+  ['Naruto-S02E13-2026 12-700 MB', '2:13'],
+  ['Naruto S02E13 119.88fps', '2:13'],
+  ['Naruto 2nd Season - 13', undefined],
+  ['Naruto Season 2 - 13', undefined],
+])('Another series keeps the reading of %s', (name, code) => {
+  expect(episodeCode(name)).toBe(code)
+})
+
+const repeated = [
+  ' ',
+  '.',
+  '_',
+  '(',
+  '[',
+  ')',
+  '-',
+  '~',
+  '1',
+  's',
+  '/',
+  'a/',
+  '13-',
+  '1.',
+  '2 ',
+  '13 ',
+  'S2 - 13 (183) ',
+  '2nd Season - 13 ',
+  '2nd Season 01-51 ',
+  '2nd Season 1080p ',
+]
+test.each(repeated)('A long name that repeats "%s" is read quickly', (unit) => {
+  const heads = ['S2 - 13', '2nd Season - 13', '2nd Season 01-51', '2nd Season']
+  const names = heads.flatMap((head) =>
+    ['x', '/x', '(183).mkv'].map(
+      (end) =>
+        'Black Clover ' +
+        head +
+        unit.repeat(Math.ceil(32_000 / unit.length)) +
+        end,
+    ),
+  )
+  const start = performance.now()
+  for (const name of names) {
+    matchedNames(5, [name])
+    matchedNames(2, [name])
+    matchedRelease(5, { filename: 'Black Clover 183.mkv', release: name })
+    mappedPath(name + '/Black Clover 183.mkv', 'Black Clover 183.mkv')
+  }
+  // Some 100 ms. A cost that grows with the square takes over 20 s.
+  expect(performance.now() - start).toBeLessThan(5000)
 })

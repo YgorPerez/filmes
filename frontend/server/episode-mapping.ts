@@ -49,11 +49,18 @@ function episodeTokens(name: string) {
   )
 }
 
-// `dotted` gets the 3 digits before a dotted rate, as in 183.192kbps.
+// 88fps and 8561fps are no rates, so the dot in 119.88fps and 143.8561fps
+// is decimal. In 182.24fps it can still separate an episode from its rate.
+const isDecimalRate = (field: string) =>
+  /^(?:23\.976|29\.97|59\.94|119\.88|143\.8[56]|239\.76)\d*\D*fps$/.test(field)
+
+// `dotted` gets the 3 digits before a dotted rate, as in 183.192kbps, and
+// `rates` the whole part of a decimal frame rate.
 function releaseFields(
   name: string,
   ambiguous: string[],
   dotted: string[] = [],
+  rates: string[] = [],
 ) {
   return (
     episodeTokens(name.toLowerCase().replaceAll('_', ' '))
@@ -66,6 +73,10 @@ function releaseFields(
         // can veto a match, but cannot establish either identity.
         (found: string, whole: string, fraction?: string) => {
           if (!fraction?.startsWith('.')) return ' '
+          if (isDecimalRate(found)) {
+            rates.push(whole)
+            return ' '
+          }
           ambiguous.push(whole)
           const isSize = /[kmg]i?b(?:its?)?$/.test(found)
           if (!isSize && whole.length === 3) dotted.push(whole)
@@ -78,13 +89,119 @@ function releaseFields(
   )
 }
 
-function words(name: string) {
+const ordinalSeason = /\b(\d+)(?:st|nd|rd|th)[ .-]+season\b/g
+
+// What may follow the episode in "Season 2 - 13": the end, a technical
+// word, the title or the absolute number. 64 alone would read as a range.
+const episodeEnd = [
+  '$',
+  ...mappings.flatMap(({ title, former, alternate }) => [
+    title.replaceAll(' ', '[ .]+') + '\\b',
+    String(alternate.absolute) + '\\b',
+    '(?<=[([{])0?' + String(former.absolute) + '(?=[)\\]}])',
+  ]),
+  '(?:\\d{3,4}p|web(?:[ .-]?dl|rip)?|bd(?:rip)?|blu[ .-]?ray|dvd(?:rip)?|hdtv)\\b',
+  '(?:[xh]26[45]|hevc|avc|av1|channels|mkv|mp4|webm|m4v|avi|mov|srt|ass)\\b',
+].join('|')
+const dashedEpisode =
+  '[ .]*-[ .]*(\\d{1,2})(?!\\d)(?=[ .()[\\]{}]*(?:-[ .()[\\]{}]*)?(?:' +
+  episodeEnd +
+  '))'
+const ordinalEpisode = new RegExp(ordinalSeason.source + dashedEpisode, 'g')
+const plainEpisode = new RegExp(
+  '\\bs(?:eason)?[ .]*(\\d{1,2})' + dashedEpisode,
+  'g',
+)
+
+// A short number that no season, date or format explains can be a range, a
+// count or another episode: 13~24, 13.5, "12 (183)". So can an ordinal
+// that was not read. The 1 of DDP5.1 and 10-bit are formats.
+function hasLooseNumber(fields: string) {
+  const rest = fields
+    .replace(/\b20\d\d([ .-])(?:0\d|1[0-2])\1(?:[0-2]\d|3[01])\b/g, ' ')
+    .replace(/\bs(?:eason)?[ .]*\d+\b/g, ' ')
+  return /(?<![a-z]\d\.(?=[012]\b))\b(?!0?64\b)\d{1,2}(?!\d|[ .-]?bit|k\b)/.test(
+    rest,
+  )
+}
+
+// Each code is checked against the rest of the name, so a name that repeats
+// the form without end is left as it is.
+function seasonCodes(fields: string, form: RegExp) {
+  if ([...fields.matchAll(form)].length > 8) return fields
+  return fields.replace(
+    form,
+    (found: string, season: string, episode: string, offset: number) => {
+      const around =
+        fields.slice(0, offset) + fields.slice(offset + found.length)
+      const rest = around
+        .replace(ordinalEpisode, ' ')
+        .replace(plainEpisode, ' ')
+      return hasLooseNumber(rest) ? found : 's' + season + 'e' + episode
+    },
+  )
+}
+
+const ordinalBatch =
+  /\b(\d+)(?:st|nd|rd|th)[ .-]+season[ .([-]+(\d{1,2})[ .]*[-~–—][ .]*(\d{1,2})\b(?![ .-]*(?:19|20)\d\d\b)/g
+
+// The number after "2nd Season" is not its season. Only a form that leaves
+// no doubt is read: an episode, the absolute number or, in a folder or a
+// release, the range of a batch.
+function ordinalFields(fields: string, batch: boolean) {
+  const seasons = [...fields.matchAll(ordinalSeason)].map((m) => Number(m[1]))
+  if (new Set(seasons).size !== 1) return fields
+  const coded = seasonCodes(fields, ordinalEpisode)
+  const plain = coded.replace(
+    /\b(\d+)(?:st|nd|rd|th)[ .-]+season(?=[^a-z0-9]+\d{3,4}(?!\d))/g,
+    'season $1',
+  )
+  if (!hasLooseNumber(plain)) return plain
+  if (!batch) return coded
+  const range = [...coded.matchAll(ordinalBatch)].at(-1)
+  if (!range) return coded
+  const [found, season, first, last] = range
+  const rest = coded.slice(range.index + found.length)
+  if (hasLooseNumber(rest)) return coded
+  const read = 'season ' + season + ' batch' + first + 'to' + last
+  return coded.slice(0, range.index) + read + rest
+}
+
+// A resolution after the season, as in "2nd Season 1080p", is no number of it.
+const ordinalNumber =
+  /\b\d+(?:st|nd|rd|th)[ .-]+season[^a-z0-9]+\d+(?![a-z0-9])/
+
+const folderLength = (path: string) =>
+  Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
+
+// Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
+// name without any code has only that number to say which episode it is.
+const isCoded = (read: string, seasons: string) =>
+  /\b(?:s\d+)?e\d+\b/.test(read) ||
+  (seasons !== read && ordinalNumber.test(read))
+
+function seasonFields(read: string, own: boolean) {
+  const start = own ? folderLength(read) : read.length
+  const pack = ordinalFields(read.slice(0, start), true)
+  const entry = ordinalFields(read.slice(start), false)
+  return {
+    fields: pack + seasonCodes(entry, plainEpisode),
+    coded: isCoded(read, pack + entry),
+  }
+}
+
+// `own` is the name of one file, whose folders may still name a batch.
+function words(name: string, own = false) {
   const ambiguous: string[] = []
   const dotted: string[] = []
-  const fields = releaseFields(name, ambiguous, dotted)
-  // Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
-  // name without any code has only that number to say which episode it is.
-  const coded = /\b(?:s\d+)?e\d+\b/.test(fields)
+  const rates: string[] = []
+  const read = releaseFields(name, ambiguous, dotted, rates)
+  // The 24 of 13-24.700MB left with the size, so nothing new can be read.
+  const unsure = ambiguous.some((whole) => whole.length < 3)
+  const { fields, coded } = unsure
+    ? { fields: read, coded: isCoded(read, read) }
+    : seasonFields(read, own)
+  if (unsure || hasLooseNumber(fields)) ambiguous.push(...rates)
   const proof = [fields, ...(coded ? [] : dotted)]
     .join(' ')
     .replace(/[^a-z0-9]+/g, ' ')
@@ -128,6 +245,11 @@ function withoutVideoTags(name: string) {
   return name.replace(/\b(?:480|720|264|265)\b/g, ' ')
 }
 
+const batchWithout = (episode: number, name: string) =>
+  [...name.matchAll(/\bbatch(\d+)to(\d+)\b/g)].some(
+    ([, first, last]) => episode < Number(first) || episode > Number(last),
+  )
+
 function conflictsWithNumbering(
   mapping: Mapping,
   name: string,
@@ -160,6 +282,7 @@ function conflicts(
     name.split(' ').includes(other.year) ||
     name.split(' ').includes(String(other.absolute)) ||
     conflictsWithCatalog(mapping, name, catalog) ||
+    batchWithout(mapping.provider.episode, name) ||
     conflictsWithNumbering(mapping, name, mapping[identity].absolute)
   )
 }
@@ -177,9 +300,9 @@ export function conflictsWithCanonical(
   )
 }
 
-function numberedFile(mapping: Mapping, path: string) {
+function numberedFile(mapping: Mapping, path: string, own = true) {
   const file = path.split(/[\\/]/).at(-1) ?? ''
-  return providerCode(mapping, /\bs(\d+)e(\d+)\b/.exec(words(file).proof))
+  return providerCode(mapping, /\bs(\d+)e(\d+)\b/.exec(words(file, own).proof))
 }
 
 function catalogMatch(
@@ -198,13 +321,15 @@ export function matchesEpisode(
   mapping: Mapping,
   file: string,
   catalog?: Media['catalogEpisode'],
+  own = true,
 ) {
-  const name = words(file)
+  const name = words(file, own)
   if (conflicts(mapping, name, catalog)) return false
   if (!namesShow(mapping, name.proof)) return false
   return (
     identifiesAlternate(mapping, name.proof) ||
-    (catalogMatch(mapping, name.proof, catalog) && numberedFile(mapping, file))
+    (catalogMatch(mapping, name.proof, catalog) &&
+      numberedFile(mapping, file, own))
   )
 }
 
@@ -217,19 +342,20 @@ export function mappedRelease(
 ) {
   if (release && conflicts(mapping, words(release), catalog)) return
   if (!filename) {
-    if (!release || !identifiesAlternate(mapping, words(release).proof)) return
+    if (!release || !identifiesAlternate(mapping, words(release, true).proof))
+      return
     return matchesEpisode(mapping, release, catalog) ? release : undefined
   }
   if (matchesEpisode(mapping, filename, catalog)) return filename
   if (!release || catalog?.episode !== mapping.alternate.episode) return
-  const name = words(filename)
+  const name = words(filename, true)
   if (
     namesShow(mapping, name.proof) &&
     numberedFile(mapping, filename) &&
     !release.includes('://') &&
-    numberedFile(mapping, release) &&
+    numberedFile(mapping, release, false) &&
     !conflicts(mapping, name, catalog) &&
-    matchesEpisode(mapping, release, catalog)
+    matchesEpisode(mapping, release, catalog, false)
   )
     return release
 }
@@ -251,7 +377,7 @@ export function matchesFormerEpisode(
   stream: Pick<Stream, 'filename' | 'release'>,
   catalog?: Media['catalogEpisode'],
 ) {
-  const filename = words(stream.filename ?? stream.release ?? '')
+  const filename = words(stream.filename ?? stream.release ?? '', true)
   const { proof } = filename
   const code = /\bs(\d+) ?e(\d+)\b/.exec(proof)
   const consistent = (name: ReturnType<typeof words>) =>
@@ -340,7 +466,7 @@ export function mappedPath(
   const parts = actual.split('/')
   if (parts.pop() !== filename) return false
   if (!parts.length) return true
-  const name = words(filename).proof
+  const name = words(filename, true).proof
   const mapping = mappings.find((m) => namesShow(m, name))
   if (!mapping) return false
   const identity = name.split(' ').includes(mapping.former.year)
@@ -368,7 +494,7 @@ export function alternateEpisode(
     (namesShow(mapping, proof) && identifiesAlternate(mapping, proof))
   )
     return (path: string) =>
-      !conflicts(mapping, words(path), catalogEpisode ?? { episode })
+      !conflicts(mapping, words(path, true), catalogEpisode ?? { episode })
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name
