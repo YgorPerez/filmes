@@ -2,18 +2,23 @@
 // rule is in phone-compare.ts; the plan, its recordings and how it goes on
 // after a stop, in phone-compare-record.ts.
 //
-//   node packages/finder/phone-compare-run.ts check <plan.json>
+//   node packages/finder/phone-compare-run.ts package <plan.json> <new folder> [--blocks 2]
+//   node packages/finder/phone-compare-run.ts check <plan.json> [<out> <server checkout>]
 //   node packages/finder/phone-compare-run.ts run <plan.json> <out> <server checkout> --serial <serial> [--blocks 2]
 //   node packages/finder/phone-compare-run.ts finish <plan.json> <out>
 //   node packages/finder/phone-compare-run.ts look <out> <recording> <index> right|wrong <why>
 //
+// `package` writes what the device queue gets: request.json, plan.zip and the
+// APKs (phone-compare-request.ts). There each `apk` of the plan is a path from
+// the plan, and `sha256` may be left out. `check` uses no phone: with a server
+// checkout, it also starts that server and stops it.
 // `run` uses the phone: 12 recordings, or those missing. `--blocks 2` adds a
 // block to a finished run. `finish` reads the videos, without the phone, and
 // judges the whole blocks there are. It lists the pages that need a `look`.
 // The server checkout is at the plan's commit, with `pnpm --filter frontend
 // build` done. The APKs are beside the plan. A plan:
 //
-//   { "app": "cloud.temestudo.finder.lab", "profile": "Bruno", "server": "<commit>",
+//   { "ticket": "filmes#6352", "app": "cloud.temestudo.finder.lab", "profile": "Bruno", "server": "<commit>",
 //     "builds": { "a": { "apk": "a.apk", "sha256": "…", "commit": "…" }, "b": { … } },
 //     "changes": { "#6310": { "gain": ["back-list"], "touches": ["open-list"] } },
 //     "control": "back-settings", "pause": 1500 }
@@ -38,12 +43,14 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { finish, look, record, type Phone } from './phone-compare-record.ts'
+import { packageOf, zipOf } from './phone-compare-request.ts'
 import { readPlan, verdictText, type Arm, type Plan } from './phone-compare.ts'
 import { frontGuard, MAIN } from './phone-latency.ts'
 import { phoneRoute } from './phone-routes.ts'
@@ -73,6 +80,45 @@ function planAt(file: string) {
     if (!existsSync(join(apks, apk)) || sha256(join(apks, apk)) !== wanted)
       throw new Error(`${apk} beside the plan is not the plan's build`)
   return { plan, apks }
+}
+
+const git = (...args: string[]) =>
+  execFileSync('git', ['-C', import.meta.dirname, ...args], {
+    encoding: 'utf8',
+    windowsHide: true,
+  }).trim()
+/** A commit the keeper can check out. */
+function pushed(name: string) {
+  const commit = git('rev-parse', '--verify', `${name}^{commit}`)
+  if (!git('branch', '-r', '--contains', commit))
+    throw new Error(`${name} is not on GitHub: push it first`)
+  return commit
+}
+
+/** Writes the package of a plan in `to`, and says how to send it. */
+function writePackage(file: string, to: string, blocks: number) {
+  if (git('status', '--porcelain', '--', '.'))
+    throw new Error('packages/finder has changes the keeper would not have')
+  if (existsSync(to) && readdirSync(to).length)
+    throw new Error(`${to} is not empty`)
+  const here = (apk: string) => resolve(dirname(resolve(file)), apk)
+  const made = packageOf(
+    JSON.parse(readFileSync(file, 'utf8')),
+    {
+      tools: pushed('HEAD'),
+      sha256: (apk) => sha256(here(apk)),
+      commit: pushed,
+    },
+    blocks,
+  )
+  mkdirSync(to, { recursive: true })
+  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
+  writeFileSync(join(to, 'request.json'), json(made.request))
+  writeFileSync(join(to, 'plan.zip'), zipOf('plan.json', json(made.plan)))
+  for (const [name, apk] of Object.entries(made.apks))
+    copyFileSync(here(apk), join(to, name))
+  const files = ['plan.zip', ...Object.keys(made.apks)]
+  return `${made.request.minutes} minutes of the phone. In ${to}:\ndevq validate request.json ${files.map((name) => `--file ${name}`).join(' ')}`
 }
 
 /** Runs the phone's measuring tool, and throws what it says went wrong. */
@@ -283,8 +329,18 @@ function phoneAt(
 const EXIT = { passed: 0, failed: 1, unproven: 2 }
 const [command, ...args] = process.argv.slice(2)
 try {
-  if (command === 'check' && args[0]) {
-    console.log('The plan is good:', planAt(args[0]).plan.kinds.join(', '))
+  if (command === 'package' && args[0] && args[1]) {
+    const blocks = Number(option('--blocks') ?? 1)
+    console.log(writePackage(args[0], resolve(args[1]), blocks))
+  } else if (command === 'check' && args[0]) {
+    const { plan } = planAt(args[0])
+    console.log('The plan is good:', plan.kinds.join(', '))
+    if (args[1]) {
+      if (!args[2]) throw new Error('check <plan.json> <out> <server checkout>')
+      const server = await startServer(plan, resolve(args[2]), resolve(args[1]))
+      server.kill()
+      console.log('The server answers.')
+    }
   } else if (command === 'run' && args[0] && args[1] && args[2]) {
     const { plan, apks } = planAt(args[0])
     const out = resolve(args[1])
@@ -327,7 +383,10 @@ try {
       args[3],
       args.slice(4).join(' '),
     )
-  else throw new Error('check | run | finish | look: see the top of this file')
+  else
+    throw new Error(
+      'package | check | run | finish | look: see the top of this file',
+    )
 } catch (error) {
   console.error(error instanceof Error ? error.message : error)
   process.exitCode = 5

@@ -25,6 +25,8 @@ const SHORTEST_PAUSE_MS = 1000
 type Build = { apk: string; sha256: string; commit: string }
 type Change = { gain: string[]; touches: string[] }
 export type Plan = {
+  /** Such as `filmes#6352`: whom the queue's request is for. */
+  ticket?: string | undefined
   app: string
   profile: string
   /** The commit whose lab server answers both builds. */
@@ -85,6 +87,7 @@ export function readPlan(value: unknown): Plan {
     }
   }
   const common = {
+    ticket: typeof value.ticket === 'string' ? value.ticket : undefined,
     app: text('app'),
     profile: text('profile'),
     server: text('server'),
