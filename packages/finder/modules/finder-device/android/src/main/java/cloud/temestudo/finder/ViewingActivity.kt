@@ -4581,9 +4581,9 @@ open class ViewingActivity : Activity() {
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val carries = source.torrent != null && torrentPace.carries
         val stood = stallWatch.still(now)
-        // Bytes that come before the player counts any film are data too.
-        val silent = minOf(stood, now - (media?.arrivals?.at ?: 0))
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived, carries)
+        // Read after this look at the player. Bytes that come before it counts any film are data too.
+        val silent = minOf(stallWatch.still(now), now - (media?.arrivals?.at ?: 0))
         val openingReady = opening && race?.mayReplaceOpening(silent) == true
         val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
