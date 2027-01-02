@@ -419,6 +419,9 @@ internal class StallWatch {
         return now - from < JUMP_MS && (!others || now - maxOf(since, arrived) < READY_MS)
     }
 
+    /** How long a video now [at] this place has stood there, whatever arrives meanwhile. */
+    fun stood(now: Long, at: Long) = if (at == position) now - stoodAt else 0
+
     /** How long the video has not moved. */
     fun still(now: Long) = now - since
 
@@ -445,6 +448,8 @@ internal class StallWatch {
     }
 
     companion object {
+        /** A video that stood this long stopped, and did not only run dry for an instant. */
+        const val STOPPED_MS = 1_000L
         /** A source in trouble this long has others looked for beside it. */
         const val TROUBLE_MS = 3_000L
         private const val READY_MS = 8_000L

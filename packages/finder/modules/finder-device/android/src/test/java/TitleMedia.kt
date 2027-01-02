@@ -38,6 +38,16 @@ var openedPlayback: TitlePlayback? = null
 /** Where its player was told to start. */
 var openedAt: Long? = null
 
+/** A minute of silence that says it is [url]. */
+internal fun silent(url: String): androidx.media3.exoplayer.source.MediaSource {
+    val minuteUs = 60_000_000L
+    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
+    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
+    return object : WrappingMediaSource(silence) {
+        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
+    }
+}
+
 /** A minute of silence in place of the source, opened where the title would open it. */
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
@@ -45,13 +55,7 @@ private fun open(real: TitlePlayback, media: Player, url: String, subtitles: Lis
     openedAt = real.positionMs
     // As the real one does: the playback goes on with this file.
     real.adopt(url, subtitles)
-    val minuteUs = 60_000_000L
-    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
-    // Tests can send READY before the playback thread publishes the silence's seekable timeline.
-    val source = object : WrappingMediaSource(silence) {
-        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
-    }
-    (media as ExoPlayer).setMediaSource(source, real.positionMs)
+    (media as ExoPlayer).setMediaSource(silent(url), real.positionMs)
 }
 
 /** Opens without playing, so real Media3 callbacks can be drained without reaching the end. */

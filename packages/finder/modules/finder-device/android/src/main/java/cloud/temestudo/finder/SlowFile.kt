@@ -30,6 +30,8 @@ internal const val SLOW_BELOW_ASKED = 5
 /** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
 internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
+/** How many times a link that does not open is asked for to go back up, in each descent: no periodic search. */
+internal const val RESTORE_OPENINGS = 3
 /** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
  * behind for so long. */
 internal const val SLOW_BEHIND_MS = 2_000L
@@ -150,6 +152,9 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         since = null
         windows = minOf(4, windows + 1)
     }
+
+    /** A return that worked leaves nothing to be careful about. */
+    fun returned() { windows = 1 }
 
     /** Same two-window return threshold as SlowFileWatch on the site. */
     fun headroom(now: Long, held: Long, left: Long?, speed: Float): Boolean {

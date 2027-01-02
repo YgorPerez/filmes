@@ -72,6 +72,8 @@ class PacedPlayer {
         val tags = mutableMapOf<String?, String>()
         /** The other voices of a file, which it does not play in. */
         val alsoIn = mutableMapOf<String?, String>()
+        /** Every file says that it has a picture too, as a device with a second decoder needs to open one beside. */
+        var pictured = false
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -90,6 +92,7 @@ class PacedPlayer {
             dark = 0
             shared = 1.0
             others = { false }
+            pictured = false
         }
     }
     @RealObject lateinit var real: ExoPlayer
@@ -113,6 +116,8 @@ class PacedPlayer {
         analytics.toList().forEach { it.onAudioPositionAdvancing(time, System.currentTimeMillis()) }
     }
     private var file: String? = null
+    /** It is a whole player beside the film, and not a reader with no decoder. */
+    val beside get() = pictured && real.rendererCount > 2
     private var at = 0.0
     var held = 0.0
     private var last = 0L
@@ -143,6 +148,14 @@ class PacedPlayer {
     @Implementation fun addListener(value: Player.Listener) {
         if (listeners.isEmpty()) players += this
         listeners += value
+    }
+    /** The file beside the film is not opened by the title, which [SilentTitle] stands in for: it is silence here too. */
+    @Implementation fun setMediaSource(source: MediaSource, place: Long) {
+        val item = source.mediaItem.localConfiguration
+        val heard = if (item == null || item.tag != null) source else silent(item.uri.toString())
+        Shadow.directlyOn<Unit>(real, "androidx.media3.exoplayer.ExoPlayerImpl", "setMediaSource",
+            ReflectionHelpers.ClassParameter.from(MediaSource::class.java, heard),
+            ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, place))
     }
     val opened get() = real.url
     /** It stopped or broke, and asks for nothing until it is prepared again. */
@@ -234,7 +247,9 @@ class PacedPlayer {
     fun audioTracks(tag: String, also: String? = null) = Tracks(listOfNotNull(tag, also).mapIndexed { n, voice ->
         val audio = Format.Builder().setId("$n").setSampleMimeType("audio/mp4a-latm").setLanguage(voice).build()
         Tracks.Group(TrackGroup("$n", audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
-    })
+    } + listOfNotNull(Format.Builder().setId("v").setSampleMimeType("video/avc").setWidth(1920).setHeight(1080).build().takeIf { pictured }?.let {
+        Tracks.Group(TrackGroup("v", it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+    }))
     @Implementation fun getTotalBufferedDuration() = held.toLong()
     @Implementation fun getBufferedPosition() = (at + held).toLong()
     @Implementation fun getCurrentPosition() = if (file == null) itself("getCurrentPosition") else at.toLong()
@@ -338,7 +353,7 @@ class SlowFileOverTheFilmTest {
     }
 
     private fun ViewingActivity.screen() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
-    private fun ViewingActivity.player() = screen().allViews.filterIsInstance<PlayerView>().first { it.player != null }.player!!
+    private fun ViewingActivity.player() = screen().allViews.filterIsInstance<PlayerView>().last { it.player != null }.player!!
     private fun ViewingActivity.film() = PacedPlayer.of(player())
     private fun ViewingActivity.notice() = screen().allViews.filterIsInstance<PickNotice>().single().takeIf { it.isShown }?.text?.toString().orEmpty()
     private fun PickOverTheFilmTest.Searching.opening() = beside.filter { it.first.has("expectedFile") }
@@ -862,6 +877,106 @@ class SlowFileOverTheFilmTest {
         val viewing = watching(held = 1_000)
         viewing.player().playWhenReady = false
         stays(30_000, viewing)
+    }
+
+    private val decoders = Decoders()
+    @org.junit.After fun noDecoders() = decoders.only()
+
+    /** With the comparison of the app, and not a simulated one. */
+    private fun compared(two: Boolean, held: Long): PickOverTheFilmTest.Searching {
+        files = listOf(playing, lower)
+        if (two) {
+            decoders.have(true, 1920, 1080, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+            PacedPlayer.pictured = true
+        }
+        return watching(held = held, player = PickOverTheFilmTest.Searching::class.java)
+    }
+    private fun PickOverTheFilmTest.Searching.stands() = film().state == Player.STATE_BUFFERING
+    /** Looks until the film stands. Nothing takes the place of one that moves. */
+    private fun PickOverTheFilmTest.Searching.untilItStands() {
+        repeat(400) {
+            if (stands()) return
+            goesOn(500)
+            assertEquals(playing.url, player().url)
+        }
+        fail("It never stood")
+    }
+
+    private fun readyOnceStopped(two: Boolean) {
+        slow(playing, .1)
+        good(lower)
+        val viewing = compared(two, held = 7_000)
+        repeat(100) { if (!viewing.stands()) pass(250) }
+        assertEquals(playing.url, viewing.player().url)
+        val at = viewing.player().currentPosition
+        viewing.goesOn(8_000)
+        assertEquals("The second decoder", two, PacedPlayer.players.any { it.opened == lower.url && it.beside })
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals("From the same point", at + 4_000, viewing.player().currentPosition, 4_000)
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+    @Test fun withOneDecoderACopyTakesOverFromAFilmThatStopped() = readyOnceStopped(false)
+    @Test fun withTwoDecodersACopyTakesOverFromAFilmThatStopped() = readyOnceStopped(true)
+
+    private fun readyBeforeTheStop(two: Boolean) {
+        slow(playing)
+        good(lower)
+        val viewing = compared(two, held = 12_000)
+        viewing.untilItStands()
+        assertTrue("It got ready as the film went on", lower.url in tried)
+        viewing.goesOn(3_000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+    @Test fun withOneDecoderACopyThatProvedNothingWaitsForTheStop() = readyBeforeTheStop(false)
+    @Test fun withTwoDecodersACopyThatProvedNothingWaitsForTheStop() = readyBeforeTheStop(true)
+
+    private fun dubWaits(two: Boolean) {
+        slow(playing, .1)
+        good(lower)
+        PacedPlayer.tags[lower.url] = "en"
+        val viewing = compared(two, held = 7_000)
+        viewing.goesOn(25_000)
+        assertTrue(lower.url in tried)
+        assertEquals(playing.url, viewing.player().url)
+    }
+    @Test fun withOneDecoderADubNeverTakesOverFromAFilmThatStopped() = dubWaits(false)
+    @Test fun withTwoDecodersADubNeverTakesOverFromAFilmThatStopped() = dubWaits(true)
+
+    @Test fun anEmptyBufferOfAnInstantIsNoStop() {
+        slow(playing)
+        good(lower)
+        val viewing = compared(two = false, held = 12_000)
+        viewing.untilItStands()
+        viewing.film().held = PacedPlayer.START_MS.toDouble()
+        good(playing)
+        viewing.goesOn(10_000)
+        assertEquals(playing.url, viewing.player().url)
+    }
+
+    /** It went down, and the copy kept for it is still there after a return that proved nothing. */
+    @Test fun aReturnThatProvedNothingKeepsTheCopyForTheStop() {
+        slow(playing, .1)
+        good(lower, lowerToo)
+        val viewing = compared(two = false, held = 7_000)
+        files = listOf(playing, lower, lowerToo)
+        viewing.goesOn(20_000)
+        assertEquals(lower.url, viewing.player().url)
+        slow(lower)
+        viewing.film().held = 20_000.0
+        repeat(100) { if (lowerToo.url !in tried) viewing.goesOn(500) }
+        viewing.goesOn(5_000)
+        assertEquals("It moves", lower.url, viewing.player().url)
+        good(lower, playing)
+        val before = PacedPlayer.players.count { it.opened == playing.url }
+        repeat(200) { if (PacedPlayer.players.count { it.opened == playing.url } == before) viewing.goesOn(500) }
+        viewing.goesOn(10_000)
+        assertTrue("It tried to return", PacedPlayer.players.count { it.opened == playing.url } > before)
+        assertEquals(lower.url, viewing.player().url)
+        slow(lower, 0.0)
+        viewing.film().held = 1_000.0
+        viewing.goesOn(4_000)
+        assertEquals(lowerToo.url, viewing.player().url)
     }
 
     private val replacement = File(3, 720, "en")
@@ -1601,13 +1716,41 @@ class SlowFileOverTheFilmTest {
 
     @Test fun restoreOpeningTimesOutBeforeTheTrial() = restoreLinks(NEVER, 500)
     @Test fun restoreOpeningIgnoresALateAnswerDuringTheNextRequest() = restoreLinks(SLOW_LIMIT_MS + 26_000, 6_000)
-    @Test fun restoreOpeningStopsWhenNeitherLinkAnswers() = restoreLinks(NEVER, NEVER)
+    @Test fun restoreOpeningRotatesAFewTimesWhenNeitherLinkAnswers() = restoreLinks(NEVER, NEVER, turns = 6)
 
     @Test fun restoreOpeningContinuesAfterAnUnavailableLink() = restoreLinks(500, 500, error = "no_source")
     @Test fun restoreOpeningContinuesAfterAGatewayFailure() = restoreLinks(500, 500, error = "gateway_error")
     @Test fun restoreOpeningStopsWhenTheAccountIsRefused() = restoreLinks(500, 500, error = "invalid_key", asksSecond = false)
 
-    private fun restoreLinks(firstMs: Long, secondMs: Long, error: String? = null, asksSecond: Boolean = true) {
+    @Test fun theOnlyCopyIsAskedForAgainOnceItIsPrepared() = onlyCopy("preparing")
+    @Test fun theOnlyCopyIsAskedForAgainAfterAGatewayFailure() = onlyCopy("gateway_error")
+    @Test fun theOnlyCopyIsAskedForAFewTimesAlone() = onlyCopy("preparing", failures = 9)
+
+    private fun onlyCopy(error: String, failures: Int = 1) {
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        val times = mutableListOf<Long>()
+        repeat(600) {
+            pass(500)
+            val asked = viewing.opening()
+            viewing.beside -= asked.toSet()
+            for ((_, answer) in asked) {
+                times += SystemClock.elapsedRealtime()
+                answer(if (times.size <= failures) JSONObject().put("error", error) else source(playing))
+            }
+        }
+        assertEquals(minOf(failures + 1, 3), times.size)
+        times.zipWithNext().forEachIndexed { i, (a, b) -> assertTrue(b - a >= (2 + i) * SLOW_WINDOW_MS) }
+        assertEquals(if (failures > 2) lower.url else playing.url, viewing.player().url)
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
+    private fun restoreLinks(firstMs: Long, secondMs: Long, error: String? = null, asksSecond: Boolean = true, turns: Int = 2) {
         files = listOf(playing, lower)
         slow(playing)
         good(lower)
@@ -1619,7 +1762,7 @@ class SlowFileOverTheFilmTest {
         val before = PacedPlayer.players.count { it.opened == playing.url }
         val requests = mutableListOf<Pair<String, Long>>()
         val due = mutableListOf<Pair<Long, () -> Unit>>()
-        repeat(500) {
+        repeat(if (turns > 2) 1_500 else 500) {
             pass(500)
             val now = SystemClock.elapsedRealtime()
             val asked = viewing.opening()
@@ -1627,7 +1770,7 @@ class SlowFileOverTheFilmTest {
             for ((body, answer) in asked) {
                 val file = files.single { it.id == body.getString("expectedFile") }
                 requests += file.id to now
-                assertTrue("No extra request after exhaustion", requests.size <= 2)
+                assertTrue("No extra request after exhaustion", requests.size <= turns)
                 due += now + (if (file == playing) firstMs else secondMs) to {
                     answer(if (error != null && file == playing) JSONObject().put("error", error) else source(file))
                 }
@@ -1637,12 +1780,13 @@ class SlowFileOverTheFilmTest {
             arrived.forEach { it.second() }
             assertNotEquals(playing.url, viewing.player().url)
         }
-        assertEquals(listOfNotNull(playing.id, second.id.takeIf { asksSecond }), requests.map { it.first })
+        assertEquals(if (asksSecond) List(turns) { if (it % 2 == 0) playing.id else second.id } else listOf(playing.id), requests.map { it.first })
         if (!asksSecond) {
             assertEquals(lower.url, viewing.player().url)
             return
         }
-        val interval = requests.last().second - requests.first().second
+        val interval = requests[1].second - requests[0].second
+        requests.zipWithNext { a, b -> b.second - a.second }.zipWithNext { a, b -> assertTrue("$b after $a", b >= a - 1_000) }
         val wait = if (error != null) firstMs else SLOW_LIMIT_MS
         assertTrue(interval >= wait + 2 * SLOW_WINDOW_MS)
         if (error == null && firstMs != NEVER) assertTrue(firstMs in interval until interval + secondMs)
