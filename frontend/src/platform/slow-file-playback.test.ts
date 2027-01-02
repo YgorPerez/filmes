@@ -525,8 +525,9 @@ test('the episode tap includes time before the resolver and repeated requests ca
   const { silent, device } = await casa(useFixture(), { a: uhd, b: held })
   silent.add('info a')
   const play = { ...episode, play: 'test-episode-start' }
-  expect(await device({ ...play, startupMs: 2000 })).toMatchObject({
-    ms: 6000,
+  // The HD plays once the silent 4K took its 3 s from the tap (#6240).
+  expect(await device({ ...play, startupMs: 500 })).toMatchObject({
+    ms: 2500,
     url: urlOf('b'),
   })
   expect(await device(play)).toMatchObject({ ms: 0, url: urlOf('b') })
@@ -556,11 +557,15 @@ test('a neighboring episode yields immediately to the right file', async () => {
   expect(await device(episode)).toMatchObject({ ms: 0, url: urlOf('b') })
 })
 
+// "Start a ready compatible 1080p without a grace period for pending 4K" (#6240).
+// It was waited for until 8 s from the tap (#5852).
 test.each([
-  [7999, 'a', 7999],
-  [8001, 'b', 8000],
+  [2999, 'a', 2999],
+  [3001, 'b', 3000],
+  [7999, 'b', 3000],
+  [8001, 'b', 3000],
 ] as const)(
-  'episode UHD arriving at %i ms races the ready HD only until the deadline',
+  'a ready HD plays in an episode without waiting for a UHD that takes %i ms',
   async (delay, winner, ms) => {
     const { slow, device } = await casa(useFixture(), {
       a: uhd,
@@ -571,3 +576,24 @@ test.each([
     expect(await device(episode)).toMatchObject({ ms, url: urlOf(winner) })
   },
 )
+
+test.each([
+  [7999, 'a', 7999],
+  [8001, 'b', 8000],
+] as const)(
+  'episode UHD arriving at %i ms races a file below HD only until the deadline',
+  async (delay, winner, ms) => {
+    const { slow, device } = await casa(useFixture(), { a: uhd, b: lower })
+    slow.set('info a', delay)
+    expect(await device(episode)).toMatchObject({ ms, url: urlOf(winner) })
+  },
+)
+
+test('an HD in another language still waits for a slow UHD that may be in hers', async () => {
+  const { slow, device } = await casa(useFixture(), {
+    a: { ...uhd, name: 'Film 2160p' },
+    b: english,
+  })
+  slow.set('info a', 6000)
+  expect(await device(episode)).toMatchObject({ ms: 6000, url: urlOf('a') })
+})

@@ -294,9 +294,23 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const tracks = this.#yields(file) && tracksByFile([file]).get(file)
     if (this.#behind.has(file) || (tracks && this.#heard(tracks) === 'lacks'))
       return true
-    const isGuess = file.assumedAudio || file.saysMulti || isUnstated(file)
-    const said = linkAudio(file) ?? file.heard ?? (isGuess ? [] : file.audio)
+    const said = this.#said(file)
     return said.length > 0 && !speaksAny(said, this.#languages)
+  }
+
+  /** What is known of the file by its listing, which is no guess. */
+  #said(file: F) {
+    const isGuess = file.assumedAudio || file.saysMulti || isUnstated(file)
+    return linkAudio(file) ?? file.heard ?? (isGuess ? [] : file.audio)
+  }
+
+  /** Whether the file is known to have her language, by its tracks or by its
+   * listing. */
+  speaksHers(file: F) {
+    if (!this.#languages || this.#proven.has(file)) return true
+    return (
+      !this.speaksAnother(file) && speaksAny(this.#said(file), this.#languages)
+    )
   }
 
   /** Whether the search ended during this list, before it came to the file: the
