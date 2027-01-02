@@ -220,8 +220,11 @@ test(
       await groups.getByRole('button', { name: 'Ver os totais' }).click()
       await expect(totals).toBeVisible()
     }
-    const nothingLeft = async (why: string) => {
-      await expect(panel.getByRole('alert')).toContainText(why)
+    const nothingLeft = async (
+      why: string,
+      notice = panel.getByRole('alert'),
+    ) => {
+      await expect(notice).toContainText(why)
       await expect(panel.getByRole('table')).toHaveCount(0)
       await expect(totals).toHaveCount(0)
       await expect(code).toHaveValue('')
@@ -248,10 +251,14 @@ test(
     await page.context().addCookies(login)
     await openBoth()
     // Another profile opened in this browser since: not hers to ask, and no
-    // failure of the connection.
+    // failure of the connection. The site's banner is what announces it.
     await openProfile(page, 'iara')
     await look()
-    await nothingLeft('O seu perfil não está mais aberto')
+    await nothingLeft(
+      'O seu perfil não está mais aberto',
+      panel.getByText('O seu perfil não está mais aberto'),
+    )
+    await expect(panel.getByRole('alert')).toHaveCount(0)
     await snap(page, info, 'diagnostico-outro-perfil', panel)
   },
 )
