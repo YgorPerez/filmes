@@ -8,6 +8,7 @@ import {
   type DebridClient,
 } from '../server/debrid-client'
 import { forgetDirectLinks } from '../server/direct-probe'
+import { FileTrackChecks } from '../server/debrid-tracks'
 import { closeFileTracks } from '../server/file-tracks'
 import { forgetKeptLists } from '../server/kept-list'
 import { playbackFile } from '../server/playback-file'
@@ -15,6 +16,7 @@ import { resolveAddon, type SourceOptions } from '../server/real-debrid'
 import { forgetNumbers } from '../server/source-numbers'
 import { forgetAddonAnswers } from '../server/sources'
 import { audioTrack, matroska, videoTrack } from './matroska'
+import { arrangeOf } from './real-clock-play'
 
 /** How long a search lasts. */
 export const SEARCH_MS = 15_000
@@ -85,7 +87,11 @@ export type Race = {
   }[]
   /** When each addon answers; never without `at`. */
   addons: readonly { at?: number; fails?: true; files: readonly RaceFile[] }[]
+  /** What the page took before it asked, when that is not `STARTUP_MS`. */
+  startupMs?: number
 }
+/** What a player takes from her tap to the request. */
+const STARTUP_MS = 200
 
 export const named = (id: string, more: Partial<RaceFile>): RaceFile => ({
   id,
@@ -453,6 +459,44 @@ export function drawListed(seed: number, more: Draw = {}): Race {
   }
 }
 
+/** A few low files that an account has, of which the first may never answer and some
+ * have tracks that name no language, whatever the listing says: the reserve reads one
+ * before the play comes to it. */
+export function drawUnread(seed: number, more: Draw = {}): Race {
+  const draw = draws(seed + 0x0904_0000)
+  const one = <A>(...of: readonly A[]) => of[Math.floor(draw() * of.length)]!
+  const { services = [one('torbox' as const, 'real-debrid' as const)] } = more
+  const letters = 'abcdef'.split('')
+  const file = (isFirst: boolean): RaceFile => ({
+    id: letters.shift()!,
+    height: one(480, 720, 720, 720, 1080),
+    speaks: isFirst || draw() < 0.3 ? 'ja' : one('none', 'none', 'en'),
+    ...one<Partial<RaceFile>>({}, { untold: true }, { assumed: true }),
+    heldBy: [...services.keys()],
+    outcome:
+      draw() < (isFirst ? 0.8 : 0.1)
+        ? one('silent open', 'silent entry')
+        : 'plays',
+    takes: one(0, 100, 400),
+    opens: one(0, 200, 1000),
+  })
+  const files = Array.from({ length: one(2, 2, 3, 4) }, (_, at) => file(!at))
+  return {
+    seed,
+    step: draw() < 0.5,
+    ...(more.prefers && { prefers: true }),
+    ...(draw() < 0.5 && { episode: 'plain' }),
+    accounts: services.map((service) => ({
+      service,
+      at: one(0, 300, 300, 900),
+    })),
+    addons: [
+      { at: one(0, 300, 300, 600), files },
+      { at: one<number | undefined>(0, 300, 4000, undefined), files: [] },
+    ],
+  }
+}
+
 /** How long TorBox has to say what is cached; then nobody knows. */
 export const CACHE_MS = 1500
 /** What an add takes. */
@@ -536,8 +580,6 @@ export type Outcomes = {
   downloads: string[]
   /** What the longest of its requests took. */
   longest: number
-  /** It went round without waiting for anything. */
-  isStuck: boolean
 }
 
 /** Until `ms` of the clock of the test, or never. */
@@ -567,28 +609,47 @@ export function raceClock() {
   }
 }
 
-/** How many waits a play begins while its clock stands still, at most. One that
- * goes round on what is settled already never lets a timer run: the whole server
- * would stop with it. */
+/** How many waits a play begins while its clock stands still, and how many times it
+ * arranges its files, at most. One that goes round on what is settled already never
+ * lets a timer run: the whole server would stop with it. The second needs no wait to
+ * be seen, for a list that is arranged again for nothing has none. */
 const MOST_WAITS = 20_000
-function waitsCounted() {
-  const race = Promise.race.bind(Promise)
-  let waits = 0
-  let at = 0
+const MOST_TURNS = 2000
+function turnsCounted() {
   let isStuck = false
-  const counted = vi.spyOn(Promise, 'race').mockImplementation((some) => {
-    const now = Date.now()
-    if (now !== at) waits = 0
-    at = now
-    if (++waits > MOST_WAITS) {
+  /** Counts up to `most` while the clock stands still. */
+  const counter = (most: number) => {
+    let turns = 0
+    let at = 0
+    return () => {
+      const now = Date.now()
+      if (now !== at) turns = 0
+      at = now
+      if (++turns <= most) return
       isStuck = true
       throw new Error('goes round without a wait')
     }
+  }
+  const race = Promise.race.bind(Promise)
+  const waits = counter(MOST_WAITS)
+  const raced = vi.spyOn(Promise, 'race').mockImplementation((some) => {
+    waits()
     return race(some)
   })
+  const arrange = arrangeOf()
+  const turns = counter(MOST_TURNS)
+  const arranged = vi
+    .spyOn(FileTrackChecks.prototype, 'arrange')
+    .mockImplementation(function (this: FileTrackChecks<never, never>, files) {
+      turns()
+      return arrange.call(this, files)
+    })
   return {
     isStuck: () => isStuck,
-    restore: () => counted.mockRestore(),
+    restore: () => {
+      raced.mockRestore()
+      arranged.mockRestore()
+    },
   }
 }
 
@@ -749,20 +810,21 @@ function fakeClient(
   }
 }
 
+/** Plays it, and fails the test if the play went round without a wait, whatever it
+ * ended with: no answer of its own says so. */
 export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
-  const waits = waitsCounted()
+  const turns = turnsCounted()
   try {
     const played = await raced(race, mode)
-    return { ...played, isStuck: waits.isStuck() }
+    if (turns.isStuck())
+      throw new Error(`seed ${String(race.seed)} goes round without a wait`)
+    return played
   } finally {
-    waits.restore()
+    turns.restore()
   }
 }
 
-async function raced(
-  race: Race,
-  mode: Mode,
-): Promise<Omit<Outcomes, 'isStuck'>> {
+async function raced(race: Race, mode: Mode): Promise<Outcomes> {
   forgetKeptLists()
   forgetDirectLinks()
   forgetAddonAnswers()
@@ -854,6 +916,8 @@ async function raced(
           verifyOriginal: !race.accepts,
         }),
         play,
+        startupMs: race.startupMs ?? STARTUP_MS,
+        capabilities: { skipUnplayable: true },
         step: race.step || undefined,
         failedFiles: race.step ? new Set(failedFiles) : undefined,
         links: [...links],

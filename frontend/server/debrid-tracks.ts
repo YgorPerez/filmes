@@ -270,12 +270,15 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   /** Whether its tracks say that the play leaves it out: no other language was asked
-   * for. Where only proof will do, so does one that opened and nobody could tell. */
+   * for. Where only proof will do, so does one that opened and nobody could tell, here
+   * or in the reserve. The order of the files and who opens them both ask this: one
+   * that stayed in the list and is refused each time would have no end. */
   leftOut(file: F) {
     return (
       this.asked.requestedAudio !== undefined &&
       (this.#behind.has(file) ||
         (this.asked.verifyOriginal === true &&
+          this.#doubts(file) &&
           this.search.unread.has(playbackFile(file))))
     )
   }
@@ -398,15 +401,16 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       this.asked.requestedAudio === undefined
         ? files
         : files.filter((file) => {
+            if (lacks(file)) {
+              observeCandidate(file, 'wrongLanguage')
+              return false
+            }
             if (
               (this.asked.verifyOriginal && this.#unread.has(file)) ||
+              this.leftOut(file) ||
               this.tooLate(file)
             ) {
               observeCandidate(file, 'missedInspection')
-              return false
-            }
-            if (lacks(file)) {
-              observeCandidate(file, 'wrongLanguage')
               return false
             }
             return !this.#forPeers.has(file)

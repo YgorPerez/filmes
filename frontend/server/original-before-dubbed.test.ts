@@ -6,6 +6,7 @@ import {
   drawListed,
   drawLong,
   drawPlay,
+  drawUnread,
   named,
   raceClock,
   runRace,
@@ -194,3 +195,188 @@ test.each(ONLY_ORIGINAL)(
     expect(file?.speaks ?? 'ja').toBe('ja')
   },
 )
+
+// The reserve reads a file whose tracks name no language, and the play comes to it
+// later: it has no end if the play leaves it in its list and refuses it each time.
+test.each([
+  ['the original alone', {}],
+  ['the original first', { prefers: true }],
+] as const)(
+  'a file that the reserve could not tell never holds the play (%s)',
+  async (_, more) => {
+    for (let seed = 1; seed <= 600; seed++) {
+      const { longest, file } = await runRace(drawUnread(seed, more), 'serial')
+      const told = `seed ${String(seed)}`
+      // Each request of a stepped player has the time of a search.
+      expect(longest, `${told}`).toBeLessThanOrEqual(SEARCH_MS)
+      const speaks = 'prefers' in more ? undefined : file?.speaks
+      expect({ told, speaks }).not.toEqual({ told, speaks: 'en' })
+    }
+  },
+)
+
+const original = named('b', { height: 720, takes: 100, opens: 200 })
+/** In another language, by its listing, and it never opens. */
+const silentDub = named('a', { speaks: 'en', outcome: 'silent open' })
+const download = named('c', { heldBy: [] })
+const readDub = named('d', { speaks: 'en', untold: true, takes: 100 })
+const NOT_HELD: [string, Race['addons'], number][] = [
+  [
+    'while an addon is waited for',
+    [
+      { at: 300, files: [silentDub, original] },
+      { at: 4000, files: [] },
+    ],
+    // What is below an HD waits for the addon, as it does with no dubbed file.
+    4300,
+  ],
+  [
+    'of 4K, while an addon is waited for',
+    [
+      { at: 300, files: [{ ...silentDub, height: 2160 }, original] },
+      { at: 4000, files: [] },
+    ],
+    4300,
+  ],
+  [
+    'beside one that was read and an HD to download',
+    [
+      { at: 0, files: [readDub, silentDub, download, original] },
+      { at: 300, files: [] },
+    ],
+    900,
+  ],
+  [
+    'beside one that is read while it opens',
+    [
+      { at: 300, files: [readDub, silentDub, original] },
+      { at: 4000, files: [] },
+    ],
+    4300,
+  ],
+]
+test.each(NOT_HELD)(
+  'a dubbed HD that never opens does not hold an original 720p (%s)',
+  async (_, addons, by) => {
+    for (const { service } of [realDebrid, torbox])
+      for (const step of [false, true])
+        for (const episode of [undefined, 'plain'] as const) {
+          const race = {
+            seed: 0,
+            step,
+            prefers: true,
+            episode,
+            addons,
+          } as const
+          const { file, at } = await runRace(
+            { ...race, accounts: [{ service, at: 0 }] },
+            'serial',
+          )
+          const told = { service, step, episode }
+          expect({ ...told, file: file?.id }).toEqual({ ...told, file: 'b' })
+          // Real-Debrid is asked first whether it has the HD to download.
+          const asks = addons[0]!.files.includes(download)
+          const extra = service === 'real-debrid' && asks ? 2200 : 0
+          expect(at, `in ${JSON.stringify(told)}`).toBeLessThanOrEqual(
+            by + extra,
+          )
+        }
+  },
+)
+
+// The reserve begins early only for what it may play: here it would take the place of
+// the original, or wait for a silent file again, and a play that nobody waited for when
+// it opened would be heard late.
+const watched = { untold: true, watched: true } as const
+const links = {
+  ...watched,
+  links: true,
+  slowAccounts: true,
+  prefers: true,
+} as const
+const twoServices = ['torbox', 'real-debrid'] as const
+const IN_TIME: [string, Race, string, number][] = [
+  [
+    '805 of a list: the link of the original keeps its turn',
+    drawListed(805, { ...links, services: twoServices, episodes: true }),
+    '9',
+    3600,
+  ],
+  [
+    '319 of a list: one that nobody could tell is no better than hers',
+    drawListed(319, { ...links, services: ['torbox'] }),
+    '5',
+    2100,
+  ],
+  [
+    '507: what was silent before the step is not waited for again',
+    drawPlay(507, {
+      ...watched,
+      prefers: true,
+      services: twoServices,
+      usenet: true,
+    }),
+    'a',
+    9000,
+  ],
+  [
+    '168: one that opened at once is heard at once',
+    drawLong(168, {
+      ...watched,
+      services: ['real-debrid', 'torbox'],
+      episodes: true,
+    }),
+    'c',
+    2800,
+  ],
+]
+test.each(IN_TIME)('plays in time (%s)', async (_, race, id, by) => {
+  const { file, at } = await runRace(race, 'serial')
+  expect(file?.id).toBe(id)
+  expect(at).toBeLessThanOrEqual(by)
+})
+
+test('an HD whose language nobody knows still holds an original 720p', async () => {
+  const unknown = { ...silentDub, untold: true as const }
+  const { file, at } = await runRace(
+    {
+      seed: 0,
+      step: true,
+      prefers: true,
+      accounts: [torbox],
+      addons: [
+        { at: 0, files: [unknown] },
+        { at: 4000, files: [original] },
+      ],
+    },
+    'serial',
+  )
+  expect(file?.id).toBe('b')
+  expect(at).toBeGreaterThan(9000)
+})
+
+// The search for a language ends at 9 s (#4864), and the HD had only its turn after
+// the 4K: it is given up as it opens (#6323).
+test('a film with an HD that takes 7 s beside a silent 4K ends with no source', async () => {
+  for (const step of [false, true]) {
+    const { file, error, at } = await runRace(
+      {
+        seed: 0,
+        step,
+        accounts: [torbox],
+        addons: [
+          {
+            at: 200,
+            files: [
+              named('a', { height: 2160, outcome: 'silent open' }),
+              named('b', { opens: 7000 }),
+            ],
+          },
+        ],
+      },
+      'serial',
+    )
+    expect({ file, error }).toEqual({ file: undefined, error: 'no_source' })
+    expect(at).toBeLessThanOrEqual(9200)
+  }
+})
