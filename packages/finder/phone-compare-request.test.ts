@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { packageOf, zipOf } from './phone-compare-request.ts'
+import { NEXT } from './phone-stops.ts'
 
 const COMMITS = { base: '1'.repeat(40), change: '2'.repeat(40) }
 const TOOLS = '3'.repeat(40)
@@ -117,7 +118,9 @@ void test('the steps prepare without the phone, run one command, and give back o
   assert.ok(prepare === 0 && run > prepare && finish > run && look > finish)
   assert.match(steps[prepare]!, /without the phone[^]*return the request/)
   assert.match(steps[run]!, /unlocked/)
-  assert.match(stepsOf(pack()), /did not open[^]*same cause[^]*return/)
+  // What `run` prints after a stop is what the request explains.
+  for (const next of Object.values(NEXT))
+    assert.ok(steps[run + 1]!.includes(next))
   assert.match(steps.at(-1)!, /only OUT\/send[^]*[Vv]ideos[^]*stay/)
   // The queue refuses a step that leans on another request.
   assert.doesNotMatch(stepsOf(pack()), /request \d|as in \d/)

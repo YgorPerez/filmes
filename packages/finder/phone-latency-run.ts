@@ -43,6 +43,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  appDied,
   frontGuard,
   playGuard,
   profileGuard,
@@ -59,8 +60,12 @@ import {
   readTouches,
   REGIONS,
   regionDistance,
+  RECORDER_LIMIT_S,
   RECORDING,
   SCREEN,
+  STOP_RECORDER,
+  STOP_TOUCHER,
+  VIDEO,
   type Profile,
   type Region,
 } from './phone-latency.ts'
@@ -91,10 +96,16 @@ import {
   type PhoneLook,
   type Point,
 } from './phone-screen.ts'
+import {
+  causeOf,
+  codeOf,
+  isErrorPage,
+  missed,
+  stopError,
+} from './phone-stops.ts'
 
 const app = option('--package') ?? 'cloud.temestudo.finder'
 const DEVICE = '/data/local/tmp'
-const VIDEO = '/sdcard/phone-latency.mp4'
 /** From an input to the readings that close its trial (phone-latency.ts). */
 const TRIAL_WINDOW_MS = 1200
 
@@ -376,6 +387,20 @@ function recordListsMore() {
   )
 }
 
+/** Set by Ctrl-C. The step under way then fails or ends, `pause` throws, and
+ * what was changed on the phone is undone on the way out. */
+let interrupted = false
+const holdInterrupts = () => {
+  for (const name of ['SIGINT', 'SIGTERM'] as const)
+    process.on(name, () => (interrupted = true))
+}
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+const pause = async (ms: number) => {
+  await sleep(ms)
+  if (interrupted) throw stopError('interrupted', 'before the end')
+}
+const onPhone = (command: string) => adb('shell', command)
+
 /** Runs a script of the toucher's under the recorder. */
 async function record(
   folder: string,
@@ -395,41 +420,56 @@ async function record(
     JSON.stringify({ ...setup(), video, ...about }, null, 2),
   )
   let recorder: ReturnType<typeof spawn> | undefined
-  if (video) {
-    adb('shell', `rm -f ${VIDEO}`)
-    recorder = spawn(
-      'adb',
-      [
-        '-s',
-        serial(),
-        'shell',
-        `screenrecord --bugreport --size ${RECORDING.size}x${RECORDING.size} --time-limit 180 ${VIDEO} & echo $! > ${DEVICE}/phonerec.pid; wait`,
-      ],
-      { windowsHide: true, stdio: 'ignore' },
-    )
-    await new Promise((done) => setTimeout(done, 1500))
-  }
   let log: string
   try {
+    if (video) {
+      adb('shell', `rm -f ${VIDEO}`)
+      recorder = spawn(
+        'adb',
+        [
+          '-s',
+          serial(),
+          'shell',
+          `screenrecord --bugreport --size ${RECORDING.size}x${RECORDING.size} --time-limit ${RECORDER_LIMIT_S} ${VIDEO} & echo $! > ${DEVICE}/phonerec.pid; wait`,
+        ],
+        { windowsHide: true, stdio: 'ignore' },
+      )
+      await pause(1500)
+    }
     log = typeof script === 'string' ? adb('shell', touch) : script()
     writeFileSync(join(folder, 'run.txt'), log)
+  } catch (error) {
+    // The toucher goes on without the adb that started it.
+    try {
+      onPhone(STOP_TOUCHER)
+    } catch (failed) {
+      // Most likely the cable: what ended the script is the error to tell.
+      console.error('the toucher was not stopped:', causeOf(failed))
+    }
+    throw error
   } finally {
-    if (recorder) {
+    // For an interrupt that came during the script.
+    await sleep(50)
+    if (recorder && interrupted) onPhone(STOP_RECORDER)
+    else if (recorder) {
       adb('shell', `kill -INT $(cat ${DEVICE}/phonerec.pid)`)
       if (recorder.exitCode === null && recorder.signalCode === null)
         await new Promise((done) => recorder?.on('exit', done))
-      await new Promise((done) => setTimeout(done, 1000))
+      await sleep(1000)
       adb('pull', VIDEO, join(folder, 'screen.mp4'))
       adb('shell', `rm -f ${VIDEO}`)
     }
   }
   const guards = [...log.matchAll(/^guard (\d+)/gm)].map((each) => each[1])
-  if (guards.some((code) => code !== '0'))
-    throw new Error(
+  if (guards.some((code) => code !== '0')) {
+    const since = Number(/^clock (\d+)/m.exec(log)?.[1])
+    throw stopError(
+      appDied(onPhone, app, since) ? 'app-died' : 'app-behind',
       guards.length === 1
         ? 'the named profile is not the one open: stopped before any touch'
         : `guard ${guards.length} found another app or page in front: nothing touched after it`,
     )
+  }
 }
 
 const recordLaunch = (
@@ -466,21 +506,26 @@ const numberOption = (name: string) => {
   return text === undefined ? undefined : Number(text)
 }
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
-
 /** Waits for the page a command of the `pages` route leads to, so a rehearsal
  * keeps no place of a page that did not open. */
-async function seePage(kind: string, shows: RegExp, folder: string) {
+async function seePage(
+  kind: string,
+  shows: RegExp,
+  folder: string,
+  died: () => boolean,
+) {
   const until = Date.now() + 15_000
   for (;;) {
     adb('shell', `uiautomator dump ${DEVICE}/phone.xml >/dev/null`)
     const dump = adb('exec-out', `cat ${DEVICE}/phone.xml`)
-    const broke = dump.includes('Esta página não abriu')
+    const broke = isErrorPage(dump)
     if (!broke && shows.test(dump)) return
     if (broke || Date.now() > until) {
       writeFileSync(join(folder, 'missing.xml'), dump)
-      throw new Error(
-        `PAGE-NOT-OPEN ${kind}: ${broke ? 'the error page' : 'not the page expected after 15 s'}`,
+      throw stopError(
+        missed(dump, app, died, 'page-not-open'),
+        broke ? 'the error page' : 'not the page expected after 15 s',
+        kind,
       )
     }
     await pause(1000)
@@ -493,7 +538,11 @@ async function seePage(kind: string, shows: RegExp, folder: string) {
 async function rehearse(flow: string, folder: string, start: Rehearsed) {
   const { steps } = phoneRoute(flow, app, starting(start))
   mkdirSync(folder, { recursive: true })
+  const since = Number(onPhone('date +%s')) * 1000
   const points: Point[] = []
+  /** The command under way, which a stop is about. */
+  let kind: string | undefined
+  const died = () => appDied(onPhone, app, since)
   const tabs = new Map<string, Point>()
   const place = async (target: Extract<Act, { tap: unknown }>['tap']) => {
     if (isPoint(target)) return target
@@ -515,6 +564,7 @@ async function rehearse(flow: string, folder: string, start: Rehearsed) {
       }
       if (attempt === 2) {
         writeFileSync(join(folder, 'missing.xml'), dump)
+        if (died()) throw stopError('app-died', 'before a target', kind)
         throw new Error(
           `target ${points.length} of ${flow} is not on the screen: ${JSON.stringify(target)}`,
         )
@@ -523,6 +573,7 @@ async function rehearse(flow: string, folder: string, start: Rehearsed) {
     }
   }
   for (const step of steps) {
+    kind = 'kind' in step ? step.kind : undefined
     if ('guard' in step) {
       const { guard } = step
       if (guard === 'profile')
@@ -548,7 +599,20 @@ async function rehearse(flow: string, folder: string, start: Rehearsed) {
         }
         // Fails, and ends the rehearsal, when another app is in front.
         const inFront = frontGuard(app).slice('guard '.length)
-        const run = () => void adb('shell', `${inFront} && input ${input}`)
+        const run = () => {
+          try {
+            onPhone(inFront)
+          } catch (error) {
+            // `grep` found no such window; any other code is adb's.
+            if (codeOf(error) !== 'exit 1') throw error
+            throw stopError(
+              died() ? 'app-died' : 'app-behind',
+              'before a touch of the rehearsal',
+              kind,
+            )
+          }
+          onPhone(`${inFront} && input ${input}`)
+        }
         if (burst) acts.push(run)
         else run()
       }
@@ -557,7 +621,7 @@ async function rehearse(flow: string, folder: string, start: Rehearsed) {
     await pause('kind' in step ? (step.window ?? 1500) : (step.pause ?? 1200))
     const shows =
       flow === 'pages' && 'kind' in step ? PAGE_SHOWS[step.kind] : undefined
-    if (shows && 'kind' in step) await seePage(step.kind, shows, folder)
+    if (shows && 'kind' in step) await seePage(step.kind, shows, folder, died)
   }
   adb('shell', `rm -f ${DEVICE}/phone.xml`)
   writeFileSync(join(folder, 'points.json'), JSON.stringify(points))
@@ -596,8 +660,8 @@ async function recordScreen(
   }
   const script = flow === 'lists-more' ? recordListsMore : rehearsed()
   const before = adb('shell', `settings get global ${MOTION}`).trim()
-  if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
   try {
+    if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
     await record(folder, script, video, { flow, reducedMotion, ...choice })
   } finally {
     if (reducedMotion)
@@ -643,7 +707,15 @@ function grayFrames(
       ],
       { stdio: ['ignore', file, 'inherit'], windowsHide: true },
     )
-    if (done.status !== 0) throw new Error(`ffmpeg ended with ${done.status}`)
+    if (done.error) throw done.error
+    if (done.status !== 0)
+      throw stopError(
+        'video-unreadable',
+        `ffmpeg ended with ${done.status ?? done.signal}`,
+      )
+  } catch (error) {
+    rmSync(out, { force: true })
+    throw error
   } finally {
     closeSync(file)
   }
@@ -654,9 +726,9 @@ function videoTimes(
   folder: string,
   clock: ReturnType<typeof readRun>['clocks'][number] | undefined,
 ) {
-  if (!clock) throw new Error('the run has no clock')
+  if (!clock) throw stopError('video-unreadable', 'the run has no clock')
   const video = join(folder, 'screen.mp4')
-  const pts = execFileSync(
+  const probe = spawnSync(
     'ffprobe',
     [
       '-v',
@@ -671,6 +743,13 @@ function videoTimes(
     ],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 },
   )
+  if (probe.error) throw probe.error
+  if (probe.status !== 0 || !probe.stdout.trim())
+    throw stopError(
+      'video-unreadable',
+      `ffprobe ended with ${probe.status ?? probe.signal}`,
+    )
+  const pts = probe.stdout
     .trim()
     .split('\n')
     .map((each) => Number(each) * 1000)
@@ -690,7 +769,7 @@ function videoTimes(
     })),
     clock,
   )
-  if (!placed) throw new Error('no overlay could be read')
+  if (!placed) throw stopError('video-unreadable', 'no overlay could be read')
   return { pts, placed }
 }
 
@@ -1335,6 +1414,7 @@ const args = rest.filter(
       '--pause',
     ].includes(rest[at - 1] ?? ''),
 )
+if (command === 'record' || command?.startsWith('screen-re')) holdInterrupts()
 if (command === 'record')
   await recordLaunch(
     resolve(args[0] ?? ''),

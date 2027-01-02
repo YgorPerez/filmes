@@ -27,15 +27,12 @@
 // "changes", "control" and "pause".
 //
 // `run` and `finish` exit with 0: recorded, or all passed; 1: a change failed;
-// 2: unproven; 4: stopped; 5: an error. Videos stay on this machine; only
+// 2: unproven; 4: stopped, and what it prints says what to do; 5: an error.
+// Ctrl-C stops `run` and leaves the phone free. Videos stay on this machine; only
 // `<out>/send` leaves it.
-import {
-  execFileSync,
-  spawn,
-  spawnSync,
-  type ChildProcess,
-} from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import {
   appendFileSync,
   closeSync,
@@ -49,12 +46,35 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { finish, look, record, type Phone } from './phone-compare-record.ts'
+import {
+  decideLook,
+  finish,
+  record,
+  type Phone,
+} from './phone-compare-record.ts'
 import { packageOf, zipOf } from './phone-compare-request.ts'
-import { readPlan, verdictText, type Arm, type Plan } from './phone-compare.ts'
-import { frontGuard, MAIN } from './phone-latency.ts'
-import { phoneRoute } from './phone-routes.ts'
+import {
+  readBlocks,
+  readPlan,
+  verdictText,
+  type Arm,
+  type Plan,
+} from './phone-compare.ts'
+import {
+  appDied,
+  frontGuard,
+  MAIN,
+  STOP_RECORDER,
+  STOP_TOUCHER,
+} from './phone-latency.ts'
 import { findOnScreen } from './phone-screen.ts'
+import {
+  causeOf,
+  missed,
+  stopError,
+  stopText,
+  type Stop,
+} from './phone-stops.ts'
 
 /** The phone's port: this machine's, out of the way of other servers. */
 const PORTS = { 5182: 25182, 5181: 25181 }
@@ -62,6 +82,9 @@ const SERVER_MS = 180_000
 const OPEN_MS = 60_000
 /** What the first opening of a build goes on doing after its page came. */
 const FIRST_OPENING_MS = 8000
+const TOOL_MS = 600_000
+/** What the measuring tool has to leave the phone alone once it must end. */
+const TOOL_ENDS_MS = 15_000
 const TOOL = join(import.meta.dirname, 'phone-latency-run.ts')
 const DUMP = '/data/local/tmp/phone-compare.xml'
 
@@ -82,22 +105,23 @@ function planAt(file: string) {
   return { plan, apks }
 }
 
-const git = (...args: string[]) =>
-  execFileSync('git', ['-C', import.meta.dirname, ...args], {
+const git = (folder: string, ...args: string[]) =>
+  execFileSync('git', ['-C', folder, ...args], {
     encoding: 'utf8',
     windowsHide: true,
   }).trim()
+const HERE = import.meta.dirname
 /** A commit the keeper can check out. */
 function pushed(name: string) {
-  const commit = git('rev-parse', '--verify', `${name}^{commit}`)
-  if (!git('branch', '-r', '--contains', commit))
+  const commit = git(HERE, 'rev-parse', '--verify', `${name}^{commit}`)
+  if (!git(HERE, 'branch', '-r', '--contains', commit))
     throw new Error(`${name} is not on GitHub: push it first`)
   return commit
 }
 
 /** Writes the package of a plan in `to`, and says how to send it. */
 function writePackage(file: string, to: string, blocks: number) {
-  if (git('status', '--porcelain', '--', '.'))
+  if (git(HERE, 'status', '--porcelain', '--', '.'))
     throw new Error('packages/finder has changes the keeper would not have')
   if (existsSync(to) && readdirSync(to).length)
     throw new Error(`${to} is not empty`)
@@ -121,31 +145,60 @@ function writePackage(file: string, to: string, blocks: number) {
   return `${made.request.minutes} minutes of the phone. In ${to}:\ndevq validate request.json ${files.map((name) => `--file ${name}`).join(' ')}`
 }
 
-/** Runs the phone's measuring tool, and throws what it says went wrong. */
-function tool(log: string, ...args: string[]) {
-  const done = spawnSync(process.execPath, [TOOL, ...args], {
-    encoding: 'utf8',
+/** Runs the phone's measuring tool, and throws what it says went wrong. Once
+ * `interrupted`, it gives the tool time to undo what it did on the phone. */
+async function runPhoneTool(
+  log: string,
+  args: string[],
+  interrupted?: AbortSignal,
+) {
+  interrupted?.throwIfAborted()
+  const child = spawn(process.execPath, [TOOL, ...args], {
     windowsHide: true,
-    maxBuffer: 64 << 20,
-    timeout: 600_000,
+    stdio: ['ignore', 'ignore', 'pipe'],
   })
+  let said = ''
+  child.stderr.setEncoding('utf8').on('data', (text) => (said += text))
+  let ends: NodeJS.Timeout | undefined
+  const stop = () => {
+    child.kill('SIGINT')
+    ends ??= setTimeout(() => child.kill('SIGKILL'), TOOL_ENDS_MS)
+  }
+  let late = false
+  const limit = setTimeout(() => {
+    late = true
+    stop()
+  }, TOOL_MS)
+  interrupted?.addEventListener('abort', stop, { once: true })
+  try {
+    await once(child, 'close')
+  } finally {
+    clearTimeout(limit)
+    clearTimeout(ends)
+    interrupted?.removeEventListener('abort', stop)
+  }
+  const { exitCode: status, signalCode: signal } = child
+  const cause = { code: late ? 'timeout' : undefined, signal, status }
   appendFileSync(
     log,
-    `${new Date().toISOString()} ${args[0]}\n${done.stderr}\n`,
+    `${new Date().toISOString()} ${args[0]} ${causeOf(cause)}\n${said}\n`,
   )
-  if (done.status !== 0)
+  if (status !== 0)
     throw new Error(
-      /^Error: (.*)$/m.exec(done.stderr)?.[1] ??
-        `${args[0]} ended with ${done.status ?? done.signal}`,
+      /^Error: (.*)$/m.exec(said)?.[1] ??
+        `${args[0]} ended with ${causeOf(cause)}`,
+      { cause },
     )
 }
 
 /** The lab server of `checkout`, which both builds call. */
-async function startServer(plan: Plan, checkout: string, out: string) {
-  const head = execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-    windowsHide: true,
-  }).trim()
+async function startServer(
+  plan: Plan,
+  checkout: string,
+  out: string,
+  interrupted: AbortSignal,
+) {
+  const head = git(checkout, 'rev-parse', 'HEAD')
   if (!head.startsWith(plan.server))
     throw new Error(`the server checkout is at ${head}, not at ${plan.server}`)
   const temp = join(out, 'server-temp')
@@ -176,26 +229,38 @@ async function startServer(plan: Plan, checkout: string, out: string) {
   closeSync(log)
   let ready = false
   child.on('message', (said) => (ready ||= said === 'lab-ready'))
-  for (const end = Date.now() + SERVER_MS; ; await sleep(1000)) {
-    if (ready && (await answers())) return child
-    const ended = child.exitCode !== null || child.signalCode !== null
-    if (!ended && Date.now() < end) continue
+  try {
+    for (const end = Date.now() + SERVER_MS; ;) {
+      const silent = ready ? await serverSilence() : { code: 'not ready' }
+      if (!silent) return child
+      const ended = child.exitCode !== null || child.signalCode !== null
+      if (ended || Date.now() > end)
+        throw stopError(
+          'server-down',
+          `it ${ended ? `ended with ${causeOf({ signal: child.signalCode, status: child.exitCode })}` : 'was not ready in time'}: see server.log`,
+          undefined,
+          silent,
+        )
+      await sleep(1000, undefined, { signal: interrupted })
+    }
+  } catch (error) {
     child.kill()
-    throw new Error(
-      `the lab server ${ended ? 'ended' : 'was not ready in time'}: see server.log`,
-    )
+    throw error
   }
 }
-/** Whether the site answers, warm. */
-async function answers() {
+/** Why the site does not answer, warm; nothing when it does. */
+async function serverSilence(): Promise<unknown> {
   try {
     const response = await fetch(`http://127.0.0.1:${PORTS[5182]}/saude`, {
       signal: AbortSignal.timeout(5000),
     })
-    return response.ok && !(await response.text()).includes('aquecendo')
-  } catch {
-    // Not up yet, or gone: whoever asked says so.
-    return false
+    if (!response.ok) return { code: `HTTP ${response.status}` }
+    return (await response.text()).includes('aquecendo')
+      ? { code: 'warming up' }
+      : undefined
+  } catch (error) {
+    // Whoever asked says it, with the code of the connection or the timeout.
+    return error
   }
 }
 
@@ -205,6 +270,7 @@ function phoneAt(
   apks: string,
   checkout: string,
   out: string,
+  interrupted: AbortSignal,
 ): Phone {
   const { app, profile } = plan
   const adb = (...args: string[]) =>
@@ -215,12 +281,25 @@ function phoneAt(
       timeout: 120_000,
     })
   const shell = (command: string) => adb('shell', command).trim()
+  // In one command, so that no dump is read twice or stays there.
   const screen = () => {
-    shell(`uiautomator dump ${DUMP} >/dev/null`)
-    const dump = adb('exec-out', `cat ${DUMP}`)
-    shell(`rm -f ${DUMP}`)
-    return dump
+    try {
+      const dump = adb(
+        'exec-out',
+        `rm -f ${DUMP}; uiautomator dump ${DUMP} >/dev/null 2>&1; cat ${DUMP} 2>/dev/null; rm -f ${DUMP}`,
+      )
+      if (dump.includes('<hierarchy')) return dump
+      console.error('the screen was not read: no dump')
+    } catch (error) {
+      console.error('the screen was not read:', causeOf(error))
+    }
+    return undefined
   }
+  const wait = (ms: number) => sleep(ms, undefined, { signal: interrupted })
+  /** When the app was last started, by the phone's clock. */
+  let since = 0
+  const begin = () => (since = Number(shell('date +%s')) * 1000)
+  const died = () => appDied(shell, app, since)
   const inFront = frontGuard(app).slice('guard '.length)
   const log = join(out, 'tool.log')
   const device = ['--serial', serial, '--package', app, '--profile', profile]
@@ -228,7 +307,7 @@ function phoneAt(
   let server: ChildProcess | undefined
   return {
     start: async () => {
-      server = await startServer(plan, checkout, out)
+      server = await startServer(plan, checkout, out, interrupted)
       for (const [port, here] of Object.entries(PORTS)) {
         adb('reverse', '--no-rebind', `tcp:${port}`, `tcp:${here}`)
         reversed.push(port)
@@ -241,72 +320,85 @@ function phoneAt(
       const path = shell(`pm path ${app}`).split('\n')[0]!.slice(8).trim()
       if (shell(`sha256sum ${path}`).split(' ')[0] !== plan.builds[arm].sha256)
         throw new Error(`the installed app is not build ${arm}`)
+      begin()
       shell(`am force-stop ${app}; am start -W -n ${app}/${MAIN}`)
-      for (const end = Date.now() + OPEN_MS; ; await sleep(1000)) {
+      for (const end = Date.now() + OPEN_MS; ; await wait(1000)) {
         const dump = screen()
-        if (dump.includes('resource-id="menu/you"')) break
-        const face = dump.includes('text="Quem vai assistir?"')
-          ? findOnScreen(dump, { words: profile })
+        if (dump?.includes('resource-id="menu/you"')) break
+        const face = dump?.includes('text="Quem vai assistir?"')
+          ? findOnScreen(dump!, { words: profile })
           : undefined
         if (face) shell(`${inFront} && input tap ${face.x} ${face.y}`)
         if (Date.now() > end)
-          throw new Error(`PAGE-NOT-OPEN Início of build ${arm}`)
+          throw stopError(
+            missed(dump, app, died, 'page-not-open'),
+            `Início of build ${arm}`,
+          )
       }
-      await sleep(FIRST_OPENING_MS)
+      await wait(FIRST_OPENING_MS)
     },
     rehearse: async (places) => {
       const scroll =
         plan.scroll === undefined ? [] : ['--scroll', `${plan.scroll}`]
-      tool(
+      await runPhoneTool(
         log,
-        'screen-rehearse',
-        'pages',
-        places,
-        '--asks-who',
-        ...scroll,
-        ...device,
+        [
+          'screen-rehearse',
+          'pages',
+          places,
+          '--asks-who',
+          ...scroll,
+          ...device,
+        ],
+        interrupted,
       )
     },
     record: async (folder, places, arm) => {
-      if (!(await answers()))
-        throw new Error('the lab server stopped answering')
+      const silent = await serverSilence()
+      if (silent) throw stopError('server-down', 'before it', undefined, silent)
       const pause = plan.pauses[arm]
-      tool(
+      begin()
+      await runPhoneTool(
         log,
-        'screen-record',
-        'pages',
-        folder,
-        places,
-        '--kinds',
-        plan.kinds.join(','),
-        ...(pause === undefined ? [] : ['--pause', `${pause}`]),
-        ...device,
+        [
+          'screen-record',
+          'pages',
+          folder,
+          places,
+          '--kinds',
+          plan.kinds.join(','),
+          ...(pause === undefined ? [] : ['--pause', `${pause}`]),
+          ...device,
+        ],
+        interrupted,
       )
       console.log(new Date().toISOString(), 'recorded', folder)
     },
-    onLastPage: async () => {
-      const { end } = phoneRoute('pages', app, { kinds: plan.kinds })
-      return end?.test(screen()) === true
-    },
+    screen,
+    appDied: died,
+    wait,
     evidence: async (folder) => {
       const keep = (name: string, read: () => string) => {
         try {
           writeFileSync(join(folder, name), read())
         } catch (error) {
           // The phone may be what stopped: the reason of the stop is kept.
-          console.error(`${name} was not kept:`, (error as Error).name)
+          console.error(`${name} was not kept:`, causeOf(error))
         }
       }
       keep('logcat.txt', () =>
         adb('logcat', '-d', '-v', 'threadtime', '-t', '5000'),
       )
-      keep('screen.xml', screen)
+      keep('screen.xml', () => screen() ?? '')
       if (existsSync(join(out, 'server.log')))
         copyFileSync(join(out, 'server.log'), join(folder, 'server.log'))
     },
     release: async () => {
       server?.kill()
       for (const undo of [
+        // Left running when the tool was cut: they would go on with the phone.
+        () => shell(STOP_TOUCHER),
+        () => shell(STOP_RECORDER),
         ...reversed.map(
           (port) => () => adb('reverse', '--remove', `tcp:${port}`),
         ),
@@ -315,29 +407,44 @@ function phoneAt(
         try {
           undo()
         } catch (error) {
-          // The cable is out: there is nothing left to undo.
-          console.error(
-            'the phone was not left as it was:',
-            (error as Error).name,
-          )
+          // With the cable out there is nothing left to undo.
+          console.error('the phone was not left as it was:', causeOf(error))
         }
       console.log(new Date().toISOString(), 'the phone is free')
     },
   }
 }
 
+/** Aborted by Ctrl-C and by what asks this process to end. The handler stays,
+ * so a second Ctrl-C does not cut the release of the phone. */
+function onInterrupt() {
+  const stop = new AbortController()
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(name, () => stop.abort())
+  return stop.signal
+}
+const sayStop = (stop: Stop) =>
+  console.log(
+    `STOPPED at ${stopText(stop)}\n${stop.next}\nOnly for this machine: ${stop.why}`,
+  )
+
 const EXIT = { passed: 0, failed: 1, unproven: 2 }
 const [command, ...args] = process.argv.slice(2)
 try {
   if (command === 'package' && args[0] && args[1]) {
-    const blocks = Number(option('--blocks') ?? 1)
+    const blocks = readBlocks(option('--blocks'))
     console.log(writePackage(args[0], resolve(args[1]), blocks))
   } else if (command === 'check' && args[0]) {
     const { plan } = planAt(args[0])
     console.log('The plan is good:', plan.kinds.join(', '))
     if (args[1]) {
       if (!args[2]) throw new Error('check <plan.json> <out> <server checkout>')
-      const server = await startServer(plan, resolve(args[2]), resolve(args[1]))
+      const server = await startServer(
+        plan,
+        resolve(args[2]),
+        resolve(args[1]),
+        onInterrupt(),
+      )
       server.kill()
       console.log('The server answers.')
     }
@@ -345,30 +452,33 @@ try {
     const { plan, apks } = planAt(args[0])
     const out = resolve(args[1])
     const serial = option('--serial')
-    const blocks = Number(option('--blocks') ?? 1)
+    const blocks = readBlocks(option('--blocks'))
     if (!serial) throw new Error('Say which device: --serial <serial>')
-    if (!Number.isInteger(blocks) || blocks < 1)
-      throw new Error('--blocks is how many blocks of 12 recordings in all')
-    const phone = phoneAt(serial, plan, apks, resolve(args[2]), out)
-    const stop = await record(plan, out, phone, blocks)
-    console.log(
-      stop
-        ? `STOPPED at ${stop.recording}: ${stop.why}\n${stop.next}`
-        : 'Every recording is made. Now `finish`, without the phone.',
-    )
+    const interrupted = onInterrupt()
+    const checkout = resolve(args[2])
+    const phone = phoneAt(serial, plan, apks, checkout, out, interrupted)
+    const stop = await record(plan, out, phone, blocks, interrupted)
+    if (stop) sayStop(stop)
+    else
+      console.log('Every recording is made. Now `finish`, without the phone.')
     process.exitCode = stop ? 4 : 0
   } else if (command === 'finish' && args[0] && args[1]) {
     const out = resolve(args[1])
     const plan = readPlan(JSON.parse(readFileSync(args[0], 'utf8')))
-    const result = finish(plan, out, (folder) =>
-      tool(join(out, 'tool.log'), 'screen-analyze', folder, '--keep-stills'),
+    const result = await finish(plan, out, (folder) =>
+      runPhoneTool(join(out, 'tool.log'), [
+        'screen-analyze',
+        folder,
+        '--keep-stills',
+      ]),
     )
     console.log(verdictText(result))
     const verdicts = Object.values(result.answers).map((each) => each.verdict)
     const worst = (['failed', 'unproven'] as const).find((each) =>
       verdicts.includes(each),
     )
-    process.exitCode = EXIT[worst ?? 'passed']
+    if (result.stop) sayStop(result.stop)
+    process.exitCode = result.stop ? 4 : EXIT[worst ?? 'passed']
   } else if (
     command === 'look' &&
     args[0] &&
@@ -376,7 +486,7 @@ try {
     (args[3] === 'right' || args[3] === 'wrong') &&
     args[4]
   )
-    look(
+    decideLook(
       resolve(args[0]),
       args[1],
       Number(args[2]),
