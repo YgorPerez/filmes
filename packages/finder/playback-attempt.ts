@@ -41,6 +41,16 @@ type Attempt<C, T, F> = {
 export const isEnough = (height: number | undefined, needed: number) =>
   !!height && height >= needed && (height < 2160 || needed >= 2160)
 
+/** The seconds of film that the browser holds, for `progress`. None while it
+ * shows no range. The sum, since the index of some files is at their end: the
+ * last range then stands still while the film arrives before it. */
+export function secondsHeld({ buffered }: Pick<HTMLMediaElement, 'buffered'>) {
+  let seconds = 0
+  for (let at = 0; at < buffered.length; at++)
+    seconds += buffered.end(at) - buffered.start(at)
+  return buffered.length ? seconds : undefined
+}
+
 export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   const stop = new AbortController()
   const seen = new Set<string | number>()
@@ -150,9 +160,14 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     phase = 'probing'
     const { signal } = stop
     while (!signal.aborted && remaining > 0) {
+      const wasQuiet = quiet
       const file = await next()
       if (signal.aborted) return
-      if (file === undefined) return exhausted()
+      if (file === undefined) {
+        // The wait of the conversion ended meanwhile, and it has its own list.
+        if (wasQuiet && !quiet) continue
+        return exhausted()
+      }
       remaining--
       if (file === null) continue
       let value: T | undefined
@@ -168,6 +183,16 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       return prepared(file, value)
     }
     if (!signal.aborted) exhausted()
+  }
+
+  /** The conversion said nothing for its time. What opened beside the silence
+   * before it keeps its turn, and the files that it refused have theirs. */
+  function leaveConversion() {
+    if (quiet) remaining = PROBE_LIMIT
+    quiet = false
+    if (phase === 'probing') return
+    phase = 'waiting'
+    void available()
   }
 
   function arm(delay: number) {
@@ -186,10 +211,14 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   else if (adapter.silent) arm(EPISODE_IDLE_MS)
   let buffered = 0
   return {
-    progress(end: number) {
-      if (converts || !(episode || adapter.silent)) return
-      if (phase !== 'opening' || !(end > buffered)) return
-      buffered = end
+    /** The browser said that data came, and holds `seconds` of film. With
+     * ranges, only more of them counts. With none, the event alone does in a
+     * film: browsers send it as bytes arrive, and an index fills no range. */
+    progress(seconds: number | undefined) {
+      if (converts || phase !== 'opening') return
+      if (!(episode || adapter.silent)) return
+      if (seconds === undefined ? episode : !(seconds > buffered)) return
+      buffered = seconds ?? buffered
       arm(EPISODE_IDLE_MS)
     },
     probe() {
@@ -199,8 +228,8 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       return available()
     },
     converting(on: boolean) {
-      if (episode) return
-      if (phase !== 'opening') return
+      if (episode || phase === 'playing' || phase === 'done') return
+      if (phase !== 'opening' && !quiet) return
       if (!on) {
         if (!converts) return
         clearTimeout(timer)
@@ -211,10 +240,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
           timer = undefined
         }
         converts = true
-        timer ??= setTimeout(() => {
-          phase = 'waiting'
-          void available()
-        }, CONVERSION_MS)
+        timer ??= setTimeout(leaveConversion, CONVERSION_MS)
       }
     },
     available,
@@ -231,7 +257,14 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     },
     // Keep the pending resolution when the foreground fails. Starting
     // normal recovery now would ask for the same file twice.
+    // A file beside a film's silence is no such wait: it may be silent too, and
+    // recovery starts at once, as with nothing beside it.
     failed(reason: F, recover: () => void | Promise<void>) {
+      if (phase === 'probing' && quiet) {
+        cancel()
+        adapter.idle?.()
+        return recover()
+      }
       if (phase === 'probing') {
         failure ??= { reason, recover }
         if (held) promote(held.value)

@@ -616,18 +616,78 @@ export function titleSources(
 
   /** Keep borrowed resolutions in order, even after a slow probe. Only
    * the winner leaves this queue before a full foreground attempt. */
-  async function beside(first: Found, cancel: AbortController) {
+  async function beside(
+    first: Found,
+    cancel: AbortController,
+    fits?: (detail: SourceDetail) => boolean,
+  ) {
     // The next one may be of another quality than the one she picked.
     if (held || end || ahead.some((file) => 'error' in file)) return
-    const file = await files.next(cancel, true)
+    if (fits) {
+      const ofTurn = await fitting(first, cancel, fits)
+      if (!ofTurn || cancel.signal.aborted) return
+      if (ofTurn.passes) return outOfTurn(ofTurn.detail, first, cancel)
+    }
+    const file = await nextListed(cancel, true)
     if (cancel.signal.aborted) return
     ahead.push(file)
     if ('error' in file) return
     return direct(file, first) ? file : null
   }
 
+  /** The row that the queue is at. */
+  let row = 0
+  async function nextListed(cancel?: AbortController, speculative?: boolean) {
+    const file = await files.next(cancel, speculative)
+    if (!('error' in file)) row = file.detail.next ?? row
+    return file
+  }
+
+  /** Asked for before their turn in the queue, which still has them. */
+  const early = new Set<string | number>()
+  /** The ones of `early` that played: their turn is over. */
+  const spent = new Set<string | number>()
+  const idOf = ({ fileId, next }: Found['detail']) => fileId ?? next!
+
+  /** The first file left that may open beside `first`, by what the list says of
+   * it. `passes`: others come before it in the queue. */
+  async function fitting(
+    first: Found,
+    cancel: AbortController,
+    fits: (detail: SourceDetail) => boolean,
+  ) {
+    const among = (listed: readonly SourceDetail[] = []) => {
+      const left = listed.filter(
+        (detail) =>
+          detail.next > Math.max(row, first.detail.next ?? 0) &&
+          !early.has(idOf(detail)),
+      )
+      const detail = left.find(
+        (each) => fits(each) && mayServe(each, first) && !each.unplayable,
+      )
+      return detail && { detail, passes: detail !== left[0] }
+    }
+    const found = among(first.listed)
+    if (found || !first.more) return found
+    // The server answered with add-ons still searching. A list asks no link.
+    const list = await files.availability?.(cancel)
+    return among(list?.sourceDetails)
+  }
+
+  async function outOfTurn(
+    detail: SourceDetail,
+    first: Found,
+    cancel: AbortController,
+  ) {
+    early.add(idOf(detail))
+    const file = await files.pick(detail, undefined, cancel)
+    if (cancel.signal.aborted) return
+    return typeof file === 'object' && direct(file, first) ? file : null
+  }
+
   function take(file: Found) {
     conversions.replaced()
+    if (early.has(idOf(file.detail))) spent.add(idOf(file.detail))
     const index = ahead.indexOf(file)
     if (index >= 0) ahead.splice(index, 1)
   }
@@ -663,13 +723,23 @@ export function titleSources(
   }
 
   function mayReplace(file: Found, first: Found) {
-    const detail = file.detail
-    return (
-      !refused(file) &&
-      !sameFile(first, detail) &&
-      eligibleChallenger(detail, body.maxResolution) &&
-      !detail.assumedAudio
-    )
+    return !refused(file) && mayStandFor(file.detail, first)
+  }
+  const mayStandFor = (detail: Found['detail'], first: Found) =>
+    !sameFile(first, detail) &&
+    eligibleChallenger(detail, body.maxResolution) &&
+    !detail.assumedAudio
+
+  /** Whether a file of the list, with no link yet, may take the place of `first`:
+   * it is not known to speak another language, or several. */
+  function mayServe(detail: SourceDetail, first: Found) {
+    const { audio = [], ambiguousAudio, selfSufficient, fileId } = detail
+    if (fileId && (restricted?.has(fileId) || conversions.denied(fileId)))
+      return false
+    if (!mayStandFor(detail, first)) return false
+    if (selfSufficient || !audio.length) return true
+    const heard = [first.film?.voices.language() ?? first.audio ?? '']
+    return !ambiguousAudio && audio.length === 1 && keepsLanguage(audio, heard)
   }
 
   function sameVoice(file: Found, first: Found) {
@@ -876,7 +946,8 @@ export function titleSources(
     const way = otherWay
     otherWay = undefined
     if (way) return way(cancel)
-    const file = ahead.shift() ?? (await files.next(cancel))
+    const file = ahead.shift() ?? (await nextListed(cancel))
+    if (!('error' in file) && spent.has(idOf(file.detail))) return
     if ('error' in file) {
       end = file
       converting = true

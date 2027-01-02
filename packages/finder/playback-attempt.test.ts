@@ -125,3 +125,96 @@ void test('a 720p in hers is opened beside before a 1080p in another language', 
   await play.advance(3000)
   assert.deepEqual(play.asked, ['SD'])
 })
+
+/** A film whose first file is silent. `silent` opens beside it, and `all`
+ * once the server converts. */
+function film(silent: File[], all: File[]) {
+  const asked: string[] = []
+  const won: string[] = []
+  const opens = new Map<string, (name?: string) => void>()
+  let recovered = 0
+  const attempt = playbackAttempt<File, string, string>({
+    silent: () => silent,
+    next: () => all,
+    key: (file) => file.name,
+    prepare: (file) => {
+      asked.push(file.name)
+      return new Promise((resolve) => opens.set(file.name, resolve))
+    },
+    rejected: () => true,
+    won: (name) => won.push(name),
+    playing: () => undefined,
+  })
+  return {
+    attempt,
+    asked,
+    won,
+    recovered: () => recovered,
+    fails: () => attempt.failed('error', () => void recovered++),
+    async open(name: string, opened = true) {
+      opens.get(name)!(opened ? name : undefined)
+      await settle()
+    },
+    async advance(ms: number) {
+      mock.timers.tick(ms)
+      await settle()
+    },
+  }
+}
+
+void test('a conversion that starts after the silence of a film has its own wait and files', async () => {
+  const play = film([], [SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(1999)
+  assert.deepEqual(play.asked, [])
+  await play.advance(1)
+  assert.deepEqual(play.asked, ['SD'])
+  await play.open('SD')
+  assert.deepEqual(play.won, ['SD'])
+})
+
+void test('a conversion that ends in its wait opens nothing more', async () => {
+  const play = film([], [SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(1000)
+  play.attempt.converting(false)
+  await play.advance(10_000)
+  assert.deepEqual(play.asked, [])
+})
+
+void test('the files beside the silence take no turn from the ones of the conversion', async () => {
+  const beside = ['x', 'y', 'z'].map((name) => ({ name, height: 1080 }))
+  const play = film(beside, [...beside, SD])
+  await play.advance(3500)
+  play.attempt.converting(true)
+  await play.advance(2000)
+  for (const { name } of beside) await play.open(name, false)
+  assert.deepEqual(play.asked, ['x', 'y', 'z', 'SD'])
+})
+
+void test('a film that fails beside a silent file recovers at once, and once', async () => {
+  const play = film([HD], [HD])
+  await play.advance(3300)
+  assert.deepEqual(play.asked, ['HD'])
+  void play.fails()
+  assert.equal(play.recovered(), 1)
+  await play.open('HD')
+  await play.advance(90_000)
+  assert.deepEqual(play.won, [])
+  assert.equal(play.recovered(), 1)
+})
+
+void test('in a film, data with no range renews the wait, and a range that stands does not', async () => {
+  const play = film([HD], [HD])
+  await play.advance(2900)
+  play.attempt.progress(undefined)
+  await play.advance(2900)
+  play.attempt.progress(2)
+  await play.advance(2900)
+  play.attempt.progress(2)
+  assert.deepEqual(play.asked, [])
+  await play.advance(100)
+  assert.deepEqual(play.asked, ['HD'])
+})

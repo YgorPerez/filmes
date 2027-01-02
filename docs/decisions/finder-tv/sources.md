@@ -255,7 +255,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Num episódio, o 4K que perde para o 1080p fica aberto ao lado, escondido, até o 1080p mostrar movimento. Até ali pode tomar o lugar dele; depois é fechado.
   - Numa rede com franquia, o site e o navegador da TV não abrem ao lado um arquivo maior que o que já está abrindo, nem um de altura desconhecida. Se a desconhecida é a do que está abrindo, vale até 1080p. O navegador que não diz que a rede tem franquia conta como sem franquia.
 - **Um filme cujo primeiro arquivo toca sem conversão e não mostra nada abre um 1080p ao lado, no site e no navegador da TV.** Antes isso só acontecia num episódio ou com a conversão calada, e o filme esperava a recuperação comum. Do agente, 2027-01-02 (#6333):
-  - A espera é de 3 segundos sem chegar nada, a mesma de um episódio. Recomeça a cada dado que chega, e acaba com a primeira imagem.
-  - Só abre um arquivo com a altura que a reprodução precisa, pela regra do `start-rule.ts`: nunca um 720p no lugar de um 4K, nem outro 4K que ela não pediu. É um por vez, e no máximo três.
-  - O que entra continua no mesmo ponto. Um arquivo escolhido à mão fica sozinho.
-  - Não abre com a economia de dados ligada nem num aparelho que diz ter menos de 4 GB de memória, que conta como de um decodificador só. O que não diz conta como capaz. O navegador da TV usa o que aprendeu do aparelho.
+  - A espera é de 3 segundos sem chegar nada, a mesma de um episódio. Recomeça a cada dado que chega, no site e na TV, e acaba com a primeira imagem. Conta como dado o aviso do navegador enquanto ele não mostra nenhum trecho guardado, porque o arquivo pode estar mandando só o índice. Com trechos guardados, só conta se a soma deles cresceu.
+  - Só abre um arquivo com a altura que a reprodução precisa, pela regra do `start-rule.ts`: nunca um 720p no lugar de um 4K, nem outro 4K que ela não pediu. É um por vez, e no máximo três. Nenhum link é pedido de um arquivo que a lista já mostra que a regra recusa; ele continua na fila, para quando o primeiro falhar.
+  - Se o primeiro falha com o segundo ainda calado, a recuperação comum começa na hora, sem esperar por ele.
+  - Se o servidor começa a converter o primeiro depois dos 3 segundos, vale a espera da conversão, com as três tentativas dela e os arquivos mais baixos.
+  - O que entra continua no mesmo ponto. Um arquivo escolhido à mão fica sozinho, também quando abre de novo por outro link.
+  - Não vale no Chromecast, que tem um decodificador só e não recebe 4K. Também não abre com a economia de dados ligada nem num aparelho que diz ter menos de 4 GB de memória, que conta como de um decodificador só. O que não diz conta como capaz. O navegador da TV usa o que aprendeu do aparelho.

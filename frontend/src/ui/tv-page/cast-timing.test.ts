@@ -102,6 +102,8 @@ function controlledVideo(
 
 function copyHeight(alternative: string, next: number) {
   if (alternative === 'uhd' && next === 1) return 2160
+  if (alternative === 'uhd-low') return next === 1 ? 2160 : 720
+  if (alternative === 'uhd-twice') return next === 3 ? 1080 : 2160
   if (alternative === 'rises') return next === 1 ? 1080 : 2160
   if (alternative === 'rises-unknown') return next === 1 ? undefined : 2160
   if (alternative === 'limited') return 720
@@ -120,11 +122,13 @@ function listedCopies(alternative: string) {
     alternative === 'direct'
       ? undefined
       : [next === 2 && alternative.startsWith('foreign') ? 'fr' : 'en']
-  return (
-    ['foreign-then-direct', 'silent-winner'].includes(alternative)
-      ? [1, 2, 3]
-      : [1, 2]
-  ).map((next) => ({
+  const rows: Record<string, number[]> = {
+    'foreign-then-direct': [1, 2, 3],
+    'silent-winner': [1, 2, 3],
+    'uhd-twice': [1, 2, 3],
+    'uhd-low': [1, 2, 3, 4, 5],
+  }
+  return (rows[alternative] ?? [1, 2]).map((next) => ({
     next,
     resolution: copyHeight(alternative, next),
     ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
@@ -148,7 +152,7 @@ function grant(alternative: string, place?: object) {
           preferredAudioLanguage: 'original',
           fallbackAudioLanguage: 'en',
           maxResolution:
-            alternative === 'uhd' || alternative.startsWith('rises')
+            alternative.startsWith('uhd') || alternative.startsWith('rises')
               ? 2160
               : alternative.startsWith('limited')
                 ? 720
@@ -167,9 +171,23 @@ function copyResolver(
   resolving: AbortSignal[],
 ) {
   let copies = 0
-  return async function resolve(signal: AbortSignal) {
+  return async function resolve(
+    signal: AbortSignal,
+    sent: RequestInit['body'],
+  ) {
     resolving.push(signal)
     await wait(200)
+    const { manual, from } = JSON.parse(sent as string) as {
+      manual?: boolean
+      from: number
+    }
+    // A file asked for by name leaves the queue where it is.
+    if (manual && /^uhd|^foreign-then/u.test(alternative))
+      return Response.json({
+        url: `https://private.example/${from + 1}.mp4`,
+        next: from + 1,
+        sourceDetails: listedCopies(alternative),
+      })
     copies++
     if (
       copies === 2 &&
@@ -262,7 +280,7 @@ function receiverRequests(
           audio: [{ track: 'eng1', language: 'eng' }],
         })
       case '/api/tv/resolver':
-        return resolve(options.signal!)
+        return resolve(options.signal!, options.body)
       default:
         return Response.json({ subtitles: [] })
     }
@@ -1343,12 +1361,132 @@ test('a film on the TV passes over a dub for the 1080p in the voice of the silen
     'foreign-then-direct',
   )
   await advance(3800)
-  expect(resolving).toHaveLength(3)
+  // The list says that the other is a dub: no link of it is asked for.
+  expect(resolving).toHaveLength(2)
   expect(probes).toHaveLength(1)
   expect(screen.firstChild).toBe(probes[0])
   expect(video.paused).toBe(true)
   keys.to(undefined)
   await stage.close()
+})
+
+/** The file of `silentFilm` says that data came, and holds `ranges`. */
+function arrives(video: HTMLVideoElement, ranges: [number, number][]) {
+  Object.defineProperty(video, 'buffered', {
+    configurable: true,
+    value: {
+      length: ranges.length,
+      start: (at: number) => ranges[at]![0],
+      end: (at: number) => ranges[at]![1],
+    },
+  })
+  video.dispatchEvent(new Event('progress'))
+}
+
+test.each<[string, (ms: number) => [number, number][]]>([
+  ['its index, with no range yet', () => []],
+  ['film at its place', (ms) => [[60, 60 + ms / 1000]]],
+  [
+    'film before the index at the end of the file',
+    (ms) => [
+      [60, 60 + ms / 1000],
+      [890, 900],
+    ],
+  ],
+])('a film on the TV keeps the 4K while data comes: %s', async (_, ranges) => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm()
+  await advance(300)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  for (let ms = 250; ms < 4700; ms += 250) {
+    arrives(video, ranges(ms))
+    await advance(250)
+  }
+  video.dispatchEvent(new Event('canplay'))
+  await advance(10_000)
+  expect(screen.firstChild).toBe(video)
+  expect(probes).toHaveLength(0)
+  expect(resolving).toHaveLength(1)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on the TV leaves a 4K whose range grows no more', async () => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm()
+  for (let ms = 0; ms < 2000; ms += 250) {
+    arrives(video, [[60, 60 + ms / 1000]])
+    await advance(250)
+  }
+  for (let ms = 0; ms < 2500; ms += 250) {
+    expect(resolving).toHaveLength(1)
+    arrives(video, [[60, 61.75]])
+    await advance(250)
+  }
+  await advance(1000)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+/** The file in the foreground breaks. */
+function breaks(video: HTMLVideoElement) {
+  video.setAttribute('src', 'broken')
+  video.dispatchEvent(new Event('error'))
+}
+
+test('a film on the TV asks for no link of the 720p that it would refuse beside the 4K', async () => {
+  const { stage, keys, video, resolving } = silentFilm('uhd-low')
+  await advance(3500)
+  expect(resolving).toHaveLength(1)
+  breaks(video)
+  await advance(190)
+  // The 720p has its turn now, as with nothing beside the 4K.
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on the TV goes past another 4K to the 1080p, which the queue keeps behind it', async () => {
+  const { stage, keys, screen, probes, resolving } = silentFilm('uhd-twice')
+  await advance(3600)
+  expect(resolving).toHaveLength(2)
+  expect(probes).toHaveLength(1)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(probes[0]!.getAttribute('src')).toBe('https://private.example/3.mp4')
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on the TV whose 4K breaks beside a silent file goes on at once', async () => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm()
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    if (this.getAttribute('src')) probes.push(this)
+  })
+  await advance(3450)
+  expect(probes).toHaveLength(1)
+  // The next file opens by the player of the page.
+  const opens = vi.fn<() => void>()
+  video.load = opens
+  breaks(video)
+  await advance(10)
+  expect(opens).toHaveBeenCalledTimes(1)
+  expect(probes[0]!.hasAttribute('src')).toBe(false)
+  expect(screen.firstChild).toBe(video)
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on a Chromecast waits for its slow 1080p alone', async () => {
+  const { resolving, video, screen, link } = await baseline(false, '5000')
+  await advance(4500)
+  expect(resolving).toHaveLength(1)
+  await advance(2000)
+  expect(screen.firstChild).toBe(video)
+  expect(link.state().frame).toMatchObject({ source: 1, playing: true })
+  expect(resolving).toHaveLength(1)
 })
 
 test('a film on the TV whose 4K opens asks for nothing beside it', async () => {

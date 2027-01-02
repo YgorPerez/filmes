@@ -1558,6 +1558,84 @@ it('a film that the server converts keeps its own wait', async () => {
   expect(resolved).toHaveLength(2)
 })
 
+it('a film whose conversion starts after the silence opens the 720p that is left', async () => {
+  only720Beside()
+  const { files: shown, waits, besideReady } = await open(sharpFilm)
+  await pass(3500)
+  expect(resolved).toHaveLength(1)
+  await waits()
+  await pass(1999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('a conversion that starts beside a 1080p leaves it its turn, and then the 720p', async () => {
+  files[0]!.resolution = 2160
+  files[2]!.resolution = 720
+  const { files: shown, waits, besideFails } = await open(sharpFilm)
+  await pass(3500)
+  expect(shown()).toEqual([A, B])
+  await waits()
+  await pass(2500)
+  expect(shown()).toEqual([A, B])
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
+})
+
+it.each<[string, (ms: number) => [number, number][]]>([
+  ['its index, with no range yet', () => []],
+  ['film', (ms) => [[0, ms / 1000]]],
+  [
+    'film before the index at the end of the file',
+    (ms) => [
+      [0, ms / 1000],
+      [890, 900],
+    ],
+  ],
+])('a film keeps its 4K while data comes: %s', async (_, ranges) => {
+  files[0]!.resolution = 2160
+  const { video, files: shown } = await open(sharpFilm)
+  const arrives = (all: [number, number][]) => {
+    Object.defineProperty(video, 'buffered', {
+      configurable: true,
+      value: {
+        length: all.length,
+        start: (at: number) => all[at]![0],
+        end: (at: number) => all[at]![1],
+      },
+    })
+    video.dispatchEvent(new Event('progress'))
+  }
+  Object.defineProperty(video, 'readyState', { value: 1 })
+  for (let ms = 250; ms <= 5000; ms += 250) {
+    arrives(ranges(ms))
+    await pass(250)
+  }
+  expect(resolved).toHaveLength(1)
+  // The same range again is no data, and with none nothing came at all.
+  if (ranges(5000).length)
+    for (let ms = 0; ms < 2500; ms += 250) {
+      arrives(ranges(5000))
+      await pass(250)
+    }
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+})
+
+it('a film whose 4K breaks beside a silent file goes on at once', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(shown()).toEqual([B, undefined])
+})
+
 it('a film she picked stays alone while it shows nothing', async () => {
   files[1]!.resolution = 2160
   const { player, files: shown, besideReady } = await open(sharpFilm)

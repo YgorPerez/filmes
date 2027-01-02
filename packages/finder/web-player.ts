@@ -24,7 +24,12 @@ import {
   VOICE_LEAVES,
 } from './playback-lifecycle'
 import { dialogueOf, isAside } from './audio-role'
-import { isEnough, playbackAttempt, PROBE_LIMIT } from './playback-attempt'
+import {
+  isEnough,
+  playbackAttempt,
+  PROBE_LIMIT,
+  secondsHeld,
+} from './playback-attempt'
 import { neededHeight } from './start-rule'
 import { measure } from './playback-start-guard'
 import {
@@ -9336,7 +9341,7 @@ function useSource(
       setConverting((now) => (on ? file : now === file ? undefined : now)),
     /** For an episode canplay alone cannot cancel the alternative. */
     pictured: () => startup.current?.ready(false),
-    bufferedTo: (end: number) => startup.current?.progress(end),
+    arrived: (seconds?: number) => startup.current?.progress(seconds),
     refuseBeside,
     tracksRead,
     leavesUnheard,
@@ -11256,7 +11261,7 @@ export function usePlayer(
     watchDelivery,
     converting,
     pictured,
-    bufferedTo,
+    arrived,
     refuseBeside,
     tracksRead,
     besideOver,
@@ -11325,15 +11330,12 @@ export function usePlayer(
     const timer = window.setInterval(() => look(video), 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const buffered = useEffectEvent(bufferedTo)
+  const comes = useEffectEvent(arrived)
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
     const pictured = () => ready()
-    const progress = () => {
-      const ranges = video.buffered
-      if (ranges.length) buffered(ranges.end(ranges.length - 1))
-    }
+    const progress = () => comes(secondsHeld(video))
     video.addEventListener('progress', progress)
     video.addEventListener('canplay', pictured)
     return () => {
