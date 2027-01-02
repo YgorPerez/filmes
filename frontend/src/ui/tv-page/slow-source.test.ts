@@ -51,6 +51,8 @@ let takes: Record<string, number>
 let viewing: Viewing | undefined
 /** What the server hears of each playback start. */
 let started: Map<string, StartReport>
+/** How many times a file refuses to play, by its letter. */
+let refuses: Record<string, number>
 /** A file whose picture this TV does not decode. */
 let blind: string | undefined
 let candidate: keyof typeof controls | undefined
@@ -111,6 +113,11 @@ function videoOf() {
     }
   }
   video.play = async () => {
+    const letter = video.getAttribute('src') ?? ''
+    if (refuses[letter]) {
+      refuses[letter]--
+      throw new DOMException('', 'AbortError')
+    }
     reel.paused = false
     video.dispatchEvent(new Event('playing'))
   }
@@ -175,6 +182,7 @@ beforeEach(() => {
   refused = {}
   asked = []
   takes = {}
+  refuses = {}
   started = new Map()
   blind = undefined
   candidate = 'aligned'
@@ -941,6 +949,20 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   expect(new NetworkSpeeds(localStorage).usual('wifi')).toBe(500_000)
 })
 
+test('the TV browser leaves a draining film on a metered connection too', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'cellular' })
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(18)
+  expect(film.on()).toBe('c')
+  // It does not go back up there, however much arrives.
+  rates.a = rates.c = film.reel().rate = 4
+  await film.runs(120)
+  expect(film.on()).toBe('c')
+  expect(picked()).not.toContain('a')
+})
+
 test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
   vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
@@ -957,6 +979,10 @@ test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
   await film.runs(15)
   expect(film.on()).toBe('c')
   expect(reels.a!.heard).toBe(0)
+  connection.type = 'wifi'
+  connection.dispatchEvent(new Event('change'))
+  await film.runs(40)
+  expect(film.on()).toBe('a')
 })
 
 test('protects the first Wi-Fi sample after leaving Ethernet', async () => {
@@ -1222,6 +1248,65 @@ test.each([undefined, 2, 4])(
     const film = await playing(20, 'chromecast')
     await film.runs(20)
     expect(picked()).toEqual([])
+    expect(film.on()).toBe('a')
+  },
+)
+
+test('a quality that stays slow is tried again less and less often', async () => {
+  vi.stubGlobal('navigator', {
+    connection: { type: 'wifi' },
+    deviceMemory: 4,
+  })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 0.5
+  const opened: number[] = []
+  let last = reels.a
+  for (let look = 0; look < 600; look++) {
+    await film.runs(0.5)
+    if (reels.a !== last) opened.push(look / 2)
+    last = reels.a
+  }
+  expect(film.on()).toBe('c')
+  const waits = opened.slice(1).map((at, i) => at - opened[i]!)
+  expect(opened.length).toBeGreaterThan(1)
+  expect(opened.length).toBeLessThanOrEqual(6)
+  expect(waits).toEqual(waits.toSorted((a, b) => a - b))
+  expect(new Set(waits).size).toBe(waits.length)
+  rates.a = 2
+  await film.runs(200)
+  expect(film.on()).toBe('a')
+})
+
+test.each([10, 30, 60])(
+  'a return that holds for %i s and falls again changes no more than before',
+  async (good) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 4,
+    })
+    files.splice(1, 1)
+    const film = await playing()
+    rates.a = 2
+    let changes = 0
+    let on = film.on()
+    let since = 0
+    for (let look = 0; look < 1200; look++) {
+      await film.runs(0.5)
+      if (film.on() !== on) {
+        changes++
+        on = film.on()
+        since = look
+      }
+      if (on === 'a' && changes && look - since >= good * 2)
+        film.reel().rate = 0.5
+    }
+    expect(changes).toBe(3)
+    expect(on).toBe('c')
+    for (let i = 0; i < 1400 && film.on() === 'c'; i++) await film.runs(0.5)
+    expect(film.on()).toBe('a')
   },
 )
 
@@ -1624,5 +1709,155 @@ test.each([
         action === 'posicao' && 'position' in body ? [body.position] : [],
       ),
     ).toEqual([56000])
+  },
+)
+
+type Session = {
+  rate: number
+  held: number
+  /** Nothing of the film arrives after this second. */
+  stops: number
+  copies: { height: number; rate: number; link: number }[]
+  /** What the connection says: a new estimate of the same one at every five
+   * seconds, or once another kind. */
+  network?: 'estimate' | 'ethernet' | 'cellular'
+  turns: number
+  refuses: number
+  pauses?: number
+  jumps?: number
+}
+
+function session(seed: number): Session {
+  let state = seed * 7919 + 6282
+  const one = <T>(among: readonly T[]) => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+    return among[Math.floor((state / 2 ** 32) * among.length)]!
+  }
+  const times = Array.from({ length: 16 }, (_, i) => 10 + 5 * i)
+  return {
+    rate: one([0.5, 0.7, 0.9]),
+    held: one([8, 12, 20, 30]),
+    stops: one([...times, Infinity]),
+    copies: Array.from({ length: one([1, 2, 3]) }, () => ({
+      height: one([1080, 720, 720, 480]),
+      rate: one([2, 2, 4, 0.4]),
+      link: one([0, 0, 3, 8]),
+    })),
+    network: one([undefined, 'estimate', 'estimate', 'ethernet', 'cellular']),
+    turns: one(times),
+    refuses: one([0, 0, 1]),
+    pauses: one([undefined, undefined, undefined, one(times)]),
+    jumps: one([undefined, undefined, undefined, one(times)]),
+  }
+}
+
+/** For how many seconds of two minutes the film stands, though it is to play. */
+async function stands(given: Session) {
+  const letters = ['b', 'd', 'e']
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection, deviceMemory: 4 })
+  localStorage.clear()
+  document.body.replaceChildren()
+  reels = {}
+  asked = []
+  files = [
+    file(1, 'a', 1080),
+    ...given.copies.map(({ height }, i) => file(i + 2, letters[i]!, height)),
+  ]
+  const each = (value: (copy: Session['copies'][number]) => number) =>
+    Object.fromEntries(
+      given.copies.map((copy, i) => [letters[i]!, value(copy)]),
+    )
+  rates = { a: given.rate, ...each(({ rate }) => rate) }
+  takes = each(({ link }) => link * 1000)
+  refuses = each(() => given.refuses)
+  const film = await playing(given.held)
+  const first = reels.a!
+  let stood = 0
+  const on = ['a']
+  for (let look = 0; look < 240; look++) {
+    const now = look / 2
+    if (now >= given.stops) first.rate = 0
+    if (given.network === 'estimate' ? now % 5 === 0 : now === given.turns) {
+      if (given.network && given.network !== 'estimate')
+        connection.type = given.network
+      if (given.network) connection.dispatchEvent(new Event('change'))
+    }
+    if (now === given.pauses) film.viewing.pause()
+    if (now === (given.pauses ?? NaN) + 10) film.viewing.play()
+    if (now === given.jumps) film.viewing.seek((film.reel().at + 30) * 1000)
+    const paused = now >= (given.pauses ?? NaN) && now < given.pauses! + 10
+    const before = film.reel()
+    const { at } = before
+    await film.runs(0.5)
+    if (!paused && film.reel() === before)
+      stood += Math.max(0, 0.5 - (before.at - at))
+    if (film.on() !== on.at(-1)) on.push(film.on())
+  }
+  await film.viewing.close()
+  return { stood, on: on.join('') }
+}
+
+/** For how many seconds each of them stood with the sources of fcf2ab627. */
+const STOOD_BEFORE =
+  `0 7 40.5 105 0 0 95 0 0 58 0 0 0 106 13 0 108 0 0 12 108.5 86 0 0
+107 15.5 78.5 98 106 0 104 3.9 63.5 0 4.5 106.5 0 105 86 0 0 0
+52.5 0 0 0 64.5 106 0 0 98.5 51 0 58 56 0 0 95 5 0 0 108 0 79.5 93
+3 0 0 51.5 0 0 91 0 102.5 0 0 95 0 100 0 53 72.5 87 0 48 9 90 66.5
+0 0`
+    .split(/\s+/)
+    .map(Number)
+/** Where it stands longer, each with what it costs. A session that joins or
+ * leaves this list fails the test. */
+const STANDS_LONGER: string[] = []
+
+test('on a TV a slow film stands no longer than before, whatever the network says (#6251)', async () => {
+  const longer: string[] = []
+  for (const [i, before] of STOOD_BEFORE.entries()) {
+    const given = session(i + 1)
+    const { stood, on } = await stands(given)
+    if (stood > before + 1)
+      longer.push(`${i + 1}: ${before} s, now ${stood.toFixed(1)} s in ${on}`)
+  }
+  expect(longer).toEqual(STANDS_LONGER)
+}, 60_000)
+
+test.each([0, 3, 8])(
+  'at half the speed a TV leaves the film though the network says a new estimate every five seconds, with links of %i s (#6251)',
+  async (link) => {
+    const { stood, on } = await stands({
+      rate: 0.5,
+      held: 20,
+      stops: Infinity,
+      copies: [{ height: 720, rate: 2, link }],
+      network: 'estimate',
+      turns: 0,
+      refuses: 0,
+    })
+    expect(on).toBe('ab')
+    expect(stood).toBe(0)
+  },
+)
+
+test.each([
+  [600, 7],
+  [900, 8],
+])(
+  'in %i s a TV opens a better file that stays slow %i times at most (#6251)',
+  async (seconds, times) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 4,
+    })
+    files.splice(1, 1)
+    const film = await playing()
+    await film.runs(16)
+    expect(film.on()).toBe('c')
+    asked = []
+    await film.runs(seconds)
+    expect(film.on()).toBe('c')
+    expect(
+      picked().filter((letter) => letter === 'a').length,
+    ).toBeLessThanOrEqual(times)
   },
 )
