@@ -2463,7 +2463,7 @@ async function plan(given: Scenario) {
         if (source) void player().play(source.next, true, 'stalled')
       },
       () => player().rescueVideo(player().source?.fileId),
-      () => player().holdRescue(),
+      () => player().dropRescue(),
     )
   let watched = film
   let unwatch = watchesOver(film)
@@ -5350,6 +5350,103 @@ it.each(
     const free = await interrupts(does, times, 'wifi', link)
     expect(paid).toMatchObject({ interrupted: times, on: 'c' })
     expect(paid).toEqual(free)
+  },
+)
+
+/** Ten minutes of a film on a network she pays for, which falls for `dry` of
+ * every 15 seconds: how many copies were opened beside it, none of which ever
+ * has a picture. */
+async function falls(hidden: boolean, dry: number, link: number) {
+  localStorage.clear()
+  sessionStorage.clear()
+  comparesWith('none')
+  readsComparisons({ type: 'cellular' })
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+  files = [file(1, 'a', 1080), file(2, 'c', 720)]
+  let opened = 0
+  const session = await playing(0.9, 20, false, undefined, (reel, letter) => {
+    addressed(reel, letter)
+    if (letter === 'a') return
+    opened++
+    reel.rate = 0
+  })
+  linksTake({ c: link })
+  const { player } = session
+  const film = session.reel()
+  const unwatch = watchStalls(
+    film.video,
+    async () => 0,
+    () => undefined,
+    () => player().rescueVideo(player().source?.fileId),
+    () => player().dropRescue(),
+  )
+  const says = (event: string) =>
+    act(async () => void film.video.dispatchEvent(new Event(event)))
+  for (let now = 0; now < 600; now += 0.5) {
+    const since = now % 15
+    if (since === 15 - dry) {
+      film.breaks()
+      await says('waiting')
+    }
+    if (since === 0) {
+      film.rate = 0.9
+      await says('playing')
+    }
+    await session.runs(0.5)
+  }
+  unwatch()
+  session.unmount()
+  return opened
+}
+
+it.each([
+  [3, 0],
+  [3, 3],
+  [6, 0],
+  [12, 3],
+])(
+  'a film that stops for %i s again and again opens no more copies on a hidden page, with a link of %i s (#6252)',
+  async (dry, link) => {
+    const server = fetch
+    const seen = await falls(false, dry, link)
+    vi.stubGlobal('fetch', server)
+    expect(await falls(true, dry, link)).toBe(seen)
+    expect(seen).toBeLessThanOrEqual(2)
+  },
+)
+
+it.each([
+  ['she pauses or jumps', 'holdRescue', 4],
+  ['the film stops by itself', 'dropRescue', 2],
+] as const)(
+  'on a network she pays for, a copy dropped as %s: %s (#6252)',
+  async (_, drops, times) => {
+    comparesWith('none')
+    readsComparisons({ type: 'cellular' })
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    let opened = 0
+    const session = await playing(
+      0.5,
+      60,
+      false,
+      undefined,
+      (_reel, letter) => {
+        if (letter !== 'a') opened++
+      },
+    )
+    let before: Reel | undefined
+    // The film has plenty left, so nothing but the count holds a copy back.
+    while (session.reel().end - session.reel().at > 8 && opened < 4) {
+      const copy = session.candidate()
+      if (copy && copy !== before) {
+        before = copy
+        await act(async () => session.player()[drops]())
+        session.reel().end += 8
+      }
+      await session.runs(0.5)
+    }
+    expect(opened).toBe(times)
+    session.unmount()
   },
 )
 

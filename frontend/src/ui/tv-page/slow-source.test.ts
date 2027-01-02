@@ -53,6 +53,8 @@ let viewing: Viewing | undefined
 let started: Map<string, StartReport>
 /** How many times a file refuses to play, by its letter. */
 let refuses: Record<string, number>
+/** How many times the link of a file answers no more, by its letter. */
+let expires: Record<string, number>
 /** A file whose picture this TV does not decode. */
 let blind: string | undefined
 let candidate: keyof typeof controls | undefined
@@ -154,7 +156,14 @@ function videoOf() {
     reel.rate = rates[letter] ?? 2
     reel.lasts = lasts[letter] ?? 5400
     reel.from = reel.at = reel.end = 0
+    const gone = Boolean(expires[letter])
+    if (gone) expires[letter]!--
+    Object.defineProperty(video, 'error', {
+      configurable: true,
+      value: gone ? { code: 4 } : null,
+    })
     queueMicrotask(() => {
+      if (gone) return video.dispatchEvent(new Event('error'))
       video.dispatchEvent(new Event('loadedmetadata'))
       reel.end += 1
       video.dispatchEvent(new Event('canplay'))
@@ -188,6 +197,7 @@ beforeEach(() => {
   asked = []
   takes = {}
   refuses = {}
+  expires = {}
   started = new Map()
   blind = undefined
   candidate = 'aligned'
@@ -1287,6 +1297,85 @@ test.each([undefined, 2])(
     expect(picked()).toEqual(['b'])
   },
 )
+
+test.each([
+  [1, 'b'],
+  [2, 'c'],
+])(
+  'the kept link that expired %i times is asked for once more, and %s plays (#6252)',
+  async (times, plays) => {
+    vi.stubGlobal('navigator', {
+      connection: { type: 'wifi' },
+      deviceMemory: 2,
+    })
+    const film = await playing(20, 'chromecast')
+    await film.runs(20)
+    expires.b = times
+    film.reel().breaks()
+    await film.runs(8)
+    expect(film.on()).toBe(plays)
+    expect(picked()).toEqual(['b', 'b'])
+    const body = asked.filter(
+      ([action, told]) => action === 'desfecho' && told.played === false,
+    )
+    // Only a file that fails by a new link too counts as one that failed.
+    expect(body).toHaveLength(times - 1)
+  },
+)
+
+test('the link of a copy that waits for the stop expires: another is asked for once (#6252)', async () => {
+  candidate = undefined
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  rates.a = 0.9
+  const film = await playing(8)
+  for (let second = 0; second < 50; second++) {
+    const copy = reels.b
+    // It is of no more use each time that it is ready.
+    if (copy?.video.preload === 'metadata') {
+      delete reels.b
+      Object.defineProperty(copy.video, 'error', { value: { code: 2 } })
+      copy.video.dispatchEvent(new Event('error'))
+    }
+    await film.runs(1)
+  }
+  expect(film.on()).toBe('a')
+  expect(picked()).toEqual(['b', 'b'])
+})
+
+test.each(['pause', 'jump'])(
+  'on a network she pays for, a %s as the only copy opens does not use it up (#6252)',
+  async (does) => {
+    vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+    files = [file(1, 'a', 1080), file(3, 'c', 720)]
+    const film = await playing(60)
+    let times = 0
+    for (let look = 0; look < 400 && film.on() === 'a'; look++) {
+      if (reels.c && times < 3) {
+        times++
+        delete reels.c
+        if (does === 'pause') {
+          film.viewing.pause()
+          await film.runs(2)
+          film.viewing.play()
+        } else film.viewing.seek(film.viewing.now().position + 1000)
+      }
+      await film.runs(0.5)
+    }
+    expect(times).toBe(3)
+    expect(film.on()).toBe('c')
+  },
+)
+
+test('with every other file broken the slow one plays again, by a new link (#6252)', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('b')
+  film.fails('media_error_2')
+  await film.runs(3)
+  expect(film.on()).toBe('a')
+  expect(picked()).toEqual(['b', 'a'])
+})
 
 test('a receiver that saves data still gets a copy ready, and compares nothing', async () => {
   vi.stubGlobal('navigator', {

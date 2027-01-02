@@ -221,10 +221,8 @@ export class SlowSource {
   private readonly _aside = new Map<string, { until: number; times: number }>()
   /** The ones with no picture beside the film, before any had one. */
   private readonly _undecoded = new Set<string>()
-  /** The ones whose link was asked for again. */
-  private readonly _renewed = new Set<string>()
-  /** The ones that had a picture beside the film. */
-  private readonly _shown = new Set<string>()
+  /** The file that opens by itself with a link that waited. */
+  private _rested?: { file: Found; detail: SourceDetail; voice: string }
   /** Two films were open here at once. */
   private _heldTwo = false
   private readonly _preparing = new Set<string>()
@@ -261,6 +259,7 @@ export class SlowSource {
     const { position: at, duration, playing } = this._of.now()
     const look = lookAt(video, at, duration)
     const goes = counts && playing
+    this._slow.sees(look.film)
     if (!goes) this._slow.cancelCheck()
     else if (film.more && !this._late) void this._finishList(film)
     const current = this._change
@@ -268,8 +267,9 @@ export class SlowSource {
       const { change } = current
       // She paused, jumped or turned to another voice: it is looked at anew. A
       // file that is ready stays, but for another voice.
-      if (current.voice !== voice || (!goes && !change.holds))
-        return this.cancel()
+      if (current.voice !== voice) return this.cancel()
+      if (!goes && !change.holds)
+        return playing ? this.cancel() : this.hold(true)
       change.look(now, look.film, look.stands && playing, !playing)
       if (this._change !== current) return
       // With the film well again, only a better file takes the place of the
@@ -486,9 +486,15 @@ export class SlowSource {
     current?.change.cancel()
   }
 
-  /** What she did may explain the wait. Only a file that is ready stays. */
-  hold() {
-    if (!this._change?.change.holds) return this.cancel()
+  /** What she did may explain the wait. Only a file that is ready stays. `hers`:
+   * she paused or jumped, which says nothing of the file that was opening. */
+  hold(hers = false) {
+    const change = this._change?.change
+    if (!change?.holds) {
+      const opening = hers && change?.opening?.fileId
+      if (opening) this._slow.interrupts(opening)
+      return this.cancel()
+    }
     this._late?.abort()
     this._late = undefined
     this._slow.cancelCheck()
@@ -563,21 +569,13 @@ export class SlowSource {
       this._slow.files.add(id)
     else if (error instanceof Unopened && error.said === 'preparing')
       this._preparing.add(id)
-    else if (this._mayRenew(id, reason)) this._renewed.add(id)
-    else if (isPassingFailure(error)) this._setAside(id)
+    else if (error instanceof PreviewError && error.isExpired) {
+      if (!this._slow.renews(id)) this._setAside(id)
+    } else if (isPassingFailure(error)) this._setAside(id)
     else this._failed.add(id)
     if (UNDECODED.includes(reason ?? '')) this._notDecoded(id)
     if (reason) this._of.files().trouble('source', { reason })
     return !(error instanceof Unopened && error.forAll)
-  }
-
-  /** A ready file whose address answers no more has one more link asked for. */
-  private _mayRenew(fileId: string, reason?: string) {
-    return (
-      this._shown.has(fileId) &&
-      !this._renewed.has(fileId) &&
-      EXPIRED.includes(reason ?? '')
-    )
   }
 
   /** Two different files with no picture, where none ever had one beside the
@@ -600,15 +598,14 @@ export class SlowSource {
       fileId !== undefined &&
       !toFetch &&
       !this._failed.has(fileId) &&
-      !(performance.now() < (this._aside.get(fileId)?.until ?? 0)) &&
-      this._slow.mayOpen(fileId)
+      !(performance.now() < (this._aside.get(fileId)?.until ?? 0))
     )
   }
 
   private _eligible(film: Found, voice: string) {
     const { blocked, maxResolution } = this._of
     const output = this._of.output?.()
-    return (film.listed ?? [])
+    const files = (film.listed ?? [])
       .filter(
         (detail) =>
           this._available(detail) &&
@@ -623,7 +620,12 @@ export class SlowSource {
           ) &&
           confirmedVoice(detail, voice),
       )
-      .sort((a, b) => a.next - b.next)
+      .sort(
+        (a, b) =>
+          Number(this._slow.isRenewed(a.fileId)) -
+            Number(this._slow.isRenewed(b.fileId)) || a.next - b.next,
+      )
+    return this._slow.openable(files)
   }
 
   private _leave(film: Found, voice: string, now: number, restore?: number) {
@@ -817,7 +819,12 @@ export class SlowSource {
       return await this._show(ready, voice, signal, placed)
     } catch (error) {
       const reason = error instanceof Unopened ? error.reason : undefined
-      if (signal.aborted || !link.waited || !EXPIRED.includes(reason ?? ''))
+      if (
+        signal.aborted ||
+        !link.waited ||
+        !EXPIRED.includes(reason ?? '') ||
+        !this._slow.renews(detail.fileId!)
+      )
         throw error
       // The reason it did not open is told if the new link does not either.
       const again = await this._found(detail, voice, signal)
@@ -847,7 +854,6 @@ export class SlowSource {
     if (signal.aborted) throw new Unopened()
     if (!reason && this._speaks(file, voice)) {
       this._heldTwo = true
-      this._shown.add(detail.fileId!)
       const ready: SlowReady = { detail, file, probe }
       this._caption(ready, this._of.caption?.())
       return ready
@@ -951,8 +957,10 @@ export class SlowSource {
     const leave = () => link.leave()
     cancel.signal.addEventListener('abort', leave, { once: true })
     try {
+      const { waited, voice } = link
       const file = await link.found
       this._taken.add(detail.fileId!)
+      if (waited) this._rested = { file, detail, voice }
       return file
     } catch (error) {
       if (!cancel.signal.aborted) this._reject(detail, error, false)
@@ -960,6 +968,29 @@ export class SlowSource {
     } finally {
       cancel.signal.removeEventListener('abort', leave)
     }
+  }
+  /** `file` did not open by itself. The list still has one that was picked from
+   * it, and does not give it again. */
+  failed({ detail: { fileId } }: Found) {
+    if (fileId && this._taken.has(fileId)) this._failed.add(fileId)
+  }
+  /** Whether `file` did not open only because its link waited too long. */
+  expired(file: Found, reason?: string) {
+    return (
+      this._rested?.file === file &&
+      EXPIRED.includes(reason ?? '') &&
+      !this._slow.isRenewed(file.detail.fileId)
+    )
+  }
+  /** That file by another link, which is asked for once. */
+  async renewed({ detail: { fileId } }: Found, cancel: AbortController) {
+    const { detail, voice } = this._rested!
+    this._rested = undefined
+    this._slow.renews(fileId!)
+    const again = await this._of.files().pick(detail, voice, cancel)
+    return typeof again === 'object' && !cancel.signal.aborted
+      ? again
+      : undefined
   }
   /** Whether `file` has no turn now. One above the quality waits for later. */
   private _passes(file: Found) {

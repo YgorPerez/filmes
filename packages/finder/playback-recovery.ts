@@ -582,19 +582,17 @@ export function watchWaits(
   sample: ReturnType<typeof recentStops>,
   cancel: () => void,
 ) {
+  const forget = () => sample(performance.now(), false, true)
   const reset = () => {
-    sample(performance.now(), false, true)
+    forget()
     cancel()
   }
   const turn = () => {
-    if (
-      video.paused ||
-      video.seeking ||
-      video.ended ||
-      video.error ||
-      document.hidden
-    )
+    if (video.paused || video.seeking || video.ended || video.error)
       return reset()
+    // The waits of a hidden page are not counted. What is on its way goes on:
+    // dropped at each of them, it would be opened again and again (#6252).
+    if (document.hidden) return forget()
     sample(performance.now(), video.readyState < 3, false, true)
   }
   const transitions = ['waiting', 'playing', 'canplay']

@@ -1514,6 +1514,12 @@ export class Viewing {
         converted?.()
         if (mine !== this._turn || !this._cancelOpening) return
         const reason = failed || this._wrongHeight(first)
+        if (this._slow!.expired(first, reason)) {
+          why = reason
+          files.trouble('source', { reason: why! })
+          attempt.cancel()
+          return resolve(undefined)
+        }
         this._remember(first, reason ? 'failed' : performance.now() - began)
         if (!reason && confirms) {
           // Let _begin start playback, keeping the probe until frames advance.
@@ -1538,8 +1544,18 @@ export class Viewing {
     })
     if (mine !== this._turn) return
     if (!awaitingMotion) finished()
-    if (!winner) this._failedFile(first, why)
-    return winner
+    if (winner) return winner
+    if (this._slow!.expired(first, why)) {
+      const stop = new AbortController()
+      this._cancelOpening = () => stop.abort()
+      this._spare = await this._slow!.renewed(first, stop)
+      if (mine !== this._turn) return
+      this._cancelOpening = undefined
+      if (this._spare) return
+    }
+    this._slow!.failed(first)
+    this._failedFile(first, why)
+    return undefined
   }
 
   /** Whether another copy may be opened now, beside the film that stops. */
@@ -2068,7 +2084,7 @@ export class Viewing {
   pause = () => {
     if (this._view.at !== 'playing') return
     if (!this._opening) this._cancelOpening?.()
-    this._slow?.hold()
+    this._slow?.hold(true)
     this._resetStops?.()
     this._life.intend(false)
     if (this._opening) {
@@ -2110,7 +2126,7 @@ export class Viewing {
   seek(position: number) {
     if (this._view.at !== 'playing') return
     if (!this._opening) this._cancelOpening?.()
-    this._slow?.hold()
+    this._slow?.hold(true)
     this._resetStops?.()
     const { position: from, duration } = this.now()
     const to = this._life.seek(position, duration)
