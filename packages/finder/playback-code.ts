@@ -69,7 +69,7 @@ function update(
             const now = Date.now()
             const saved: History = Array.isArray(request.result)
               ? {
-                  entries: request.result.map((entry: Entry) => ({
+                  entries: (request.result as Entry[]).map((entry) => ({
                     ...entry,
                     at: 0,
                     tab: '',
