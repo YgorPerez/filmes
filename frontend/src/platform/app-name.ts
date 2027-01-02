@@ -10,7 +10,8 @@ import { nameTitles, roleParam } from '#/content/name-grid'
 import { bornLine, NAME_PAGE, nameCounts, nameWeights } from '#/ui/name-words'
 import { reply } from './app-reply'
 import { granted, pageReply } from './app-title'
-import { object, strings } from './is-object'
+import { object } from './is-object'
+import { strings } from './is-strings'
 import { nameCards, namePageFor, permitted } from './name-page'
 
 // The page of a person in the app (#4518), from the read of the site's `/nome/<id>`: `titulo` with `part: 'name'`, and

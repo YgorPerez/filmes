@@ -511,7 +511,8 @@ import {
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
-import { object, strings } from './is-object'
+import { object } from './is-object'
+import { strings } from './is-strings'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
@@ -3411,6 +3412,18 @@ const linkKey = ({ url, serverOnly }: VideoLink, account: string | undefined) =>
         .digest('hex')
     : audioFileKey(url)
 
+/** The handle a page reads the lines inside the file by. A Casa-wide one
+ * cannot enforce a private link's per-read policy. */
+const openedLines = (
+  { household }: PlaybackRequest,
+  body: Record<string, unknown>,
+  { url, headers, serverOnly, allowRequest }: VideoLink,
+  account: string | undefined,
+) =>
+  body.browser === true && !serverOnly && !account && !allowRequest
+    ? rememberOpened(household, { url, headers })
+    : undefined
+
 /** A link of an addon that answered the server (#3602), and who watches
  * checked again before the answer, with the headers the app sends with it. A
  * page that cannot play it as it is reads it, through this server when its
@@ -3460,17 +3473,7 @@ async function linkAnswer(
     ...addonSource({ ...step, choices, skipped, native }, request, body),
     ...(inPage && { remux: undefined, file: place.url, container: 'direct' }),
     selfSufficient: (body.browser === true && native) || undefined,
-    // A Casa-wide handle cannot enforce a private link's per-read policy.
-    fileLines:
-      body.browser === true &&
-      !link.serverOnly &&
-      !account &&
-      !link.allowRequest
-        ? rememberOpened(request.household, {
-            url: link.url,
-            headers: link.headers,
-          })
-        : undefined,
+    fileLines: openedLines(request, body, link, account),
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, linkKey(link, account)),
   })

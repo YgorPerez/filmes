@@ -33,17 +33,9 @@ const SEGMENTS = (prefix: string) =>
     '#EXT-X-ENDLIST',
   ].join('\n')
 
-/** The master playlist `master` read by hls.js; what it asked for since. */
-export async function readsList(
-  master: string,
-  {
-    choose = () => ({}),
-    ...answers
-  }: Partial<SegmentOwner> & { choose?: Choose } = {},
-) {
-  vi.useFakeTimers()
-  const asked: string[] = []
-  class Request extends EventTarget {
+/** Answers with the playlists of `master`, and writes down each name in `asked`. */
+const requests = (master: string, asked: string[]) =>
+  class extends EventTarget {
     readyState = 0
     status = 0
     statusText = ''
@@ -72,18 +64,30 @@ export async function readsList(
       }, 1)
     }
   }
-  class Buffers extends EventTarget {
-    static isTypeSupported = () => true
-    readyState = 'open'
-    duration = Number.NaN
-    sourceBuffers = []
-    constructor() {
-      super()
-      setTimeout(() => this.dispatchEvent(new Event('sourceopen')), 1)
-    }
-    endOfStream() {}
+
+class Buffers extends EventTarget {
+  static isTypeSupported = () => true
+  readyState = 'open'
+  duration = Number.NaN
+  sourceBuffers = []
+  constructor() {
+    super()
+    setTimeout(() => this.dispatchEvent(new Event('sourceopen')), 1)
   }
-  vi.stubGlobal('XMLHttpRequest', Request)
+  endOfStream() {}
+}
+
+/** The master playlist `master` read by hls.js; what it asked for since. */
+export async function readsList(
+  master: string,
+  {
+    choose = () => ({}),
+    ...answers
+  }: Partial<SegmentOwner> & { choose?: Choose } = {},
+) {
+  vi.useFakeTimers()
+  const asked: string[] = []
+  vi.stubGlobal('XMLHttpRequest', requests(master, asked))
   vi.stubGlobal('MediaSource', Buffers)
   vi.stubGlobal('status', '')
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:film')

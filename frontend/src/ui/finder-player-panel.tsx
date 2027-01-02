@@ -82,6 +82,24 @@ const ChoiceName = ({ choice }: { choice: PanelChoice }) => (
   </span>
 )
 
+const VersionsButton = ({
+  label,
+  open,
+}: {
+  label: string
+  open: () => void
+}) => (
+  <button
+    type="button"
+    data-versions={label}
+    aria-label={'Versões: ' + label}
+    onClick={open}
+    className={round}
+  >
+    <Icon name="back" size={18} className="rotate-180 text-fg-2" />
+  </button>
+)
+
 function ChoiceRow({
   choice,
   name,
@@ -136,15 +154,7 @@ function ChoiceRow({
   return (
     <div className="flex items-center">
       <div className="min-w-0 flex-1">{row}</div>
-      <button
-        type="button"
-        data-versions={choice.label}
-        aria-label={'Versões: ' + choice.label}
-        onClick={versions}
-        className={round}
-      >
-        <Icon name="back" size={18} className="rotate-180 text-fg-2" />
-      </button>
+      <VersionsButton label={choice.label} open={versions} />
     </div>
   )
 }

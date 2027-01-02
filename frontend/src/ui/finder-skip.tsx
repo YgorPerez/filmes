@@ -62,6 +62,31 @@ export function SkipButton({
   )
 }
 
+function useAutoSkip(
+  video: HTMLVideoElement | null,
+  markers: ReturnType<typeof episodeSkips> | undefined,
+  autoSkip: boolean,
+) {
+  useEffect(() => {
+    if (!autoSkip || !video || !markers) return
+    const advance = () => {
+      if (video.paused) return
+      const segment = skipAt(markers, video.currentTime)
+      if (!segment) return
+      movesByItself(video)
+      jump(video, segment.to)
+    }
+    // Markers can arrive after playback starts, or cover the very first frame.
+    advance()
+    video.addEventListener('playing', advance)
+    video.addEventListener('timeupdate', advance)
+    return () => {
+      video.removeEventListener('playing', advance)
+      video.removeEventListener('timeupdate', advance)
+    }
+  }, [video, markers, autoSkip])
+}
+
 /** The skip on offer at the video's time, and the countdown (`children`)
  * once the credits start or the episode ended. */
 export function OverPicture({
@@ -88,24 +113,7 @@ export function OverPicture({
         video ? (episodeSeconds(video, runtime) ?? 0) : 0,
       )
   const skip = !autoSkip && video && skipAt(markers, time)
-  useEffect(() => {
-    if (!autoSkip || !video || !markers) return
-    const advance = () => {
-      if (video.paused) return
-      const segment = skipAt(markers, video.currentTime)
-      if (!segment) return
-      movesByItself(video)
-      jump(video, segment.to)
-    }
-    // Markers can arrive after playback starts, or cover the very first frame.
-    advance()
-    video.addEventListener('playing', advance)
-    video.addEventListener('timeupdate', advance)
-    return () => {
-      video.removeEventListener('playing', advance)
-      video.removeEventListener('timeupdate', advance)
-    }
-  }, [video, markers, autoSkip])
+  useAutoSkip(video, markers, autoSkip)
   const countdown = children && !short && (ended || inCredits(markers, time))
   return (
     <>
