@@ -25,6 +25,7 @@ import {
   LIMIT_MS,
   nextDown,
   ofQuality,
+  WINDOW_MS,
 } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -109,6 +110,13 @@ const WAITED_MS = 5000
 /** By how much a file left for being slow has to have arrived faster than the one
  * in play to play again, in seconds of film a second. */
 const FASTER = 0.1
+/** For how long that says how a file arrives. Then the network may be another,
+ * and a film that goes on stopping gives the others a new turn, each time after
+ * twice the wait and a few times in a play (#6252). */
+const MEASURED_MS = 45_000
+/** One that never played has no measure to outlive. */
+const UNTRIED_MS = 15_000
+const TURNS = 6
 /** What a browser says of an address that answers no more. */
 const EXPIRED = ['media_error', 'media_error_2']
 /** What it says of a picture it has no decoder for. With another film open, that
@@ -170,6 +178,8 @@ type Of = {
   /** Whether a better file may take the place of `film`, which is not one she
    * picked by hand. */
   mayRise?: (film: Found) => boolean
+  /** The play left as many slow files as it may for the first ones it met. */
+  spent?: () => boolean
   /** An earlier title showed that it does not hold two films. */
   alone?: boolean
   /** The network's speed is known in a moment, and is waited for. */
@@ -209,11 +219,24 @@ export class SlowSource {
   /** The link of the file that plays next, with nothing of it read. */
   private _going?: Link
   /** The ones that played and were left only for being slow, each with the voice
-   * it was heard in and how fast it arrived. */
+   * it was heard in, how fast it arrived last and at best, and when that was. */
   private readonly _slower = new Map<
     string,
-    { film: Found; voice: string; rate: number }
+    { film: Found; voice: string; rate: number; best: number; at: number }
   >()
+  /** How many times each file took the place of a slow one. */
+  private readonly _tried = new Map<string, number>()
+  /** The best that the film in play arrived, while it does. */
+  private _best = 0
+  /** The new turns that were given, and whether one that turns out slower may
+   * still be undone. `changed`: since when the next one waits; `last`: when the
+   * film last changed. */
+  private readonly _turns = {
+    given: 0,
+    changed: performance.now(),
+    last: performance.now(),
+    undo: true,
+  }
   /** The files that did not open, for what they are. */
   private readonly _failed = new Set<string>()
   /** The ones with no turn beside a film until a later time: they were late, or
@@ -260,6 +283,9 @@ export class SlowSource {
     const look = lookAt(video, at, duration)
     const goes = counts && playing
     this._slow.sees(look.film)
+    // It came back by itself, as when the one after it broke.
+    if (this._going?.detail.fileId === film.detail.fileId)
+      this.takeLink()?.leave()
     if (!goes) this._slow.cancelCheck()
     else if (film.more && !this._late) void this._finishList(film)
     const current = this._change
@@ -314,7 +340,13 @@ export class SlowSource {
     if (this._slow.watch.slow(now, look, goes && reads, measures || waits))
       return this.holdsTwo
         ? this._leave(film, voice, now)
-        : this.borrow(film, voice)
+        : this._of.spent?.()
+          ? undefined
+          : this.borrow(film, voice)
+    const { rate } = this._slow.watch
+    // Before a whole look at it, that is how the one before it arrived.
+    if (now - this._turns.last >= WINDOW_MS)
+      this._best = Math.max(this._best, rate)
     if (!comparisonsAllowed()) this._slow.forgetRises()
     if (goes && reads && !measures) this._rise(film, voice, now, look)
   }
@@ -345,35 +377,96 @@ export class SlowSource {
 
   /** With room for one film only, the link of the next file is all that gets
    * ready: of the same quality once, and then of the one below. */
-  borrow(film: Found, voice: string, last = false) {
+  borrow(film: Found, voice: string) {
     if (this._going) return
-    const { same, below } = this._untried(film, voice)
-    const better = this._better()
-    const file = this._slow.files.size
-      ? (below ?? same ?? better)
-      : (same ?? below)
-    const next = last ? better : file
+    const next = this._nextAlone(film, voice)
     if (next) this._keepsLink(next, voice)
+  }
+
+  private _nextAlone(film: Found, voice: string) {
+    return this._first(film, voice) ?? this._better() ?? this._turn(film, voice)
+  }
+
+  /** One that did not play yet, while the play may still leave slow files. */
+  private _first(film: Found, voice: string) {
+    if (this._of.spent?.()) return undefined
+    const { same, below } = this._untried(film, voice)
+    return this._slow.files.size ? (below ?? same) : (same ?? below)
   }
 
   /** The file that was left for the one in play, which arrives slower still. */
   private _better() {
     const { rate } = this._slow.watch
-    const fixed = this._of.fixed?.()
-    for (const [fileId, { film, rate: before }] of this._slower) {
-      const { next, resolution } = film.detail
-      if (this._failed.has(fileId) || next === undefined) continue
-      if (fixed && resolution !== fixed) continue
-      if (rate > 0 && before > rate + FASTER) return { ...film.detail, next }
+    const now = performance.now()
+    const spent = this._of.spent?.()
+    if (spent && !this._turns.undo) return undefined
+    for (const [fileId, left] of this._slower) {
+      const { film, at } = left
+      // A network that dropped as it was left says nothing of it.
+      const before = spent ? left.best : left.rate
+      if (!this._mayReturn(fileId, film)) continue
+      if (now - at >= MEASURED_MS) continue
+      if (rate > 0 && before > rate + FASTER)
+        return { ...film.detail, next: film.detail.next! }
     }
     return undefined
   }
 
-  /** Whether that file is what should play once `film` stands. `last`: no other
-   * may be tried. */
-  hasBetter(film: Found, voice: string, last: boolean) {
-    const { same, below } = this._untried(film, voice)
-    return (last || !(same ?? below)) && this._better() !== undefined
+  /** Whether a new turn is all there is for `film`, and it is time for it. */
+  givesTurn(film: Found, voice: string) {
+    return (
+      !this._first(film, voice) &&
+      !this._better() &&
+      this._turn(film, voice) !== undefined
+    )
+  }
+
+  private _mayReturn(fileId: string, { detail }: Found) {
+    const fixed = this._of.fixed?.()
+    return (
+      !this._failed.has(fileId) &&
+      detail.next !== undefined &&
+      (!fixed || detail.resolution === fixed)
+    )
+  }
+
+  /** The film still stops long after the last change, when what was measured
+   * says no more: the file that had the fewest turns, and of those the best one
+   * that is not below the quality in play. */
+  private _turn(film: Found, voice: string) {
+    const { given, changed } = this._turns
+    if (given >= TURNS) return undefined
+    const files = new Map<string, SourceDetail>()
+    for (const [fileId, left] of this._slower)
+      if (
+        fileId !== film.detail.fileId &&
+        this._mayReturn(fileId, left.film) &&
+        speaks([left.voice], voice)
+      )
+        files.set(fileId, { ...left.film.detail, next: left.film.detail.next! })
+    for (const detail of this._eligible(film, voice))
+      files.set(detail.fileId!, detail)
+    const playing = film.detail.resolution ?? 0
+    const turns = ({ fileId, resolution = 0 }: SourceDetail) =>
+      (this._tried.get(fileId!) ?? 0) + Number(resolution < playing)
+    const [next] = [...files.values()].sort(
+      (a, b) =>
+        turns(a) - turns(b) || (b.resolution ?? 0) - (a.resolution ?? 0),
+    )
+    const first = next && !this._tried.has(next.fileId!)
+    const waits = (first ? UNTRIED_MS : MEASURED_MS) * 2 ** given
+    return performance.now() - changed >= waits ? next : undefined
+  }
+
+  /** Whether one that is known, or has its turn, should play by itself once
+   * `film` stands. */
+  opensAlone(film: Found, voice: string) {
+    if (this._of.spent?.())
+      return this.hasLink || this._nextAlone(film, voice) !== undefined
+    if (!this.holdsTwo) return true
+    return (
+      !this._first(film, voice) && this._nextAlone(film, voice) !== undefined
+    )
   }
 
   /** What was too slow beside the film shared the network with it, and may keep
@@ -399,7 +492,9 @@ export class SlowSource {
     const link = this._link(file, voice)
     this._going = link
     link.found.catch((error: unknown) => {
-      if (this._going === link) this._going = undefined
+      // One that was left says nothing of its file, and whoever took it hears.
+      if (this._going !== link) return
+      this._going = undefined
       this._reject(file, error, false)
     })
   }
@@ -420,7 +515,17 @@ export class SlowSource {
    * link is there plays next. Gives what she is told of it. */
   followsLink(film: Found, voice: string) {
     const { detail } = this._going!
-    return this._leaves(film, detail, voice)
+    const { _turns: turns } = this
+    const spent = this._of.spent?.()
+    const undoes = this._better()?.fileId === detail.fileId
+    if (spent) turns.undo = !undoes
+    if (!undoes && (spent || this._slower.has(detail.fileId!))) turns.given++
+    const { changed } = turns
+    this._measured(film, voice)
+    const told = this._leaves(film, detail, voice)
+    // The wait for the next turn goes on from the one that is undone.
+    if (undoes) turns.changed = changed
+    return told
   }
 
   /** Files that were too slow beside the film may still keep up alone, so a film
@@ -460,13 +565,24 @@ export class SlowSource {
       height && height < (film.detail.resolution ?? 0) ? height : undefined
     if (lower) this._voice = voice
     this._slow.left(film.detail.fileId, lower, previous)
-    if (film.detail.fileId)
-      this._slower.set(film.detail.fileId, {
-        film,
-        voice,
-        rate: this._slow.watch.rate,
-      })
+    this._measured(film, voice)
     if (next.detail.fileId) this._taken.add(next.detail.fileId)
+    this._changed(next.detail)
+  }
+
+  private _changed({ fileId }: Partial<SourceDetail>) {
+    this._turns.changed = this._turns.last = performance.now()
+    this._best = 0
+    if (fileId) this._tried.set(fileId, (this._tried.get(fileId) ?? 0) + 1)
+  }
+
+  private _measured(film: Found, voice: string) {
+    const { fileId } = film.detail
+    if (!fileId) return
+    const { rate } = this._slow.watch
+    const best = Math.max(rate, Math.min(1, this._best))
+    this._slower.set(fileId, { film, voice, rate, best, at: performance.now() })
+    if (!this._tried.has(fileId)) this._tried.set(fileId, 1)
   }
 
   /** Another file is on its way beside the film. */
@@ -752,8 +868,10 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = next.resolution ?? 0
     const lower = to > 0 && to < from
-    if (to > from) this._slow.restored(next.fileId, to)
-    else this.rescued(film, { detail: next }, voice, from)
+    if (to > from) {
+      this._slow.restored(next.fileId, to)
+      this._changed(next)
+    } else this.rescued(film, { detail: next }, voice, from)
     return switchNotice(
       lower
         ? { kind: 'slow-quality', from, to }

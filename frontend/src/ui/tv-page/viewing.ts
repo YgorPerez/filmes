@@ -249,6 +249,11 @@ const RESCUE_WAITS_MS = 30_000
  * it: less when its link is there already. */
 const STOPS_MS = 8000
 const STOPS_LINKED_MS = 2000
+/** What gives the files of before a new turn: stops that go on for this long,
+ * not one alone, and add up to less, since a film that arrives a little slower
+ * than it plays never stops for much at a time (#6252). */
+const STOPS_TURN_MS = 3000
+const STOPS_LONG_MS = 15_000
 /** A TV is turned off at the wall, which says nothing to the page. */
 const SAVES_MS = 60_000
 /** How long after a jump the place is where she wants it. */
@@ -1078,6 +1083,7 @@ export class Viewing {
       read: this._given.readAlignment ?? readAlignment,
       alone: this._slow?.alone,
       holdsTwo: () => this._holdsTwo(),
+      spent: () => this._rescues >= CHANGES,
       mayRise: (film) => film !== this._chosen,
       comparable: () => this._comparable(),
       drawnTrack: this._player.drawnTrack,
@@ -1564,9 +1570,8 @@ export class Viewing {
       this._found === first &&
       this._view.at === 'playing' &&
       !this._pending &&
-      // Past the limit only once, and back to one that was better.
-      (this._rescues < CHANGES ||
-        (this._rescues === CHANGES && this._opensAlone(first))) &&
+      // Past the limit, back to one that was better or to one whose turn came.
+      (this._rescues < CHANGES || this._opensAlone(first)) &&
       !this._cancelOpening &&
       Boolean(this._slow?.canRescue)
     )
@@ -1618,11 +1623,7 @@ export class Viewing {
   }
 
   private _opensAlone(film: Found) {
-    const slow = this._slow!
-    const last = this._rescues >= CHANGES
-    return (
-      (!last && !slow.holdsTwo) || slow.hasBetter(film, this._heardIn(), last)
-    )
+    return this._slow!.opensAlone(film, this._heardIn())
   }
 
   /** With room for one film, the next file plays once its link is there. */
@@ -1630,11 +1631,11 @@ export class Viewing {
     const slow = this._slow!
     const voice = this._heardIn()
     if (!slow.hasLink) {
-      slow.borrow(film, voice, this._rescues >= CHANGES)
+      slow.borrow(film, voice)
       return false
     }
-    this._rescues++
     const told = slow.followsLink(film, voice)
+    this._rescues++
     this._failedFile(film, 'media_stalled')
     void this.save()
     this._starts?.retry()
@@ -1690,6 +1691,9 @@ export class Viewing {
     )
       return
     let cancel: (() => void) | undefined
+    const givesTurn = () =>
+      this._found === first &&
+      Boolean(this._slow?.givesTurn(first, this._heardIn()))
     const sample = recentStops(
       () => {
         if (!this._mayRescue(first)) return false
@@ -1697,7 +1701,11 @@ export class Viewing {
         cancel = this._rescue(first, original)
         return true
       },
-      () => (this._slow?.hasLink ? STOPS_LINKED_MS : STOPS_MS),
+      (span) => {
+        if (givesTurn()) return span < STOPS_LONG_MS ? Infinity : STOPS_TURN_MS
+        return this._slow?.hasLink ? STOPS_LINKED_MS : STOPS_MS
+      },
+      givesTurn,
     )
     this._resetStops = () => sample(performance.now(), false, true)
     const video = this._player.video?.()
@@ -1706,13 +1714,19 @@ export class Viewing {
       watchWaits(video, sample, () => {
         if (cancel && this._cancelOpening === cancel) cancel()
       })
+    let from: number | undefined
+    let moved = false
     const timer = setInterval(() => {
       if (this._found !== first || this._view.at !== 'playing' || this._pending)
         return
       const now = this.now()
+      // One that plays in bits from its start is never seen without a wait.
+      from ??= now.position
+      const starts = !moved && now.position > from
+      if (starts) moved = true
       sample(
         performance.now(),
-        now.buffering,
+        now.buffering && !starts,
         !now.playing || !!video?.seeking || document.hidden,
       )
     }, 500)

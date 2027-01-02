@@ -34,12 +34,11 @@ const BEFORE: Record<
     read: 3203,
     longer: [8, 12, 26],
   },
-  // 10: the other file breaks, and the slow one comes back.
   'Chromecast, one decoder': {
     stood: 773,
     openings: 93,
     read: 3242,
-    longer: [10],
+    longer: [],
   },
 }
 

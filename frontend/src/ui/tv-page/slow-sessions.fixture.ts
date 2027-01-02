@@ -30,6 +30,7 @@ export type Device = keyof typeof DEVICES
 
 const STEP_S = 0.5
 const LASTS_S = 150
+const LONG_S = 600
 /** How much a browser reads ahead, in seconds. */
 const AHEAD_S = 60
 /** What a file takes, in Mb for a second of film. */
@@ -42,7 +43,7 @@ type Copy = {
   link: number
   fault?: 'breaks' | 'silent' | 'short'
 }
-type Session = {
+export type Session = {
   files: Copy[]
   /** In Mb/s, for each five seconds. */
   network: number[]
@@ -54,16 +55,22 @@ type Session = {
   steals: boolean
   held: number
   acts: Map<number, 'pause' | 'ahead' | 'back' | 'source' | 'return'>
+  /** How many seconds are played. */
+  lasts: number
   /** It is an Episódio, which ends at this second. */
   ends?: number
 }
 
-export function session(seed: number): Session {
+function draws(seed: number) {
   let state = (seed * 7919 + 6252) >>> 0
-  const one = <T>(among: readonly T[]) => {
+  return <T>(among: readonly T[]) => {
     state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
     return among[Math.floor((state / 2 ** 32) * among.length)]!
   }
+}
+
+export function session(seed: number): Session {
+  const one = draws(seed)
   const usual = one([7, 10, 14, 20, 40])
   const waves = one([[1], [1, 1, 1, 0.5], [1, 1, 0.6, 0.3], [1, 1, 1, 1, 1, 0]])
   const copy = (): Copy => ({
@@ -102,6 +109,53 @@ export function session(seed: number): Session {
     steals: one([true, false]),
     held: one([5, 10, 20]),
     ends: one([undefined, undefined, undefined, 60]),
+    lasts: LASTS_S,
+  }
+}
+
+/** Ten minutes that begin on a slow network, which gets better for good and
+ * drops now and then for a moment. Each server sends at its own pace. */
+export function recovery(seed: number): Session {
+  const one = draws(seed + 100_000)
+  const copy = (): Copy => ({
+    height: one([1080, 1080, 720, 720, 480]),
+    sends: one([40, 40, 12, 3]),
+    link: one([0, 0.5, 3]),
+    fault: one([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'breaks',
+    ]),
+  })
+  const files = [
+    { height: 1080, sends: one([7, 40, 40, 40]), link: 0.5 },
+    ...Array.from({ length: one([1, 2, 3]) }, copy),
+  ]
+  const slow = one([4, 5])
+  const until = one([30, 45, 60, 120])
+  const fast = one([12, 20, 40])
+  const drops = one([0, 0.05, 0.1])
+  const network: number[] = []
+  while (network.length < LONG_S / 5) {
+    const drop = one(Array.from({ length: 100 }, (_, i) => i / 100)) < drops
+    if (network.length < until / 5) network.push(slow)
+    else if (!drop) network.push(fast)
+    else for (let n = one([1, 2, 4]); n > 0; n--) network.push(one([0, 2]))
+  }
+  return {
+    files,
+    network,
+    acts: new Map(),
+    kind: 'wifi',
+    good: one([Infinity, Infinity, 20]),
+    shows: one(['aligned', 'cut', 'nothing'] as const),
+    dubbed: false,
+    steals: one([true, false]),
+    held: one([5, 10, 20]),
+    lasts: LONG_S,
   }
 }
 
@@ -401,7 +455,7 @@ export async function plays(given: Session, device: Device): Promise<Result> {
   let pausedUntil = -1
   try {
     await vi.advanceTimersByTimeAsync(0)
-    for (let step = 0; step * STEP_S < LASTS_S; step++) {
+    for (let step = 0; step * STEP_S < given.lasts; step++) {
       const now = step * STEP_S
       if (now % 5 === 0) connection.dispatchEvent(new Event('change'))
       const act = given.acts.get(now)
