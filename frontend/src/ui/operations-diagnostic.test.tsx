@@ -2,6 +2,7 @@
 // The playback diagnostic of Operações (#6271): what each answer of the server says on the screen. The answers are the
 // test's; that they are the command's is in `scripts/site-login.test.ts`.
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -111,7 +112,7 @@ test('a play shows what happened in order, what was lost and what nobody measure
     'Observações 2 a 4',
   ])
   expect(one().getByRole('status').textContent).toBe(
-    'Reprodução encontrada, com 4 observações.',
+    'Reprodução encontrada, com 4 registros.',
   )
 })
 
@@ -145,7 +146,6 @@ test('a code with nothing says the same for unknown, expired and of the other sa
 })
 
 test.each([
-  [403, /só para administradores/i],
   [400, /código inteiro/i],
   [503, /agora/i],
 ])('a refused code (%i) says why and shows no play', async (status, words) => {
@@ -169,6 +169,99 @@ test('an answer that never came says so, and is reported by its kind alone', asy
       error: expect.objectContaining({ name: 'TypeError' }),
     },
   ])
+})
+
+const codeField = () =>
+  one().getByLabelText<HTMLInputElement>(/^Código da reprodução/)
+const answers = {
+  one: { status: 200, parts: [part] },
+  groups: { status: 200, cohort },
+}
+const questions = {
+  one: () => {
+    typed()
+    look()
+  },
+  groups: compare,
+}
+/** Neither answer, nor the code. */
+const nothingLeft = () => {
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Totais' })).toBeNull()
+  expect(codeField().value).toBe('')
+}
+
+test.each([
+  ['one', 'groups', 'a login that ended'],
+  ['groups', 'one', 'a login that ended'],
+  ['one', 'groups', 'borrowed_profile'],
+  ['groups', 'one', 'other_profile'],
+] as const)(
+  'with the answer of %s open, %s refused for %s takes everything away',
+  async (open, asked, why) => {
+    const send = vi.fn<(failure: object) => void>()
+    onTestFinished(receiveFailures({ send, leaves: async () => true }))
+    ask.mockResolvedValueOnce(answers[open])
+    questions[open]()
+    await screen.findByRole(open === 'one' ? 'table' : 'region', {
+      name: open === 'one' ? 'Linha do tempo' : 'Totais',
+    })
+    if (open === 'groups') typed()
+
+    if (why.endsWith('_profile')) ask.mockRejectedValueOnce(new Error(why))
+    else ask.mockResolvedValueOnce({ status: 403, error: 'forbidden' })
+    questions[asked]()
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(
+      why.endsWith('_profile')
+        ? /seu perfil não está mais aberto/
+        : /só para administradores/i,
+    )
+    nothingLeft()
+    expect(alert.parentElement).toBe(document.activeElement)
+    expect(send).not.toHaveBeenCalled()
+
+    // Who signed in again asks as before.
+    ask.mockResolvedValueOnce(answers[asked])
+    questions[asked]()
+    await screen.findByRole(asked === 'one' ? 'table' : 'region', {
+      name: asked === 'one' ? 'Linha do tempo' : 'Totais',
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+test.each([
+  ['one', 'groups'],
+  ['groups', 'one'],
+] as const)(
+  'an answer of %s still on its way when %s is refused brings nothing back',
+  async (slow, asked) => {
+    const late = Promise.withResolvers<PlaybackAnswer>()
+    ask.mockReturnValueOnce(late.promise)
+    questions[slow]()
+    ask.mockResolvedValueOnce({ status: 403, error: 'forbidden' })
+    questions[asked]()
+    await screen.findByRole('alert')
+    await act(async () => late.resolve(answers[slow]))
+    nothingLeft()
+    expect(screen.getByRole('alert')).toBeTruthy()
+  },
+)
+
+test('a refusal of before she signed in again takes nothing of the new visit', async () => {
+  const late = Promise.withResolvers<PlaybackAnswer>()
+  ask.mockReturnValueOnce(late.promise)
+  compare()
+  ask.mockResolvedValueOnce({ status: 403, error: 'forbidden' })
+  questions.one()
+  await screen.findByRole('alert')
+  ask.mockResolvedValueOnce(answers.one)
+  questions.one()
+  await one().findByRole('table')
+  await act(async () => late.resolve({ status: 403, error: 'forbidden' }))
+  expect(one().getByRole('table')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('another code takes the last answer away, even one still on its way', async () => {
@@ -247,7 +340,6 @@ test('no week to tell of is no zero, and the warning stays', async () => {
 })
 
 test.each([
-  [403, /só para administradores/i],
   [400, /versão/i],
   [503, /agora/i],
 ])('refused totals (%i) say why', async (status, words) => {

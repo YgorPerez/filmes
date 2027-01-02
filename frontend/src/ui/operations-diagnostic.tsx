@@ -12,6 +12,7 @@ import type {
 } from '@filmes/finder/playback-start'
 import { plural } from '@filmes/finder/words'
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import type {
   PlaybackPart,
   PlaybackQuestion,
 } from '#/content/operations-page'
+import { refusedByProfile } from '#/content/required'
 import { listed, shortDate } from './dates'
 import { Select, TextField } from './ds/field'
 import { Segmented } from './ds/segmented'
@@ -157,6 +159,8 @@ const COPY = {
   asking: 'Consultando…',
   forbidden:
     'Só para administradores. Entre de novo com uma Conta de administrador.',
+  otherProfile:
+    'O seu perfil não está mais aberto neste navegador. Volte a ele e recarregue a página.',
   unavailable: 'Não deu para ler o diagnóstico agora. Tente daqui a pouco.',
   failed: 'Não deu para consultar. Confira a conexão e tente de novo.',
   one: {
@@ -167,7 +171,7 @@ const COPY = {
     invalid:
       'Cole o código inteiro, como aparece nos Ajustes do Finder de quem assistiu.',
     found: (n: number) =>
-      `Reprodução encontrada, com ${plural(n, 'observação', 'observações')}.`,
+      `Reprodução encontrada, com ${plural(n, 'registro', 'registros')}.`,
     none: (controls: boolean) =>
       `Nada guardado com esse código entre ${controls ? 'os controles' : 'as reproduções reais'}. O código não existe, passou dos 7 dias ou é de ${controls ? 'uma reprodução real' : 'um controle'}. A resposta é a mesma nos três casos.`,
     clocks:
@@ -216,13 +220,16 @@ const COPY = {
 }
 
 type Ask = (question: PlaybackQuestion) => Promise<PlaybackAnswer>
+/** `Ask`, with null for who may not ask: the section says so, and starts
+ * over. */
+type Guarded = (question: PlaybackQuestion) => Promise<PlaybackAnswer | null>
 
 const seconds = (ms: number) =>
   `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} s`
 
 /** One question at a time. What came is taken away as the question changes,
  * even what is still on its way: no answer stands beside another question. */
-function useQuestion(ask: Ask) {
+function useQuestion(ask: Guarded) {
   const turn = useRef(0)
   const [state, setState] = useState<{
     asking?: true
@@ -235,7 +242,7 @@ function useQuestion(ask: Ask) {
       reportFailure({ operation: 'page', error })
       return 'failed' as const
     })
-    if (mine === turn.current) setState({ answer })
+    if (mine === turn.current) setState(answer === null ? {} : { answer })
   }
   function clear() {
     turn.current++
@@ -252,8 +259,7 @@ function refusalOf(
   if (answer === undefined) return null
   if (answer === 'failed') return COPY.failed
   if (answer.status === 200) return null
-  if (answer.status === 400) return invalid
-  return answer.status === 403 ? COPY.forbidden : COPY.unavailable
+  return answer.status === 400 ? invalid : COPY.unavailable
 }
 
 /** A question and its answer. The browser sends no form of it: before the page
@@ -428,14 +434,13 @@ function Part({ part }: { part: PlaybackPart }) {
         <Meta parts={[MODES[part.mode], SAMPLES[part.sample]]} />
       </div>
       <Missing missing={missing} gaps={gaps} />
-      <div
-        role="region"
-        aria-labelledby={id}
-        tabIndex={0}
-        className="max-h-[60vh] overflow-auto rounded-md border border-line"
-      >
-        <table className="w-full text-left text-caption tabular-nums">
-          <thead className="sticky top-0 bg-sunken font-bold">
+      {/* Whole, with no scroll of its own: a stall at the end is in sight. */}
+      <div className="overflow-clip rounded-md border border-line">
+        <table
+          aria-labelledby={id}
+          className="w-full text-left text-caption tabular-nums"
+        >
+          <thead className="bg-sunken font-bold">
             <tr>
               {COPY.one.head.map((name) => (
                 <th
@@ -478,7 +483,7 @@ function Part({ part }: { part: PlaybackPart }) {
 }
 
 /** One play by its code. */
-function OnePlay({ ask }: { ask: Ask }) {
+function OnePlay({ ask }: { ask: Guarded }) {
   const [code, setCode] = useState('')
   const [controls, setControls] = useState(false)
   const { asking, answer, send, clear } = useQuestion(ask)
@@ -629,7 +634,7 @@ const optionsOf = (any: string, names: Readonly<Record<string, string>>) => [
 ]
 
 /** The totals of many plays, by what they have in common. */
-function Groups({ ask }: { ask: Ask }) {
+function Groups({ ask }: { ask: Guarded }) {
   const [filters, setFilters] = useState({
     mode: '',
     version: '',
@@ -710,12 +715,45 @@ function Groups({ ask }: { ask: Ask }) {
 }
 
 /** The two questions of the restricted playback report; `ask` takes them to
- * the server, and nothing is asked before she does. */
+ * the server, and nothing is asked before she does. Who may no longer ask one
+ * may see neither: both start over, answers and code gone, and what is still
+ * on its way comes to a visit that ended. */
 export function DiagnosticSection({ ask }: { ask: Ask }) {
+  const [{ visit, closed }, setAccess] = useState<{
+    visit: number
+    closed?: string
+  }>({ visit: 0 })
+  const notice = useRef<HTMLDivElement>(null)
+  // The button she pressed left with the visit, and the focus with it.
+  useEffect(() => {
+    if (visit > 0 && document.activeElement === document.body)
+      notice.current?.focus()
+  }, [visit])
+
+  const close = (why: string) =>
+    setAccess((now) =>
+      now.visit === visit ? { visit: visit + 1, closed: why } : now,
+    )
+  const guarded: Guarded = async (question) => {
+    setAccess((now) => (now.closed ? { visit: now.visit } : now))
+    const answer = await ask(question).catch((error: unknown) => {
+      // Expected, so no Relatório de falha (`content/required.ts`).
+      if (refusedByProfile(error)) return null
+      throw error
+    })
+    if (answer && answer.status !== 403) return answer
+    close(answer ? COPY.forbidden : COPY.otherProfile)
+    return null
+  }
   return (
     <Section id="diagnostico" title={COPY.title} lead={COPY.lead}>
-      <OnePlay ask={ask} />
-      <Groups ask={ask} />
+      {closed && (
+        <div ref={notice} tabIndex={-1} className="scroll-mt-24 outline-none">
+          <Alert>{closed}</Alert>
+        </div>
+      )}
+      <OnePlay key={`one-${visit}`} ask={guarded} />
+      <Groups key={`groups-${visit}`} ask={guarded} />
     </Section>
   )
 }

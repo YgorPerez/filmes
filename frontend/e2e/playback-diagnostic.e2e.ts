@@ -98,6 +98,21 @@ function inventPlays() {
   }
 }
 
+/** Opens `pessoa`'s profile in this browser, as another tab would. */
+const openProfile = async (page: Page, pessoa: string) =>
+  expect(
+    await page.evaluate(
+      async (body) =>
+        (
+          await fetch('/auth/perfil', {
+            method: 'POST',
+            body: new URLSearchParams(body),
+          })
+        ).status,
+      { pessoa, casa: 'casa-do-bruno' },
+    ),
+  ).toBe(200)
+
 /** All the page keeps or shows of itself, apart from the field. */
 const kept = (page: Page) =>
   page.evaluate(async () => {
@@ -150,7 +165,7 @@ test(
     await page.keyboard.type(PLAY)
     await page.keyboard.press('Enter')
     await expect(one.getByRole('status')).toHaveText(
-      'Reprodução encontrada, com 13 observações.',
+      'Reprodução encontrada, com 13 registros.',
     )
     const missing = one.getByRole('region', { name: 'Não observado' })
     await expect(missing.getByRole('listitem')).toHaveText([
@@ -194,18 +209,46 @@ test(
     await expect(totals).toContainText('Filtro ignorado: Versão 1151.')
     await snap(page, info, 'diagnostico-filtro-ignorado', groups)
 
-    await code.fill(PLAY)
-    await one.getByRole('button', { name: 'Ver a reprodução' }).click()
-    await expect(one.getByRole('status')).toContainText('Nada guardado')
+    // Both answers open, and the login ends in another tab.
+    const look = () =>
+      one.getByRole('button', { name: 'Ver a reprodução' }).click()
+    const openBoth = async () => {
+      await one.getByText('Reais', { exact: true }).click()
+      await code.fill(PLAY)
+      await look()
+      await expect(one.getByRole('table')).toBeVisible()
+      await groups.getByRole('button', { name: 'Ver os totais' }).click()
+      await expect(totals).toBeVisible()
+    }
+    const nothingLeft = async (why: string) => {
+      await expect(panel.getByRole('alert')).toContainText(why)
+      await expect(panel.getByRole('table')).toHaveCount(0)
+      await expect(totals).toHaveCount(0)
+      await expect(code).toHaveValue('')
+    }
+    await openBoth()
     const everywhere = (await kept(page)) + told.join('\n')
     for (const secret of [PLAY, CAST]) expect(everywhere).not.toContain(secret)
 
-    // The login ended in another tab: the same question now gets nothing.
+    // Another profile opened in this browser since: not hers to ask, and no
+    // failure of the connection.
+    await openProfile(page, 'iara')
+    await look()
+    await nothingLeft('O seu perfil não está mais aberto')
+    await snap(page, info, 'diagnostico-outro-perfil', panel)
+    await openProfile(page, 'bruno')
+
+    await openBoth()
+    const login = await page.context().cookies()
     await page.context().clearCookies()
-    await one.getByRole('button', { name: 'Ver a reprodução' }).click()
-    await expect(one.getByRole('alert')).toContainText(
-      'Só para administradores.',
-    )
-    await snap(page, info, 'diagnostico-sem-acesso', one)
+    await groups.getByRole('button', { name: 'Ver os totais' }).click()
+    await nothingLeft('Só para administradores.')
+    await snap(page, info, 'diagnostico-sem-acesso', panel)
+
+    await page.context().addCookies(login)
+    await openBoth()
+    await page.context().clearCookies()
+    await look()
+    await nothingLeft('Só para administradores.')
   },
 )

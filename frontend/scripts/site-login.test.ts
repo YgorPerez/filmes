@@ -4,14 +4,63 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { makeEngine, type PlaybackCohort } from '@filmes/engine'
-import { expect, it, onTestFinished } from 'vite-plus/test'
+import type { setResponseHeader } from '@tanstack/react-start/server'
+import { expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { makeAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { personalPlayback } from '../test/finder'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
-import { playbackAnswer } from '../src/platform/playback-report'
+import {
+  askPlaybackReport,
+  type PlaybackQuestion,
+} from '../src/content/operations-page'
+import * as engines from '../src/platform/engine'
+import * as owners from '../src/platform/owners'
 import { App, ORIGIN } from '../test/mcp-app'
 import { deviceLogin, load } from './mcp-token.ts'
 import { siteLogin } from './site-login.ts'
+
+// What the compiler and the router do around a server function: its middleware finds who asks in the browser's request,
+// then it checks what was sent and runs.
+const getRequest = vi.hoisted(() => vi.fn<() => Request>())
+vi.mock('@tanstack/react-start/server', async (original) => ({
+  ...(await original<object>()),
+  getRequest,
+  setResponseHeader: vi.fn<typeof setResponseHeader>(),
+}))
+type Next = (more: { context: object }) => Promise<unknown>
+type Middleware = {
+  options: { server: (call: { next: Next; data: unknown }) => Promise<unknown> }
+}
+vi.mock('@tanstack/react-start', async (original) => ({
+  ...(await original<object>()),
+  createServerFn: () => {
+    let check = (value: unknown) => value
+    let around: Middleware[] = []
+    const built = {
+      middleware: (list: Middleware[]) => {
+        around = list
+        return built
+      },
+      validator: (next: typeof check) => {
+        check = next
+        return built
+      },
+      handler:
+        (run: (call: { context: object; data: unknown }) => unknown) =>
+        ({ data }: { data?: unknown } = {}) => {
+          const from = async (at: number, context: object): Promise<unknown> =>
+            at === around.length
+              ? run({ context, data: check(data) })
+              : around[at]!.options.server({
+                  data,
+                  next: (more) => from(at + 1, { ...context, ...more.context }),
+                })
+          return from(0, {})
+        },
+    }
+    return built
+  },
+}))
 
 function terminal(app: App) {
   onTestFinished(() => {
@@ -313,20 +362,59 @@ it('compares nothing for who is no investigator, nor what is not in the vocabula
   expect((await run('cohorts', file, '--day', '1')).err).toContain('Usage')
 })
 
+/** Timelines as the file keeps them, even one past its day that no sweep took
+ * yet. */
+function keptTimelines(
+  fixture: Fixture,
+  rows: [id: string, part: string, mode: string, day: string][],
+) {
+  const db = new DatabaseSync(join(fixture.root, 'filmes-speed.sqlite'))
+  const keep = db.prepare(
+    `INSERT INTO playback_timelines (id, part, mode, sample, control, day, ordinal, entries)
+     VALUES (?, ?, ?, 'real', 0, ?, 1, ?)`,
+  )
+  for (const row of rows)
+    keep.run(
+      ...row,
+      JSON.stringify([{ type: 'started', trigger: 'play', order: 1, at: 0 }]),
+    )
+  db.close()
+}
+
 it('answers Operações with what it answers the command, whoever asks and whatever is asked', async () => {
   const fixture = useFixture()
   const { app, file, run } = terminal(new App(fixture))
   const engine = makeEngine(fixture.vars)
-  onTestFinished(() => engine.dispose())
   await run('login', file)
   const authorization = 'Bearer ' + load(file)!.access_token
-  const both = async (question: object, admin = true) => {
+  // The same login in a browser, which the site itself recognizes.
+  const opened = await app.fetch((await run('link', file, '/operacoes')).out)
+  const cookie = opened.headers
+    .getSetCookie()
+    .map((kept) => kept.split(';')[0]!)
+    .join('; ')
+  getRequest.mockImplementation(
+    () => new Request(ORIGIN + '/_serverFn/test', { headers: { cookie } }),
+  )
+  const spies = [
+    vi.spyOn(engines, 'appEngine').mockReturnValue(engine),
+    vi
+      .spyOn(owners, 'currentOwner')
+      .mockImplementation((request) => app.auth.current(request)),
+  ]
+  onTestFinished(async () => {
+    for (const spy of spies) spy.mockRestore()
+    await engine.dispose()
+  })
+  const inPanel = (question: object) =>
+    askPlaybackReport({ data: question as PlaybackQuestion })
+  const both = async (question: object) => {
     const command = await app.fetch(report, {
       method: 'POST',
       headers: { authorization },
       body: JSON.stringify(question),
     })
-    const panel = await playbackAnswer({ admin }, question, engine)
+    const panel = await inPanel(question)
     expect(panel).toEqual({
       status: command.status,
       ...((await command.json()) as object),
@@ -335,15 +423,9 @@ it('answers Operações with what it answers the command, whoever asks and whate
     return panel
   }
 
-  expect(await both({ code }, false)).toEqual({
-    status: 403,
-    error: 'forbidden',
-  })
-  expect((await both({ cohort: {} }, false)).status).toBe(403)
-  expect(await playbackAnswer(null, { code }, engine)).toEqual({
-    status: 403,
-    error: 'forbidden',
-  })
+  // Signed in, and no admin.
+  expect(await both({ code })).toEqual({ status: 403, error: 'forbidden' })
+  expect((await both({ cohort: {} })).status).toBe(403)
 
   makeAdmin(fixture, 'bruno')
   const { post } = personalPlayback(fixture)
@@ -369,6 +451,19 @@ it('answers Operações with what it answers the command, whoever asks and whate
     parts: [],
   })
   expect((await both({ code: 'e'.repeat(32) })).parts).toEqual([])
+
+  const cast = 'c'.repeat(32)
+  const expired = 'd'.repeat(32)
+  keptTimelines(fixture, [
+    [cast, 'sender', 'cast', '2026-11-20'],
+    [cast, 'receiver', 'cast', '2026-11-20'],
+    [expired, 'whole', 'phone', '2026-11-12'],
+  ])
+  expect((await both({ code: cast })).parts?.map(({ part }) => part)).toEqual([
+    'sender',
+    'receiver',
+  ])
+  expect(await both({ code: expired })).toEqual({ status: 200, parts: [] })
   expect((await both({ code: 'private' })).status).toBe(400)
 
   expect((await both({ cohort: {} })).cohort?.totals).toBeNull()
@@ -392,4 +487,14 @@ it('answers Operações with what it answers the command, whoever asks and whate
     { cohort: {}, code },
   ])
     expect((await both(question)).status).toBe(400)
+
+  // Nobody signed in: the command says so, and the panel tells no more than
+  // that she may not ask.
+  getRequest.mockImplementation(() => new Request(ORIGIN + '/_serverFn/test'))
+  expect(await inPanel({ code })).toEqual({ status: 403, error: 'forbidden' })
+  const nobody = await app.fetch(report, {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  })
+  expect(nobody.status).toBe(401)
 })
