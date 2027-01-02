@@ -71,9 +71,13 @@ internal enum class DeviceRecord(val number: Int) {
 /** Finder 1085 disk format. Authenticate the origin and slot as well as the
  * ciphertext so records cannot be moved between profiles or environments. */
 private class RecordSlot(record: DeviceRecord) {
-    val name = "profile.${record.number}"
+    val name = name(record)
     private val identity = "$DEVICE_KEY:$name".encodeToByteArray()
     private val aes = Cipher.getInstance("AES/GCM/NoPadding")
+
+    companion object {
+        fun name(record: DeviceRecord) = "profile.${record.number}"
+    }
 
     fun open(record: String, key: SecretKey): String {
         val separator = record.indexOf('.')
@@ -103,6 +107,9 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
         val field = RecordSlot(record)
         file.getString(field.name, null)?.let { field.open(it, key()) }
     }
+
+    /** What is on the disk of [record], as it is: another text for each write, and no work to read. */
+    fun sealed(record: DeviceRecord): String? = file.getString(RecordSlot.name(record), null)
 
     private fun update(change: SharedPreferences.Editor.() -> Unit) = synchronized(deviceLock) {
         val edit = file.edit()

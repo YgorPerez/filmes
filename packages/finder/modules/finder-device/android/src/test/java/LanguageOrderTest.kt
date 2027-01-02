@@ -44,8 +44,10 @@ class LanguageOrderTest {
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        /** How often the store asked for its key: once for each record it opens or seals. */
+        var opened = 0
         // One key for every activity of a test: a second play reads what the first saved.
-        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        override val store by lazy { FinderStore(this) { opened++; key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val asked = mutableListOf<JSONObject>()
         lateinit var answer: (JSONObject?) -> Unit
