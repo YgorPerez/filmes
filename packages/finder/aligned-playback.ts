@@ -46,8 +46,12 @@ const speaksOther = ({ role, language }: PreviewEvidence, original: string) =>
   (role !== '' && role !== 'original') ||
   (language !== '' && language !== original)
 
-const isWhole = (said: PreviewEvidence | null) =>
-  Boolean(said?.edition.trim() && said.samples.length)
+/** Nothing of it was read this time, and another time may bring it. */
+const isUnread = (said: PreviewEvidence | null) => !said?.samples.length
+
+/** What a file lacks in its header it lacks for good. */
+const lacksProof = (said: PreviewEvidence | null) =>
+  Boolean(said && (!said.edition.trim() || !said.role))
 
 // Only the foreground owns progress and sound. Keep the second decoder muted
 // until both elements actually present the same frame in the decoded window.
@@ -64,7 +68,8 @@ export function alignedPlayback(
   const speed = film.playbackRate
   const urls = [film.currentSrc, video.currentSrc]
   let rejected = false
-  /** What came of this pair before any frame could decide. */
+  /** What these two files are, whenever they are compared: one of another
+   * voice, or that nothing will prove. What only failed now is no outcome. */
   let outcome: 'voice' | 'unproven' | undefined
   let ready = false
   let promoted = false
@@ -80,12 +85,7 @@ export function alignedPlayback(
     return visible.length > 1 ? null : visible[0]
   }
   const tracks = elements.map(selected)
-  const timer = setTimeout(() => {
-    // This pair ran out of time to present a common frame. A read that is late
-    // tells nothing.
-    if (evidence.length) outcome = 'unproven'
-    stop()
-  }, 2500)
+  const timer = setTimeout(stop, 2500)
   work.signal.addEventListener('abort', () => {
     clearTimeout(timer)
     signal.removeEventListener('abort', stop)
@@ -153,10 +153,9 @@ export function alignedPlayback(
       stop()
     }),
     read(film, at, work.signal).then((said) => {
-      if (!isWhole(said) && !work.signal.aborted) {
-        outcome = 'unproven'
-        stop()
-      }
+      if (work.signal.aborted) return said
+      if (lacksProof(said)) outcome = 'unproven'
+      if (outcome || isUnread(said)) stop()
       return said
     }),
     read(video, at, work.signal),
@@ -165,8 +164,9 @@ export function alignedPlayback(
       if (work.signal.aborted) return
       evidence = [first, next]
       if (next && speaksOther(next, original)) outcome = 'voice'
-      else if (!isWhole(next)) outcome = 'unproven'
-      if (outcome) stop()
+      else if (lacksProof(next) || (next && next.edition !== first?.edition))
+        outcome = 'unproven'
+      if (outcome || isUnread(next)) stop()
       else ready = true
     },
     () => {
@@ -192,7 +192,7 @@ export function alignedPlayback(
       if (film !== current.film || original !== current.original) return false
       if (outcome) return outcome
       if (work.signal.aborted) return false
-      if (film.currentTime - start > 2) return evidence.length > 0 && 'unproven'
+      if (film.currentTime - start > 2) return false
       const [atMs, other] = frames
       if (
         Math.abs(film.currentTime - video.currentTime) <= 0.001 &&
@@ -236,9 +236,13 @@ export function alignedPlayback(
       const [here, there] = pair
       if (here?.captions && !showsLine(here.captions)) return
       if (check(place, here!, there!) !== 'aligned') {
-        // A file that does not even match itself, as in silence or a still
-        // picture, proves nothing of the other.
-        if (check(place, here!, here!) !== 'aligned') return false
+        // One that does not even match itself, as in silence or a black picture,
+        // proves nothing of the other. Nor do lines that did not come.
+        const sure = [here!, there!].every(
+          (each) => check(place, each, each) === 'aligned',
+        )
+        if (!sure || Boolean(here?.captions) !== Boolean(there?.captions))
+          return false
         return 'unproven'
       }
       // A displayed frame can lag behind both media clocks. Recheck the

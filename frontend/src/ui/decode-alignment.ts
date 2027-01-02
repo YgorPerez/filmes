@@ -103,8 +103,9 @@ export async function decodeWindow(
   const videos = await input.getVideoTracks()
   const [audio] = tracks
   const [video] = videos
+  // Which voice plays would not be known: no time will prove it.
   if (!audio || !video || tracks.length !== 1 || videos.length !== 1)
-    return null
+    return { edition: '', language: '', role: '', captions: null, samples: [] }
   const disposition = await audio.getDisposition()
   const language = languageBase(await audio.getLanguageCode())
   const name = await audio.getName()

@@ -1703,7 +1703,7 @@ it('a copy that waits for the stop reads only what the film will need', async ()
   expect(most).toBeLessThanOrEqual(8 + 3)
 })
 
-it('lets go of the waiting copy once the film recovers, and finds it again', async () => {
+it('keeps the waiting copy as the film recovers, reads none of it, and plays it at the next stop', async () => {
   vi.spyOn(props, 'readAlignment').mockImplementation(readAlignment)
   props.readAlignment!.allowed = readAlignment.allowed
   readsComparisons({})
@@ -1713,13 +1713,16 @@ it('lets go of the waiting copy once the film recovers, and finds it again', asy
   expect(session.beside()).toBe('c')
   session.reel().rate = 2
   await session.runs(14)
-  expect(session.beside()).toBeUndefined()
+  const read = session.speculative()
+  await session.runs(60)
+  expect(session.speculative()).toBe(read)
+  expect(session.beside()).toBe('c')
   expect(session.file()).toBe('a')
-  session.reel().rate = 0.5
+  session.reel().rate = 0.1
   const { stood } = await untilItGivesWay(session)
   expect(session.file()).toBe('c')
   expect(stood).toBeLessThanOrEqual(1)
-  expect(expected()).toEqual(['c', 'c'])
+  expect(expected()).toEqual(['c'])
 })
 
 it('a waiting copy whose voice turned into a dub never plays', async () => {
@@ -1940,30 +1943,71 @@ async function rises(
 }
 
 it.each(
-  ['film', 'copy', 'both', 'scene'].flatMap((fails) =>
+  ['edition', 'scene'].flatMap((fails) =>
     [1, 3].flatMap((copies) =>
       [600, 900].map((seconds) => [fails, copies, seconds] as const),
     ),
   ),
 )(
-  'without proof from the %s each of %i copies opens once at most in %i s (#6251)',
+  'another %s in each of %i copies opens it once at most in %i s (#6251)',
   async (fails, copies, seconds) => {
     const read = props.readAlignment!
     const compare = comparesWith('both')
     compare.mockImplementation(async (video, at, signal) => {
       const evidence = (await read(video, at, signal))!
-      if (fails === 'scene') {
-        if (video.muted)
-          for (const sample of evidence.samples)
-            sample.luma = sample.luma.replace(/^../, 'a7')
-        return evidence
-      }
-      if (fails === 'both' || (fails === 'copy') === video.muted) return null
+      if (!video.muted) return evidence
+      if (fails === 'edition') return { ...evidence, edition: '' }
+      for (const sample of evidence.samples)
+        sample.luma = sample.luma.replace(/^../, 'a7')
       return evidence
     })
     const { opened, session } = await rises(copies, seconds)
     expect(opened).toEqual(['b', 'c', 'd'].slice(0, copies))
     expect(session.file()).toBe('a')
+  },
+)
+
+/** What keeps a proof from being had for a while, and says nothing of the
+ * file. */
+const FOR_A_WHILE = [
+  'nothing read from the film',
+  'nothing read from the copy',
+  'a late read',
+  'black frames',
+] as const
+
+it.each(
+  FOR_A_WHILE.flatMap((why) =>
+    [35, Infinity].map((until) => [why, until] as const),
+  ),
+)(
+  'an upgrade with %s until %i s has another chance, and not for ever (#6251)',
+  async (why, until) => {
+    const read = props.readAlignment!
+    const compare = comparesWith('both')
+    let now = 0
+    compare.mockImplementation(async (video, at, signal) => {
+      const evidence = (await read(video, at, signal))!
+      if (now >= until) return evidence
+      const film = !video.muted
+      if (why === 'nothing read from the film' && film) return null
+      if (why === 'nothing read from the copy' && !film) return null
+      if (why === 'black frames')
+        for (const sample of evidence.samples)
+          sample.luma = sample.luma.replace(/../g, '10')
+      if (why === 'a late read' && !film)
+        await new Promise((done) => setTimeout(done, 2200))
+      return evidence
+    })
+    let took = Infinity
+    const { opened, session } = await rises(1, 900, (at, { file }) => {
+      now = at
+      if (file() === 'b') took = Math.min(took, at)
+    })
+    expect(opened.length).toBeGreaterThan(1)
+    expect(opened.length).toBeLessThanOrEqual(6)
+    expect(session.file()).toBe(until === 35 ? 'b' : 'a')
+    expect(took).toBeLessThanOrEqual(until === 35 ? 65 : Infinity)
   },
 )
 
@@ -1980,7 +2024,12 @@ it.each([1, 3])(
 
 it('a network that did not allow the proof gives it another chance (#6251)', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
-  const compare = comparesWith('none')
+  const read = props.readAlignment!
+  const compare = comparesWith('both')
+  compare.mockImplementation(async (video, at, signal) => ({
+    ...(await read(video, at, signal))!,
+    edition: '',
+  }))
   readsComparisons(connection)
   const turns = (type: string) =>
     act(async () => {
@@ -2156,7 +2205,8 @@ it.each([
     expect(session.file()).toBe('a')
     expect(film.at - began).toBeCloseTo(500, 0)
     expect(film.end - film.at).toBeGreaterThan(alone - 15)
-    expect(session.beside()).toBeUndefined()
+    expect(session.beside()).toBe('c')
+    expect(session.candidate()!.video.preload).toBe('metadata')
   },
 )
 
@@ -2216,7 +2266,17 @@ type Scenario = {
   /** She pauses for ten seconds, or goes half a minute ahead. */
   pauses?: number
   jumps?: number
+  /** How far she goes, when it is not half a minute. */
+  leaps?: number
+  /** The film arrives now slow and now fast, each for so many seconds. */
+  swings?: Swing
+  /** Nothing proves the scene before then. */
+  proves?: number
 }
+type Swing = readonly [
+  slow: readonly [seconds: number, rate: number],
+  fast: readonly [seconds: number, rate: number],
+]
 
 function randomly(seed: number) {
   let state = seed
@@ -2248,6 +2308,23 @@ function disturbed(seed: number) {
   }
 }
 
+/** What the first two hundred do not have. */
+function troubled(seed: number, stops: number) {
+  const one = randomly(seed * 15_485_863 + 5)
+  const times = Array.from({ length: 27 }, (_, i) => 10 + 5 * i)
+  const slow = [one([10, 15, 20, 60]), one([0.4, 0.5, 0.7])] as const
+  const fast = [slow[0], one([1.3, 1.5, 1.6])] as const
+  const jumps = one([undefined, undefined, one(times)])
+  const stopped = Number.isFinite(stops) ? stops + one([5, 15, 30]) : undefined
+  return {
+    swings: one([undefined, [slow, fast]] as const),
+    proves: one([undefined, undefined, 20, 40, 80]),
+    jumps,
+    leaps: one([30, 300, 1800, -30]),
+    pauses: one([undefined, undefined, stopped]),
+  }
+}
+
 function scenario(seed: number): Scenario {
   const one = randomly(seed * 7919 + 6251)
   const times = Array.from({ length: 27 }, (_, i) => 10 + 5 * i)
@@ -2261,7 +2338,7 @@ function scenario(seed: number): Scenario {
       fate: how && { how, at: one(times) },
     }
   })
-  return {
+  const given = {
     seed,
     speed: one([1, 1, 1.5]),
     held: one([8, 12, 20, 30]),
@@ -2273,6 +2350,14 @@ function scenario(seed: number): Scenario {
     copies,
     ...disturbed(seed),
   }
+  return seed > 200 ? { ...given, ...troubled(seed, given.stops) } : given
+}
+
+/** How fast the film of a scenario arrives, next to how fast it plays. */
+function arrives({ rate, later, swings }: Scenario, now: number) {
+  if (!swings) return now >= later.at ? later.rate : rate
+  const [slow, fast] = swings
+  return now % (slow[0] + fast[0]) < slow[0] ? slow[1] : fast[1]
 }
 
 /** Plays a scenario for three minutes. */
@@ -2297,6 +2382,7 @@ async function plan(given: Scenario) {
   vi.spyOn(props, 'readAlignment').mockImplementation(
     async (video, at, signal) => {
       const film = !video.muted
+      if (now < (given.proves ?? 0)) return null
       const evidence = (await read(video, at, signal))!
       if (film) return refusal === 'film unread' ? null : evidence
       const wrong = copyOf(video.dataset.letter)?.wrong
@@ -2326,6 +2412,7 @@ async function plan(given: Scenario) {
   }
   const reels = new Map<string, Reel>()
   const started = new Set<HTMLVideoElement>()
+  let opened = 0
   const session = await playing(
     given.rate * speed,
     given.held * speed,
@@ -2336,6 +2423,7 @@ async function plan(given: Scenario) {
       reel.video.dataset.letter = letter
       plays(reel, speed)
       reels.set(letter, reel)
+      if (letter !== 'a') opened++
       // One beside the film stands until it is compared.
       const { video } = reel
       const begin = video.play.bind(video)
@@ -2371,7 +2459,7 @@ async function plan(given: Scenario) {
         if (source) void player().play(source.next, true, 'stalled')
       },
       () => player().rescueVideo(player().source?.fileId),
-      () => player().cancelRescue(),
+      () => player().holdRescue(),
     )
   let watched = film
   let unwatch = watchesOver(film)
@@ -2388,10 +2476,7 @@ async function plan(given: Scenario) {
   const lost: Record<string, number> = {}
   for (let look = 0; look < 360; look++) {
     now = look / 2
-    film.rate =
-      now >= given.stops
-        ? 0
-        : (now >= given.later.at ? given.later.rate : given.rate) * speed
+    film.rate = now >= given.stops ? 0 : arrives(given, now) * speed
     const beside = session.candidate()
     const letter = session.beside()
     const fate = copyOf(letter)?.fate
@@ -2419,7 +2504,7 @@ async function plan(given: Scenario) {
       })
     if (now === given.jumps)
       await act(async () => {
-        video.currentTime = before.at + 30
+        video.currentTime = Math.max(0, before.at + (given.leaps ?? 30))
         player().seeking(video)
       })
     if (now === (given.pauses ?? NaN) + 10)
@@ -2460,94 +2545,165 @@ async function plan(given: Scenario) {
   const steps = slowSteps()
   // One that stands for so long says so.
   const told = Boolean(session.player().failure) || dryFor < 60
+  const cost = {
+    opened,
+    links: expected().length,
+    beside: Math.round(session.speculative() / speed),
+  }
   unwatch()
   session.unmount()
   vi.stubGlobal('fetch', server)
-  return { stood, changes, unproved, heard, taken, lost, steps, told }
+  return { stood, changes, unproved, heard, taken, lost, steps, told, cost }
 }
 
 /** What the site did in each scenario before it compared anything, measured
  * with the sources of fcf2ab627: for how many seconds the film stood, where it
  * did, and how many times its file changed. */
 const STOOD_BEFORE = new Map(
-  `6:38.5 7:115.7 8:81 9:15.8 10:47 12:3.5 13:52.5 14:15 15:15.3
-18:119.5 19:105 20:159.5 21:116.7 22:117.5 23:3.2 25:28.5 26:128.7
-27:15.3 28:45 29:15 31:127.5 35:21.5 36:137 37:20 38:1.8 39:3 41:2.5
-43:17.5 46:0.2 47:4.3 48:80 49:92.5 51:66.3 52:15.8 53:1.8 56:153
-58:23 59:23.5 61:102.5 62:25.5 64:154 65:15 66:22.5 67:1.5 68:75
-70:23 71:112.5 73:2.2 74:15.5 75:65 77:142 79:15.3 80:96 82:85.3
-83:18 84:88 86:15 87:70 88:122.5 90:16.5 93:15 94:73.5 95:1.7
-96:106.3 97:104.5 98:120 100:42.5 102:15.5 103:18 104:83 107:36
-108:27 109:19.2 112:8 113:104 115:77.5 116:52.5 118:84.5 119:37.3
-120:20 122:83.8 123:18 124:1 126:15 127:0.3 128:22.5 129:43 130:16.5
-131:2.5 132:18.5 133:23.5 134:8.5 136:18 137:43.5 138:31 139:18.5
-140:1 143:160.5 144:104 145:114.5 147:15.5 148:135 149:78.8 150:15.5
-151:68 152:142.5 154:93.5 155:18 156:16.5 157:77.2 158:4.5 159:120.5
-160:23 163:119.5 164:25.5 165:93.5 166:20 169:20.5 170:0.5 172:18.5
-173:18 176:52.5 178:108 182:1 183:15.3 184:2.3 186:145.5 188:15.8
-189:71.8 190:25.5 191:15.5 192:2.5 194:144.3 195:15.5 197:132`
+  `6:38.5 7:115.7 8:81 9:15.8 10:47 12:3.5 13:52.5 14:15 15:15.3 18:119.5
+19:105 20:159.5 21:116.7 22:117.5 23:3.3 25:28.5 26:128.7 27:15.3 28:45
+29:15 31:127.5 35:21.5 36:137 37:20 38:1.8 39:3 41:2.5 43:17.5 46:0.3
+47:4.3 48:80 49:92.5 51:66.3 52:15.8 53:1.8 56:153 58:23 59:23.5 61:102.5
+62:25.5 64:154 65:15 66:22.5 67:1.5 68:75 70:23 71:112.5 73:2.3 74:15.5
+75:65 77:142 79:15.3 80:96 82:85.3 83:18 84:88 86:15 87:70 88:122.5
+90:16.5 93:15 94:73.5 95:1.7 96:106.3 97:104.5 98:120 100:42.5 102:15.5
+103:18 104:83 107:36 108:27 109:19.3 112:8 113:104 115:77.5 116:52.5
+118:84.5 119:37.3 120:20 122:83.8 123:18 124:1 126:15 127:0.3 128:22.5
+129:43 130:16.5 131:2.5 132:18.5 133:23.5 134:8.5 136:18 137:43.5 138:31
+139:18.5 140:1 143:160.5 144:104 145:114.5 147:15.5 148:135 149:78.8
+150:15.5 151:68 152:142.5 154:93.5 155:18 156:16.5 157:77.2 158:4.5
+159:120.5 160:23 163:119.5 164:25.5 165:93.5 166:20 169:20.5 170:0.5
+172:18.5 173:18 176:52.5 178:108 182:1 183:15.3 184:2.3 186:145.5 188:15.8
+189:71.8 190:25.5 191:15.5 192:2.5 194:144.3 195:15.5 197:132 202:115
+203:77 204:36 205:6.5 209:3.5 210:53 214:17 216:15.5 218:32 219:130
+222:97.5 226:148.2 227:88 229:57.5 230:60 231:147 232:1 235:39.5 237:83
+238:19 240:3 241:23 242:30.8 246:18.3 247:76 248:33 250:3.5 251:15.5
+254:77.5 255:25.5 256:141 257:0.1 258:135.8 259:77 260:74 261:158.5
+262:23.5 264:15 268:20 269:23.5 271:15.5 272:0.5 273:87 274:55 277:116
+279:18 282:14.8 283:3.5 284:102.5 285:106.5 286:18 287:18 288:30 289:23
+291:16.5 292:31 293:48.5 296:39.5 299:1.8 301:66.3 302:103 303:1.5
+304:11.5 305:15 306:17 307:15.5 308:15.5 310:58 313:20.5 314:15.5 315:45.5
+317:4.3 318:93 319:141 320:31 322:47 328:21 329:96.5 330:22 332:120.5
+334:15.5 335:115 336:45 338:18.5 339:139.5 340:1 341:101.5 344:15.5
+346:34.5 347:3.5 348:15 352:15.5 354:104 356:44 357:36 358:34 359:2
+360:1.3 361:129.5 363:119 364:91.5 365:15.5 366:34.5 367:15.3 370:33
+372:137.5 373:108 374:85 377:137.5 378:15 380:135 382:23.3 383:15 384:23.8
+385:15.5 386:37 388:31 389:28.5 391:18 392:116.5 393:24.5 394:16.7 395:15
+396:109.5 399:137 400:16.5 403:18 404:0.3 405:35.5 407:0.7 408:6.5
+409:125.5 410:25.2 412:19 415:15.5 418:74 419:2.5 420:134 421:23.5
+422:121.5 426:130 427:69.5 429:146 430:2.5 433:92 434:35 436:36 437:29.5
+439:18.5 440:117.5 442:20.3 443:159.5 444:73.5 447:15.5 448:88.5 449:2
+450:31.5 451:25.5 452:23.5 455:23.3 456:126 458:36.5 459:95 461:49.5
+462:18 466:152.5 468:15 469:146 473:41 474:68.5 475:0.1 476:6.2 477:15.3
+478:18 480:40.8 482:20 484:15.5 486:18 488:18 489:6 490:106.5 491:3 492:23
+493:122.5 497:16.5 498:52.5 499:124.5 500:153.8 502:15.5 503:10.8 505:20
+506:15 507:74 509:56 510:108 511:20.5 513:36 516:24.2 519:94 520:79.5
+526:100.3 527:34 528:125.8 529:15.5 530:149.5 533:20.5 534:124.5 536:1
+537:119 538:85.5 539:2 540:8 541:23.3 542:73.7 543:1.3 544:122.5 545:15.5
+546:25 548:23.5 549:25 551:0.5 553:23 555:15.5 556:62 557:70.5 560:125.7
+561:101.5 563:71 564:132.5 565:58 567:9.3 569:15.2 572:4.5 573:18.5 574:27
+575:88 576:23.3 577:94 578:17.5 579:124 581:1 583:136.5 586:141 587:140
+588:92.5 591:167 593:22 594:25.5 595:118 596:29.5 598:58.5 599:23.2`
     .split(/\s+/)
     .map((each) => each.split(':').map(Number) as [number, number]),
 )
 const CHANGES_BEFORE =
-  '11111100111111111100001100101101111011011101111001' +
-  '01111011110110111011011001011010100100111110100011' +
-  '11101110111101011001101111111111111110101100011001' +
-  '00101001011101011111111110101111101011011110110111'
+  '111111001111111111000011001011011110110111011110010111101111' +
+  '011011101101100101101010010011111010001111101110111101011001' +
+  '101111111111111110101100011001001010010111010111111111101011' +
+  '111010110111101101110000001110111111100110111001000111110011' +
+  '011111011111101010000111111111110011011111100111111201111111' +
+  '001111111011111110011011111100101100110101111011111110100111' +
+  '010011111010001101101111101011101110110111111111011101111010' +
+  '101110010011011111101100111010111110100101111011011110111011' +
+  '111111110001010100000101110100111111110011111000101110110010' +
+  '101010111111111001100100010011111101010101011000110111011011'
 /** Seconds to know that the film stopped for real: two looks. */
 const CONFIRMS = 1
+/** What those sessions cost: the copies opened, the links asked for, and the
+ * seconds of film read beside. */
+const COST_BEFORE = [
+  { first: 1, last: 300, opened: 409, links: 724, beside: 2013 },
+  { first: 301, last: 600, opened: 418, links: 761, beside: 1864 },
+]
 /** Where it stands longer than it did, each with what it costs. A session that
- * joins or leaves this list fails the test. */
+ * joins or leaves this list fails the test. Without a proof the film stays, and
+ * the copy that it took before is lost while it waits. */
 const STANDS_LONGER = [
-  // She jumps past what had arrived ten seconds after the film stopped
-  // arriving: the copy that waited goes with what she does.
-  '3: 0 s, now 25.5 s, with a valid copy',
   '60: 0 s, now 15.0 s, no valid copy left',
-  // The copy that waits dies a second and a half before the film runs out, and
-  // the link of the next one takes three.
   '99: 0 s, now 2.2 s, with a valid copy',
-  // She pauses half a minute after the film stopped arriving.
-  '114: 0 s, now 20.0 s, with a valid copy',
-  '125: 0 s, now 19.0 s, no valid copy left',
+  '125: 0 s, now 18.8 s, no valid copy left',
   '200: 0 s, now 17.0 s, no valid copy left',
+  '213: 0 s, now 15.5 s, no valid copy left',
+  '224: 0 s, now 28.0 s, no valid copy left',
+  '263: 0 s, now 22.0 s, no valid copy left',
+  '265: 0 s, now 15.0 s, no valid copy left',
+  '326: 0 s, now 23.5 s, no valid copy left',
+  '342: 0 s, now 15.3 s, no valid copy left',
+  '457: 0 s, now 68.5 s, no valid copy left',
+  '471: 0 s, now 24.0 s, no valid copy left',
+  '472: 0 s, now 1.4 s, with a valid copy',
+  '483: 0 s, now 15.5 s, no valid copy left',
+  '494: 0 s, now 54.0 s, no valid copy left',
+  '512: 0 s, now 16.5 s, no valid copy left',
+  '514: 0 s, now 27.5 s, no valid copy left',
+  '515: 0 s, now 25.7 s, no valid copy left',
+  '531: 0 s, now 14.5 s, with a valid copy',
+  '562: 0 s, now 77.0 s, no valid copy left',
+  '582: 0 s, now 2.5 s, no valid copy left',
 ]
 
-it('in any session a slow film stands no longer than before it was compared (#6251)', async () => {
-  const wrong: string[] = []
-  const longer: string[] = []
-  for (let seed = 1; seed <= CHANGES_BEFORE.length; seed++) {
-    const given = scenario(seed)
-    const now = await plan(given)
-    const says = (what: string) =>
-      wrong.push(`${seed} ${what}: ${JSON.stringify({ given, now })}`)
-    const before = STOOD_BEFORE.get(seed) ?? 0
-    // Whether one is left that the ordinary recovery accepts.
-    const left = given.copies.some(
-      ({ wrong, rate, height }, i) =>
-        !wrong &&
-        rate >= 1 &&
-        now.lost[LETTERS[i]!] === undefined &&
-        (!given.fixed || height === 1080),
-    )
-    if (now.stood > before + CONFIRMS)
-      longer.push(
-        `${seed}: ${before} s, now ${now.stood.toFixed(1)} s, ${left ? 'with a valid copy' : 'no valid copy left'}`,
+it.each(COST_BEFORE)(
+  'in any session from $first to $last a slow film stands no longer than before it was compared, and reads little more (#6251)',
+  async ({ first, last, ...before }) => {
+    const cost = { opened: 0, links: 0, beside: 0 }
+    const wrong: string[] = []
+    const longer: string[] = []
+    for (let seed = first; seed <= last; seed++) {
+      const given = scenario(seed)
+      const now = await plan(given)
+      const says = (what: string) =>
+        wrong.push(`${seed} ${what}: ${JSON.stringify({ given, now })}`)
+      cost.opened += now.cost.opened
+      cost.links += now.cost.links
+      cost.beside += now.cost.beside
+      const stoodBefore = STOOD_BEFORE.get(seed) ?? 0
+      // Whether one is left that the ordinary recovery accepts.
+      const left = given.copies.some(
+        ({ wrong, rate, height }, i) =>
+          !wrong &&
+          rate >= 1 &&
+          now.lost[LETTERS[i]!] === undefined &&
+          (!given.fixed || height === 1080),
       )
-    if (!now.told) says('has no way out')
-    if (now.unproved.length) says('changed with no proof')
-    if (now.heard.length) says('two are heard')
-    if (now.changes > Number(CHANGES_BEFORE[seed - 1]) + 2) says('swings')
-    for (const letter of now.taken) {
-      const copy = given.copies[LETTERS.indexOf(letter)]
-      // None for the file that the film began in.
-      if (!copy && letter !== 'a') says('is over the ceiling')
-      if (copy?.wrong) says('takes the wrong one')
-      if (copy && given.fixed && copy.height !== 1080) says('leaves her pick')
+      if (now.stood > stoodBefore + CONFIRMS)
+        longer.push(
+          `${seed}: ${stoodBefore} s, now ${now.stood.toFixed(1)} s, ${left ? 'with a valid copy' : 'no valid copy left'}`,
+        )
+      if (!now.told) says('has no way out')
+      if (now.unproved.length) says('changed with no proof')
+      if (now.heard.length) says('two are heard')
+      if (now.changes > Number(CHANGES_BEFORE[seed - 1]) + 2) says('swings')
+      for (const letter of now.taken) {
+        const copy = given.copies[LETTERS.indexOf(letter)]
+        // None for the file that the film began in.
+        if (!copy && letter !== 'a') says('is over the ceiling')
+        if (copy?.wrong) says('takes the wrong one')
+        if (copy && given.fixed && copy.height !== 1080) says('leaves her pick')
+      }
     }
-  }
-  expect(wrong).toEqual([])
-  expect(longer).toEqual(STANDS_LONGER)
-}, 60_000)
+    expect(wrong).toEqual([])
+    const listed = STANDS_LONGER.filter((each) => {
+      const seed = Number.parseInt(each, 10)
+      return seed >= first && seed <= last
+    })
+    expect(longer).toEqual(listed)
+    expect(cost.opened).toBeLessThanOrEqual(before.opened * 1.15)
+    expect(cost.links).toBeLessThanOrEqual(before.links * 1.06)
+    expect(cost.beside).toBeLessThanOrEqual(before.beside * 1.6)
+  },
+  60_000,
+)
 
 it('keeps the copy of a descent as Wi-Fi goes and returns', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
@@ -3038,7 +3194,7 @@ it('an upgrade passes over a missing edition', async () => {
     async (video, at, signal) => {
       if (first && video.muted) {
         first = false
-        return null
+        return { ...(await read(video, at, signal))!, edition: '' }
       }
       return read(video, at, signal)
     },
@@ -3091,7 +3247,7 @@ it.each([
   'missing candidate',
   'late read',
 ])(
-  'allows another descent after recovery when alignment was inconclusive with %s',
+  'keeps the copy through a recovery when alignment was inconclusive with %s',
   async (reason) => {
     vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
     files = [file(1, 'a', 1080), file(2, 'b', 720)]
@@ -3130,7 +3286,7 @@ it.each([
     session.reel().rate = 0.5
     for (let i = 0; i < 80 && session.file() === 'a'; i++)
       await session.runs(0.5)
-    expect(expected()).toEqual(['b', 'b'])
+    expect(expected()).toEqual(['b'])
     expect(session.file()).toBe('b')
   },
 )
@@ -4905,4 +5061,199 @@ it('sends a sustained reader rate once for the actual converter attempt', async 
       deliveryRate: 710000,
     },
   ])
+})
+
+/** What a network that swings costs: how many copies were opened, how many
+ * links were asked for, and how many seconds of film were read beside. */
+async function swings(
+  [slow, fast]: Swing,
+  copies: number,
+  seconds = 900,
+  connection: object = { type: 'wifi' },
+) {
+  comparesWith('none')
+  readsComparisons(connection)
+  files = [
+    file(1, 'a', 1080),
+    ...['c', 'd', 'e']
+      .slice(0, copies)
+      .map((letter, i) => file(i + 2, letter, 720)),
+  ]
+  const opened: Reel[] = []
+  const session = await playing(
+    slow[1],
+    20,
+    false,
+    undefined,
+    (reel, letter) => {
+      addressed(reel, letter)
+      if (letter !== 'a') opened.push(reel)
+    },
+  )
+  let stood = 0
+  for (let now = 0; now < seconds; now += 0.5) {
+    const film = session.reel()
+    if (session.file() === 'a')
+      film.rate = now % (slow[0] + fast[0]) < slow[0] ? slow[1] : fast[1]
+    const { at } = film
+    await session.runs(0.5)
+    if (session.reel() === film) stood += 0.5 - (film.at - at)
+  }
+  return {
+    opened: opened.length,
+    links: expected().length,
+    read: session.speculative(),
+    stood,
+  }
+}
+
+const SWINGS = [
+  [
+    [15, 0.4],
+    [15, 1.6],
+  ],
+  [
+    [20, 0.5],
+    [20, 1.5],
+  ],
+  [
+    [60, 0.7],
+    [60, 1.3],
+  ],
+] as const
+
+it.each(
+  SWINGS.flatMap((swing) =>
+    [1, 3].flatMap((copies) =>
+      [{ type: 'wifi' }, { type: 'cellular' }].map(
+        (connection) => [...swing, copies, connection] as const,
+      ),
+    ),
+  ),
+)(
+  'a network that swings between %j and %j opens a copy once, with %i copies on %j (#6251)',
+  async (slow, fast, copies, connection) => {
+    const cost = await swings([slow, fast], copies, 900, connection)
+    expect(cost.opened).toBe(1)
+    expect(cost.links).toBeLessThanOrEqual(2)
+    expect(cost.read).toBeLessThanOrEqual(slow[0] === 60 ? 90 : 20)
+    expect(cost.stood).toBeLessThanOrEqual(1)
+  },
+)
+
+it.each([
+  ['she jumps half a minute ahead', 30, 0.5, false],
+  ['she jumps half a minute ahead once it stopped', 30, 0, false],
+  ['she jumps ten minutes ahead once it stopped', 600, 0, false],
+  ['she jumps back once it stopped', -35, 0, false],
+  ['she pauses once it stopped', 0, 0, true],
+] as const)(
+  'the ready copy is kept, and plays where the film is, as %s (#6251)',
+  async (_, jumps, rate, pauses) => {
+    comparesWith('none')
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    const session = await playing(0.5, 20, false, undefined, addressed)
+    await session.runs(25)
+    const copy = session.candidate()!
+    const film = session.reel()
+    film.rate = rate
+    await session.runs(5)
+    if (pauses) {
+      await act(async () => {
+        film.paused = true
+        session.player().save(film.video)
+        session.player().holdRescue()
+      })
+      await session.runs(10)
+      film.paused = false
+    } else
+      await act(async () => {
+        film.video.currentTime = film.at + jumps
+        session.player().holdRescue()
+        session.player().seeking(film.video)
+      })
+    const { stood } = await untilItGivesWay(session)
+    expect(session.reel()).toBe(copy)
+    expect(Math.abs(copy.at - film.at)).toBeLessThanOrEqual(3)
+    expect(stood).toBeLessThanOrEqual(2)
+    expect(expected()).toEqual(['c'])
+  },
+)
+
+it('a copy that brings nothing where she jumped gives its turn to the next (#6251)', async () => {
+  comparesWith('none')
+  files = [file(1, 'a', 1080), file(2, 'c', 720), file(3, 'd', 720)]
+  const session = await playing(0.5, 20, false, undefined, addressed)
+  await session.runs(25)
+  const copy = session.candidate()!
+  const film = session.reel()
+  film.rate = copy.rate = 0
+  await act(async () => {
+    film.video.currentTime = film.at + 600
+    session.player().holdRescue()
+    session.player().seeking(film.video)
+  })
+  const { stood } = await untilItGivesWay(session)
+  expect(session.file()).toBe('d')
+  expect(stood).toBeLessThanOrEqual(8)
+})
+
+it.each([0.9, 0.95])(
+  'a long descent at %d times the speed reads little beside (#6251)',
+  async (rate) => {
+    comparesWith('none')
+    files = [file(1, 'a', 1080), file(2, 'c', 720)]
+    const session = await playing(
+      rate,
+      rate === 0.95 ? 4.5 : 8,
+      false,
+      undefined,
+      addressed,
+    )
+    const { stood } = await untilItGivesWay(session)
+    expect(session.file()).toBe('c')
+    expect(stood).toBeLessThanOrEqual(1)
+    expect(session.speculative()).toBeLessThanOrEqual(40)
+  },
+)
+
+it('on a network she pays for a play opens the same file twice at most (#6251)', () => {
+  const connection = { type: 'cellular' }
+  readsComparisons(connection)
+  const files = new SlowFiles()
+  files.opens('b')
+  expect(files.mayOpen('b')).toBe(true)
+  files.opens('b')
+  expect(files.mayOpen('b')).toBe(false)
+  expect(files.mayOpen('c')).toBe(true)
+  connection.type = 'wifi'
+  expect(files.mayOpen('b')).toBe(true)
+})
+
+it('each search that ends with nothing waits longer, but not for a film about to run out (#6251)', () => {
+  const files = new SlowFiles()
+  const film = { at: 0, held: 60_000, speed: 1 }
+  const waits = Array.from({ length: 9 }, () => {
+    files.searched(0)
+    let until = 0
+    while (files.waits(until, film)) until += 1000
+    return until / 1000
+  })
+  expect(waits).toEqual([16, 32, 64, 128, 256, 512, 1024, 1800, 1800])
+  expect(files.waits(1000, { ...film, held: 0 })).toBe(false)
+})
+
+it('a film well again goes up though a copy was kept for its stop (#6251)', async () => {
+  const compare = comparesWith('none')
+  files = [file(1, 'a', 720), file(2, 'c', 720), file(3, 'b', 1080)]
+  const session = await playing(0.5, 20, false, undefined, addressed)
+  await session.runs(20)
+  expect(session.beside()).toBe('c')
+  compare.mockRestore()
+  comparesWith('both')
+  session.reel().rate = 3
+  for (let i = 0; i < 400 && session.file() !== 'b'; i++)
+    await session.runs(0.5)
+  expect(session.file()).toBe('b')
+  expect(expected()).toEqual(['c', 'b'])
 })

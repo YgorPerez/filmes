@@ -276,6 +276,11 @@ export class FilmTime {
       this.rate = Math.max(whole, this.pace.rate(now, WINDOW_MS / 2)!)
   }
 
+  /** What was seen says nothing of how it arrives now. */
+  again() {
+    this.pace.clear()
+  }
+
   /** It stopped while others were tried: the quality below has its turn. One
    * that stood from the start still has a first try at its own. */
   get stopped() {

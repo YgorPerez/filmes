@@ -4689,6 +4689,15 @@ function useSource(
   }
   function cancelRescue() {
     dropSlow()
+    stopRescue()
+  }
+  /** She paused or jumped: what is on its way is looked for anew, and a file that
+   * is ready stays. */
+  function holdRescue() {
+    if (!slowChange.current?.change.holds) dropSlow()
+    stopRescue()
+  }
+  function stopRescue() {
     if (!rescue.current) return
     rescue.current.cancel()
     rescue.current = undefined
@@ -5268,15 +5277,25 @@ function useSource(
   function followSlow(
     now: number,
     film: FilmLook,
-    { goes, reads, stands }: { goes: boolean; reads: boolean; stands: boolean },
+    {
+      goes,
+      reads,
+      stands,
+      paused,
+    }: { goes: boolean; reads: boolean; stands: boolean; paused: boolean },
   ) {
     if (isNotTheFilm(film)) return
     const { current } = slowChange
     if (current) {
-      slow.current.watch.again()
-      // She paused, jumped or turned to another voice: it is looked at anew.
-      if (!goes || current.voice !== spokenNow()) return dropSlow()
-      return current.change.look(now, film, stands)
+      // She paused, jumped or turned to another voice: it is looked at anew. A
+      // file that is ready stays, but for another voice.
+      if (current.voice !== spokenNow()) return dropSlow()
+      const { change } = current
+      if (!goes && !change.holds) return dropSlow()
+      change.look(now, film, stands && !paused, paused)
+      // With the film well again, only a better file takes the place of the
+      // ready one.
+      if (!change.parked) return slow.current.watch.again()
     }
     // An upgrade that could not be proved has another chance once the network
     // that allows none is left.
@@ -5301,7 +5320,11 @@ function useSource(
         now,
         film,
         counts,
-        measuring || !source || !slow.current.mayLeave(source),
+        measuring ||
+          !source ||
+          Boolean(current) ||
+          !slow.current.mayLeave(source) ||
+          slow.current.waits(now, film),
       )
     )
       return leaveSlow(source!, now)
@@ -5332,7 +5355,9 @@ function useSource(
         speaks(file.audio, voice),
       ),
     )
-    if (restore) leaveSlow(source!, now, restore)
+    if (!restore) return
+    dropSlow()
+    leaveSlow(source!, now, restore)
   }
   /** What the network brings, by a film that the browser reads by itself from
    * the debrid, with nothing else on its way (#5448). */
@@ -5348,7 +5373,7 @@ function useSource(
       !beside.current &&
       !rescue.current &&
       converting !== source.fileId &&
-      !slowChange.current &&
+      (!slowChange.current || slowChange.current.change.parked) &&
       !pending &&
       !failure
     measure(() => {
@@ -5469,6 +5494,7 @@ function useSource(
           (restore === 'higher' ||
             (restore ? d.resolution === restore : !slow.current.passes(d))) &&
           (!restore || slow.current.mayProve(from.fileId, d.fileId)) &&
+          slow.current.mayOpen(d.fileId) &&
           !aside.has(d.fileId) &&
           accepts(d, turn),
       )
@@ -5505,6 +5531,7 @@ function useSource(
           return link.found
         },
         open(file, signal, placed) {
+          slow.current.opens(file.fileId!)
           // One that lost its turn reads no more while the next one's link comes.
           signal.addEventListener('abort', () => {
             if (slowChange.current !== mine) return
@@ -5642,6 +5669,7 @@ function useSource(
         },
         interrupted(reason) {
           slow.current.watch.again(reason === 'alignment')
+          slow.current.searched(performance.now())
           dropSlow()
         },
         over() {
@@ -9124,6 +9152,7 @@ function useSource(
     opensAtLast,
     rescueVideo,
     cancelRescue,
+    holdRescue,
     followSlow,
     measureNetwork,
     receiving: async () => (source ? engine.receiving(source) : 0),
@@ -11108,6 +11137,7 @@ export function usePlayer(
       goes,
       reads: reads && video.buffered.length > 0,
       stands,
+      paused,
     })
   })
   useEffect(() => {
@@ -11464,7 +11494,7 @@ export function usePlayer(
       if ((openingPlay || controls.awaiting) && video.paused) life.intend(false)
       return
     }
-    if (video.paused) controls.cancelRescue()
+    if (video.paused) controls.holdRescue()
     life.intend(!video.paused)
     rememberPosition(video)
     save(video)
@@ -11656,7 +11686,7 @@ export function usePlayer(
   })
   const speed = useEffectEvent(receiving)
   const probe = useEffectEvent(controls.rescueVideo)
-  const cancel = useEffectEvent(controls.cancelRescue)
+  const cancel = useEffectEvent(controls.holdRescue)
   useEffect(() => {
     if (!video) return
     const watch = () =>
@@ -12397,7 +12427,7 @@ export function usePlayer(
       if (rejectLength(video, true)) return
       if (episodeLength(video, props.episode?.runtime, true) === 'pending')
         return
-      if (!video.paused) controls.cancelRescue()
+      controls.cancelRescue()
       controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)
@@ -12409,7 +12439,7 @@ export function usePlayer(
     seeking(video: HTMLVideoElement) {
       if (!ownsVideo(video) || !isOpen(video)) return
       if (!sent.current) {
-        controls.cancelRescue()
+        controls.holdRescue()
         lastJump.current = { title, at: performance.now() }
       }
       sent.current = false
