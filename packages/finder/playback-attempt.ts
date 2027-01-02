@@ -23,6 +23,9 @@ type Attempt<C, T, F> = {
   next: (
     stop: AbortController,
   ) => readonly C[] | undefined | Promise<readonly C[] | null | undefined>
+  /** What opens beside a film that needs no conversion and says nothing, as
+   * `next`. None where no other file may open there. */
+  silent?: Attempt<C, T, F>['next']
   key: (file: C) => string | number
   prepare: (file: C, signal: AbortSignal) => Promise<T | undefined>
   rejected: (file: C, error: unknown) => boolean
@@ -33,6 +36,10 @@ type Attempt<C, T, F> = {
   won: (value: T, failure?: F) => void
   playing: () => void
 }
+
+/** Whether `height` is enough for a play, and no 4K that it did not need. */
+export const isEnough = (height: number | undefined, needed: number) =>
+  !!height && height >= needed && (height < 2160 || needed >= 2160)
 
 export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   const stop = new AbortController()
@@ -47,6 +54,9 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   let remaining = episode ? Infinity : PROBE_LIMIT
   let held: { file: C; value: T } | undefined
   let openedAt = -Infinity
+  let converts = false
+  /** The film was given up as silent, and only `silent` opens beside it. */
+  let quiet = false
 
   function promote(value: T) {
     clearTimeout(timer)
@@ -115,7 +125,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
 
   async function next() {
     if (queue.length) return queue.shift()
-    const batch = await adapter.next(stop)
+    const batch = await (quiet ? adapter.silent! : adapter.next)(stop)
     if (!batch) return batch
     for (const file of batch) {
       const key = adapter.key(file)
@@ -127,8 +137,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     // One at a time: a 4K would hold up a 1080p that starts sooner.
     if (episode && episode.elapsed() < SLOW_START_MS) {
       const placeOf = (file: C) => {
-        const height = episode.height(file) ?? 0
-        const isFirst = height >= episode.needed && height < 2160
+        const isFirst = isEnough(episode.height(file), episode.needed)
         return 2 * Number(episode.hers?.(file) ?? true) + Number(isFirst)
       }
       queue.sort((a, b) => placeOf(b) - placeOf(a))
@@ -166,6 +175,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     timer = setTimeout(
       () => {
         phase = 'waiting'
+        quiet = Boolean(adapter.silent)
         void available()
       },
       Math.max(0, delay),
@@ -173,10 +183,12 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   }
 
   if (episode) arm(EPISODE_IDLE_MS - episode.elapsed())
+  else if (adapter.silent) arm(EPISODE_IDLE_MS)
   let buffered = 0
   return {
     progress(end: number) {
-      if (!episode || phase !== 'opening' || !(end > buffered)) return
+      if (converts || !(episode || adapter.silent)) return
+      if (phase !== 'opening' || !(end > buffered)) return
       buffered = end
       arm(EPISODE_IDLE_MS)
     },
@@ -190,9 +202,15 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
       if (episode) return
       if (phase !== 'opening') return
       if (!on) {
+        if (!converts) return
         clearTimeout(timer)
         timer = undefined
       } else {
+        if (!converts) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        converts = true
         timer ??= setTimeout(() => {
           phase = 'waiting'
           void available()

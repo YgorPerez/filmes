@@ -159,6 +159,13 @@ export const mayOpenBeside = (
   enough: number,
 ) => !isMetered() || (!!height && height <= (first || enough))
 
+/** Whether another file may be opened beside a silent one. A device that says
+ * it has little memory is taken for one with a single decoder, and data saving
+ * asks for less. One that says neither counts as able: episodes do the same. */
+export const holdsTwo = () =>
+  connected()?.saveData !== true &&
+  ((navigator as { deviceMemory?: number }).deviceMemory ?? 4) >= 4
+
 /** Seconds of film the page holds ahead of what plays, where it is the page
  * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and
  * fewer on mobile data. A computer that does not say counts as on a cable, a

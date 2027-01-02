@@ -1028,7 +1028,12 @@ test.each(['no_source', 'file_restricted', 'preparing'])(
   },
 )
 
-function browserStage(delay: number, episode = false, alternative = 'direct') {
+function browserStage(
+  delay: number,
+  episode = false,
+  alternative = 'direct',
+  silent = true,
+) {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
   const { video, frame } = controlledVideo()
@@ -1037,7 +1042,7 @@ function browserStage(delay: number, episode = false, alternative = 'direct') {
   const timing = receiverTiming(
     video,
     document.createElement('span'),
-    receiverRequests(true, alternative, resolving, [], []),
+    receiverRequests(silent, alternative, resolving, [], []),
   )
   installProbe('direct', probes, (element) => {
     controlledVideo(delay, element)
@@ -1309,15 +1314,73 @@ test('a 4K that opened on the TV has one second to move before the ready 1080p',
   await stage.close()
 })
 
-test.each(['rises', 'rises-unknown'])(
-  'on mobile data the TV opens no 4K beside a silent file: %s',
-  async (alternative) => {
+/** A film whose 4K the browser opens by itself, and says nothing. */
+function silentFilm(alternative = 'uhd') {
+  const browser = browserStage(60, false, alternative, false)
+  browser.video.load = () => {}
+  return browser
+}
+
+test('a film on the TV plays the 1080p beside a 4K that says nothing, at its place', async () => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm()
+  await advance(3000)
+  expect(screen.firstChild).toBe(video)
+  await advance(500)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(probes[0]!.currentTime).toBe(60)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  video.dispatchEvent(new Event('canplay'))
+  await advance(10_000)
+  expect(screen.firstChild).toBe(probes[0])
+  expect([video, ...probes].filter((each) => !each.paused)).toEqual(probes)
+  expect(resolving).toHaveLength(2)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on the TV passes over a dub for the 1080p in the voice of the silent file', async () => {
+  const { stage, keys, video, screen, probes, resolving } = silentFilm(
+    'foreign-then-direct',
+  )
+  await advance(3800)
+  expect(resolving).toHaveLength(3)
+  expect(probes).toHaveLength(1)
+  expect(screen.firstChild).toBe(probes[0])
+  expect(video.paused).toBe(true)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test('a film on the TV whose 4K opens asks for nothing beside it', async () => {
+  const { stage, keys, video, screen, resolving } = browserStage(
+    60,
+    false,
+    'uhd',
+    false,
+  )
+  await advance(10_000)
+  expect(screen.firstChild).toBe(video)
+  expect(resolving).toHaveLength(1)
+  keys.to(undefined)
+  await stage.close()
+})
+
+test.each([
+  ['rises', true],
+  ['rises', false],
+  ['rises-unknown', true],
+  ['rises-unknown', false],
+])(
+  'on mobile data the TV opens no 4K beside a silent file: %s, episode %s',
+  async (alternative, episode) => {
     vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
     const { stage, keys, video, screen, probes } = browserStage(
       60,
-      true,
+      episode,
       alternative,
+      episode,
     )
+    video.load = () => {}
     await advance(7000)
     expect(probes).toHaveLength(0)
     expect(screen.firstChild).toBe(video)

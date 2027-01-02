@@ -29,7 +29,7 @@ import {
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
 import { startClock } from '@filmes/finder/start-intent'
-import { playbackAttempt } from '@filmes/finder/playback-attempt'
+import { isEnough, playbackAttempt } from '@filmes/finder/playback-attempt'
 import { neededHeight } from '@filmes/finder/start-rule'
 import {
   fallbackTiers,
@@ -1504,11 +1504,26 @@ export class Viewing {
     return races ? this._episodeTap : undefined
   }
 
+  /** Whether another copy may open beside a film that needs no conversion and
+   * says nothing. */
+  private _mayRaceSilence(first: Found) {
+    return Boolean(
+      this._title.episodeId === undefined &&
+      !first.film &&
+      first !== this._chosen &&
+      !first.detail.camera &&
+      this._player.promote &&
+      this._files!.beside &&
+      this._slow?.holdsTwo,
+    )
+  }
+
   private async _startFile(first: Found, position: number, mine: number) {
     const files = this._files!
     const asked = Date.now()
     let why: string | undefined
     const tap = this._raceSince(first)
+    const needed = neededHeight(this._held?.quality, this._tastes.maxResolution)
     const confirms = tap !== undefined && this._player.confirm
     let awaitingMotion = false
     const finished = () => {
@@ -1516,8 +1531,17 @@ export class Viewing {
       this._openingFailed = undefined
     }
     const winner = await new Promise<Found | undefined>((resolve) => {
+      const challenger = this._challenger(first, position)
       const attempt = playbackAttempt<Found, Prepared, string>({
-        ...this._challenger(first, position),
+        ...challenger,
+        silent: this._mayRaceSilence(first)
+          ? async (stop) => {
+              const files = await challenger.next(stop)
+              const file = files?.[0]
+              const isHigh = isEnough(file?.detail.resolution, needed)
+              return file && !isHigh ? null : files
+            }
+          : undefined,
         episode:
           tap === undefined
             ? undefined
@@ -1525,7 +1549,7 @@ export class Viewing {
                 elapsed: () => startClock() - tap,
                 foreground: first.detail.resolution,
                 height: (file) => file.detail.resolution,
-                needed: neededHeight(undefined, this._tastes.maxResolution),
+                needed,
               },
         won: ({ file, probe, began }) => {
           finished()

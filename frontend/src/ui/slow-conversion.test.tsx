@@ -1447,6 +1447,128 @@ it('with "Só estes", a ready 1080p in her second language does not wait for its
   expect(play.files()[0]).toBe(C)
 })
 
+const sharpFilm = { ...film, profile: episode.profile }
+
+it.each([
+  ['a debrid file', {}],
+  ['a direct link', { addons: ['nuvio'], selfSufficient: true }],
+])(
+  'a film plays the 1080p beside a 4K that shows nothing, with no conversion: %s',
+  async (_, kind) => {
+    files[0]!.resolution = 2160
+    files[1]!.resolution = 2160
+    Object.assign(files[2]!, kind)
+    const { files: shown, besideReady, firstReady } = await open(sharpFilm)
+    await pass(2999)
+    expect(resolved).toHaveLength(1)
+    await pass(1)
+    expect(shown()).toEqual([A, C])
+    await besideReady()
+    expect(shown()).toEqual([C, undefined])
+    await firstReady()
+    await pass(10_000)
+    expect(shown()).toEqual([C, undefined])
+    expect(resolved).toHaveLength(2)
+  },
+)
+
+it('a film whose 4K has its picture opens nothing beside it', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, firstReady } = await open(sharpFilm)
+  await pass(2000)
+  await firstReady()
+  await pass(10_000)
+  expect(shown()).toEqual([A, undefined])
+  expect(resolved).toHaveLength(1)
+})
+
+it('a film that only told its length is silent too', async () => {
+  files[0]!.resolution = 2160
+  const { video, files: shown } = await open(sharpFilm)
+  Object.defineProperty(video, 'readyState', { value: 1 })
+  await pass(3000)
+  expect(shown()).toEqual([A, B])
+})
+
+it('leaving a film cancels what opens beside its silent 4K', async () => {
+  files[0]!.resolution = 2160
+  holds.set(B!, new Promise(() => {}))
+  const requests = vi.spyOn(server, 'resolver')
+  const { unmount } = await open(sharpFilm)
+  await pass(3000)
+  const signal = requests.mock.calls.at(-1)![1]!.signal!
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+})
+
+it('a film with only lower files left opens none beside a silent 4K', async () => {
+  only720Beside()
+  await open(sharpFilm)
+  await pass(10_000)
+  expect(resolved).toHaveLength(1)
+})
+
+it.each([
+  ['little memory', { deviceMemory: 2 }],
+  ['data saving', { connection: { saveData: true } }],
+])('a film opens nothing beside a silent 4K with %s', async (_, device) => {
+  vi.stubGlobal('navigator', device)
+  files[0]!.resolution = 2160
+  await open(sharpFilm)
+  await pass(10_000)
+  expect(resolved).toHaveLength(1)
+})
+
+it('on mobile data a film opens nothing above the silent file', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+  files[1]!.resolution = 1440
+  const { files: shown } = await open(sharpFilm)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+})
+
+it('a film heard only in its original opens no dub beside a silent 4K', async () => {
+  files = [file(1, 'a', ['en']), file(2, 'b'), file(3, 'c', ['en'])].map(
+    (each) => ({ ...each, originalAudio: ['en'] }),
+  )
+  files[0]!.resolution = 2160
+  const { files: shown } = await open({
+    ...sharpFilm,
+    profile: {
+      ...sharpFilm.profile,
+      preferredAudioLanguage: 'original',
+      onlyAudioLanguages: true,
+      audioLanguages: ['original'],
+    },
+  })
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+  expect(resolved.at(-1)).toMatchObject({ requestedAudio: 'en' })
+})
+
+it('a film that the server converts keeps its own wait', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, waits } = await open(sharpFilm)
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  await waits(false)
+  await pass(10_000)
+  expect(resolved).toHaveLength(2)
+})
+
+it('a film she picked stays alone while it shows nothing', async () => {
+  files[1]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(sharpFilm)
+  await act(async () => void player().chooseSource(2))
+  await pass()
+  await besideReady()
+  await act(async () => void player().attach(element(0)))
+  await pass(10_000)
+  expect(shown()).toEqual([B, undefined])
+})
+
 it('a file she picked stays alone, however long it takes', async () => {
   files[1]!.resolution = 2160
   const { player, files: shown, besideReady } = await open(episode)

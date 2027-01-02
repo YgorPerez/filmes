@@ -24,7 +24,7 @@ import {
   VOICE_LEAVES,
 } from './playback-lifecycle'
 import { dialogueOf, isAside } from './audio-role'
-import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
+import { isEnough, playbackAttempt, PROBE_LIMIT } from './playback-attempt'
 import { neededHeight } from './start-rule'
 import { measure } from './playback-start-guard'
 import {
@@ -261,6 +261,7 @@ import {
   type DeliveryPath,
   type DeliveryResult,
   onWifi,
+  holdsTwo,
   isMetered,
   mayOpenBeside,
   outcomeAttempt,
@@ -4840,25 +4841,30 @@ function useSource(
     const hers = left.some((d) => wanted && speaks(d.audio, wanted))
     return hers ? left.filter((d) => !namesNone(d)) : left
   }
-  function nextBeside() {
+  /** `silent`: beside a film that needs no conversion, where nothing came. */
+  function nextBeside(silent = false) {
     if (
       !source ||
       source.manual ||
       source.supplied ||
       pending ||
       failure ||
-      (!props.episode && live()?.buffered.length)
+      (!props.episode && !silent && live()?.buffered.length)
     )
       return
+    // A picture is no silence, and the player may be waiting for her answer.
+    if (silent && (asking.on() || (live()?.readyState ?? 0) > 1)) return
     const first = source
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
     const wanted = avoided.current ? undefined : languageNow()
     const enough = neededHeight(undefined, capOf(maxResolution))
+    const needed = neededHeight(exact.current?.height, capOf(maxResolution))
     const files = besideFiles(first, first.sourceDetails, wanted)
       .filter((detail) => !episodeFiles.current.has(detail.fileId!))
       .filter((d) => mayOpenBeside(d.resolution, heightOf(first), enough))
-      .map((detail) => ({ first, detail, wanted }))
+      .filter(({ resolution }) => !silent || isEnough(resolution, needed))
+      .map((detail) => ({ first, detail, wanted, silent }))
     if (retained.current) {
       const open = files.find(
         ({ detail }) => detail.fileId === retained.current?.fileId,
@@ -5052,7 +5058,12 @@ function useSource(
       height === undefined
         ? choices
         : [...(lower.length ? same.slice(0, PROBE_LIMIT - 1) : same), ...lower]
-    const files = ordered.map((detail) => ({ first: source, detail, wanted }))
+    const files = ordered.map((detail) => ({
+      first: source,
+      detail,
+      wanted,
+      silent: false,
+    }))
     if (!files.length) return false
     if (offer?.offer.status === 'searching') stopSeeking()
     rescueCount.current++
@@ -5063,9 +5074,10 @@ function useSource(
   }
 
   function startPlayback(
-    next: typeof nextBeside,
+    next: () => ReturnType<typeof nextBeside>,
     original?: string,
     kept?: KeptVoices,
+    silent?: () => ReturnType<typeof nextBeside>,
   ) {
     const tap = episodeTap.current
     const automatic = Boolean(
@@ -5083,6 +5095,7 @@ function useSource(
       MediaTrigger
     >({
       next,
+      silent,
       episode:
         automatic && tap !== undefined && source
           ? {
@@ -5095,7 +5108,7 @@ function useSource(
             }
           : undefined,
       key: ({ detail }) => detail.fileId!,
-      prepare: ({ first, detail, wanted }, signal) => {
+      prepare: ({ first, detail, wanted, silent }, signal) => {
         if (automatic) {
           if (first.fileId) episodeFiles.current.add(first.fileId)
           episodeFiles.current.add(detail.fileId!)
@@ -5112,7 +5125,7 @@ function useSource(
           wanted,
           signal,
           undefined,
-          automatic &&
+          (automatic || silent) &&
             onlyOriginal(onlyAudio(props.profile)) &&
             !avoided.current
             ? wanted
@@ -8822,7 +8835,17 @@ function useSource(
     if (!pending) goOn()
   }, [pending])
   const candidate = useEffectEvent(nextBeside)
-  const opening = useEffectEvent(() => startPlayback(() => candidate()))
+  const opening = useEffectEvent(() =>
+    startPlayback(
+      () => candidate(),
+      undefined,
+      undefined,
+      // What the Motor converts has the waits of a conversion.
+      props.episode || source?.container === 'remux' || !holdsTwo()
+        ? undefined
+        : () => candidate(true),
+    ),
+  )
   // A new play can reopen the same URL after the previous attempt ended.
   const currentPlay = source?.url ? shownGeneration : undefined
   useEffect(() => {
