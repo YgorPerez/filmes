@@ -260,6 +260,11 @@ const READ_EVERY_MS = 900
 const EXEC_MS = 100
 /** What reading the screen once takes there, about. */
 const GUARD_MS = 3000
+/** What follows a trial's window until the next step: three readings, a look
+ * at the window in front and a wait. */
+const AFTER_WINDOW_MS = 4 * EXEC_MS + AFTER_READS_MS
+/** The window of a trial whose next step comes `apart` ms after its input. */
+export const windowFor = (apart: number) => apart - AFTER_WINDOW_MS
 
 export const isPoint = (target: Find | Point): target is Point => 'x' in target
 

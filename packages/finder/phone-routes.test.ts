@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { listsMore, PHONE_ROUTES } from './phone-routes.ts'
+import {
+  listsMore,
+  PHONE_ROUTES,
+  phoneRoute,
+  type RouteChoice,
+} from './phone-routes.ts'
 import timing from './player-timing.json' with { type: 'json' }
 import { phoneScreenPlan, planSeconds, regionBoxes } from './phone-screen.ts'
 
@@ -163,6 +168,148 @@ void test('a route looks whether another app came to the front after every step 
     }
     assert.ok(looked, name)
   }
+})
+
+// A rehearsal of the full `pages` route, each place told apart by its x.
+const PAGES_PLACES = Array.from({ length: 16 }, (_, x) => ({ x, y: 1000 }))
+/** What the toucher is told to do for a choice of the `pages` route. */
+function pagesRun(choice: RouteChoice = {}, places = PAGES_PLACES) {
+  const route = phoneRoute('pages', APP, choice, places)
+  const script = phoneScreenPlan(
+    route.steps,
+    route.points,
+    APP,
+    undefined,
+    'Ana',
+  )
+  const blocks = script.split(/^(?=mark trial )/m).slice(1)
+  return {
+    script,
+    end: route.end,
+    /** Each measured command, and how far the next step is from it. */
+    measured: blocks.flatMap((block) => {
+      const kind = block.split(' ')[3]!
+      return kind === 'setup' ? [] : [{ kind, ms: planSeconds(block) * 1000 }]
+    }),
+    /** The x of every tap, in order. */
+    taps: [...script.matchAll(/^down (\d+) /gm)].map((each) => Number(each[1])),
+    backs: script.match(/^key 4$/gm)?.length ?? 0,
+  }
+}
+const repeat = (count: number, kinds: string[]) =>
+  Array.from({ length: count }, () => kinds).flat()
+const kindsOf = (choice?: RouteChoice) =>
+  pagesRun(choice).measured.map((each) => each.kind)
+const SETTINGS_LOOP = [
+  'open-settings',
+  'open-playback',
+  'back-playback',
+  'back-settings',
+]
+
+void test('without a choice, the pages route is the 28 commands it always was, 3.2 s apart', () => {
+  const { script, measured } = pagesRun()
+  assert.deepEqual(
+    measured.map((each) => each.kind),
+    [
+      ...repeat(4, ['open-shelf', 'back-shelf']),
+      ...repeat(4, ['open-list', 'back-list']),
+      ...repeat(3, SETTINGS_LOOP),
+    ],
+  )
+  assert.ok(measured.every((each) => Math.round(each.ms) === 3200))
+  assert.equal(
+    script,
+    phoneScreenPlan(
+      PHONE_ROUTES.pages!.steps(APP),
+      PAGES_PLACES,
+      APP,
+      undefined,
+      'Ana',
+    ),
+  )
+})
+
+void test('the pages route measures only the kinds asked for, as many times as the full route', () => {
+  assert.deepEqual(
+    kindsOf({ kinds: ['open-list', 'back-list'] }),
+    repeat(4, ['open-list', 'back-list']),
+  )
+  assert.deepEqual(
+    kindsOf({ kinds: ['back-settings', 'open-shelf', 'open-settings'] }),
+    [
+      ...repeat(4, ['open-shelf']),
+      ...repeat(3, ['open-settings', 'back-settings']),
+    ],
+  )
+  assert.deepEqual(
+    kindsOf({ kinds: ['open-playback'] }),
+    repeat(3, ['open-playback']),
+  )
+  assert.throws(() => pagesRun({ kinds: ['open-sessao'] }), /open-sessao/)
+  assert.throws(() => pagesRun({ kinds: [] }), /kind/)
+  assert.throws(() => phoneRoute('menu', APP, { kinds: ['tab'] }), /pages/)
+})
+
+void test('a subset touches the places the full rehearsal found, and every opening has its return', () => {
+  // Shelf cards 0-3, the Explorar tab 4, its cards 5-8, the Você tab 9, then
+  // Ajustes and Reprodução by turns.
+  for (const [kinds, taps, backs] of [
+    [['open-shelf'], [0, 1, 2, 3], 4],
+    [['back-list'], [4, 5, 6, 7, 8], 4],
+    [['open-settings'], [9, 10, 12, 14], 3],
+    // Reprodução is reached through Ajustes, which is not measured.
+    [['back-playback'], [9, 10, 11, 12, 13, 14, 15], 6],
+    [['open-shelf', 'open-settings'], [0, 1, 2, 3, 9, 10, 12, 14], 7],
+  ] as const) {
+    const run = pagesRun({ kinds: [...kinds] })
+    assert.deepEqual(run.taps, taps, kinds.join())
+    assert.equal(run.backs, backs, kinds.join())
+  }
+  assert.throws(() => pagesRun({}, PAGES_PLACES.slice(1)), /rehearse/)
+})
+
+void test('the pause is how far apart the measured commands are', () => {
+  for (const pause of [1500, 2000, 3000])
+    for (const kinds of [undefined, ['open-list', 'back-list']])
+      for (const { kind, ms } of pagesRun({ pause, kinds }).measured)
+        assert.equal(Math.round(ms), pause, kind)
+  assert.ok(planSeconds(pagesRun({ pause: 1500 }).script) < 90)
+  for (const pause of [0, 900, Number.NaN])
+    assert.throws(() => pagesRun({ pause }), /pause/)
+})
+
+void test('the route says what the page it ends on shows', () => {
+  const shelf = '<node resource-id="poster/1/2" />'
+  const list = '<node content-desc="Buscar no Catálogo" />'
+  const you = '<node text="Ajustes" />'
+  // A lost Back leaves Ajustes up, whose title is the same word.
+  const settings =
+    '<node content-desc="Voltar para Você" />\n<node text="Ajustes" /><node text="Reprodução" />'
+  for (const [kinds, page] of [
+    [undefined, you],
+    [['open-playback'], you],
+    [['open-shelf', 'back-list'], list],
+    [['open-shelf'], shelf],
+  ] as const) {
+    const { end } = pagesRun({ kinds: kinds && [...kinds] })
+    for (const each of [shelf, list, you, settings])
+      assert.equal(end?.test(each), each === page, `${kinds} ${each}`)
+  }
+})
+
+void test('an app that asks who is watching is answered before the profile is read, and the shelf can be at another height', () => {
+  // The face is looked at and then touched: two places more.
+  const places = [{ x: 90, y: 900 }, { x: 91, y: 900 }, ...PAGES_PLACES]
+  const choice = { asks: 'Ana', scroll: 880, kinds: ['open-shelf'] }
+  const { script, taps } = pagesRun(choice, places)
+  assert.deepEqual(taps, [91, 0, 1, 2, 3])
+  assert.ok(script.indexOf('down 91 900') < script.indexOf('menu/you'))
+  assert.match(script, /seq 5\)/)
+  assert.doesNotMatch(
+    pagesRun({ ...choice, scroll: 0 }, places).script,
+    /seq [1-9]/,
+  )
 })
 
 const control = (id: string, label: string, bounds: string) =>

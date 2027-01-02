@@ -16,6 +16,11 @@
 //   node packages/finder/phone-latency-run.ts screen-rehearse <flow> <folder>
 //   For lists-more skip rehearsal: screen-record lists-more <folder> --profile <name> --serial <serial>
 //   node packages/finder/phone-latency-run.ts screen-record <flow> <folder> <rehearsal folder> [--no-video] [--reduced-motion]
+//   The pages route alone: rehearse it whole, with --asks-who when the app asks
+//   who is watching (--profile answers) and --scroll <px> when the second shelf
+//   is at another height; its recordings repeat both. They take
+//   --kinds open-list,back-list to measure only those and --pause <ms> between
+//   measured commands. One rehearsal serves every build and choice.
 //   node packages/finder/phone-latency-run.ts screen-analyze <folder>
 //   node packages/finder/phone-latency-run.ts screen-report <folder>...
 //
@@ -67,7 +72,12 @@ import {
   summarize,
   SAME,
 } from './tv-latency.ts'
-import { listsMore, PHONE_ROUTES } from './phone-routes.ts'
+import {
+  listsMore,
+  PAGE_SHOWS,
+  phoneRoute,
+  type RouteChoice,
+} from './phone-routes.ts'
 import {
   caretBox,
   findOnScreen,
@@ -443,19 +453,45 @@ const recordLaunch = (
   )
 }
 
-function routeOf(flow: string) {
-  const route = PHONE_ROUTES[flow]
-  if (!route)
-    throw new Error(`no route ${flow}: ${Object.keys(PHONE_ROUTES).join(', ')}`)
-  return route
+/** How the `pages` route was rehearsed, which its recordings repeat. Whether
+ * the app asks who is watching, never the name. */
+type Rehearsed = { asksWho: boolean; scroll?: number | undefined }
+const starting = ({ asksWho, scroll }: Rehearsed): RouteChoice => {
+  const name = profile()
+  if (asksWho && !name) throw new Error('Say who is watching: --profile <name>')
+  return { asks: asksWho ? name : undefined, scroll }
+}
+const numberOption = (name: string) => {
+  const text = option(name)
+  return text === undefined ? undefined : Number(text)
 }
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
+/** Waits for the page a command of the `pages` route leads to, so a rehearsal
+ * keeps no place of a page that did not open. */
+async function seePage(kind: string, shows: RegExp, folder: string) {
+  const until = Date.now() + 15_000
+  for (;;) {
+    adb('shell', `uiautomator dump ${DEVICE}/phone.xml >/dev/null`)
+    const dump = adb('exec-out', `cat ${DEVICE}/phone.xml`)
+    const broke = dump.includes('Esta página não abriu')
+    if (!broke && shows.test(dump)) return
+    if (broke || Date.now() > until) {
+      writeFileSync(join(folder, 'missing.xml'), dump)
+      throw new Error(
+        `PAGE-NOT-OPEN ${kind}: ${broke ? 'the error page' : 'not the page expected after 15 s'}`,
+      )
+    }
+    await pause(1000)
+  }
+}
+
 /** Walks a route once with `input`, reading the screen before each target,
  * and writes where they were (`points.json`, places alone). A screen without
  * the target stays in the folder: it shows private titles. */
-async function rehearse(flow: string, folder: string) {
+async function rehearse(flow: string, folder: string, start: Rehearsed) {
+  const { steps } = phoneRoute(flow, app, starting(start))
   mkdirSync(folder, { recursive: true })
   const points: Point[] = []
   const tabs = new Map<string, Point>()
@@ -486,7 +522,7 @@ async function rehearse(flow: string, folder: string) {
       await pause(1500)
     }
   }
-  for (const step of routeOf(flow).steps(app)) {
+  for (const step of steps) {
     if ('guard' in step) {
       const { guard } = step
       if (guard === 'profile')
@@ -519,9 +555,13 @@ async function rehearse(flow: string, folder: string) {
       for (const run of acts) run()
     }
     await pause('kind' in step ? (step.window ?? 1500) : (step.pause ?? 1200))
+    const shows =
+      flow === 'pages' && 'kind' in step ? PAGE_SHOWS[step.kind] : undefined
+    if (shows && 'kind' in step) await seePage(step.kind, shows, folder)
   }
   adb('shell', `rm -f ${DEVICE}/phone.xml`)
   writeFileSync(join(folder, 'points.json'), JSON.stringify(points))
+  writeFileSync(join(folder, 'route.json'), JSON.stringify(start))
 }
 
 /** React Native reads "reduce motion" from this scale. */
@@ -533,19 +573,32 @@ async function recordScreen(
   rehearsal: string,
   video: boolean,
   reducedMotion: boolean,
+  choice: RouteChoice,
 ) {
   const rehearsed = () => {
-    const { steps, activity } = routeOf(flow)
-    const points = JSON.parse(
-      readFileSync(join(rehearsal, 'points.json'), 'utf8'),
-    ) as Point[]
-    return phoneScreenPlan(steps(app), points, app, activity, profile())
+    const kept = <T>(name: string) =>
+      JSON.parse(readFileSync(join(rehearsal, name), 'utf8')) as T
+    const { steps, points, activity } = phoneRoute(
+      flow,
+      app,
+      {
+        // A rehearsal from before the file answered nobody.
+        ...starting(
+          existsSync(join(rehearsal, 'route.json'))
+            ? kept<Rehearsed>('route.json')
+            : { asksWho: false },
+        ),
+        ...choice,
+      },
+      kept<Point[]>('points.json'),
+    )
+    return phoneScreenPlan(steps, points, app, activity, profile())
   }
   const script = flow === 'lists-more' ? recordListsMore : rehearsed()
   const before = adb('shell', `settings get global ${MOTION}`).trim()
   if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
   try {
-    await record(folder, script, video, { flow, reducedMotion })
+    await record(folder, script, video, { flow, reducedMotion, ...choice })
   } finally {
     if (reducedMotion)
       adb(
@@ -1271,9 +1324,15 @@ const [command, ...rest] = process.argv.slice(2)
 const args = rest.filter(
   (arg, at) =>
     !arg.startsWith('--') &&
-    !['--serial', '--package', '--profile', '--early'].includes(
-      rest[at - 1] ?? '',
-    ),
+    ![
+      '--serial',
+      '--package',
+      '--profile',
+      '--early',
+      '--scroll',
+      '--kinds',
+      '--pause',
+    ].includes(rest[at - 1] ?? ''),
 )
 if (command === 'record')
   await recordLaunch(
@@ -1283,7 +1342,10 @@ if (command === 'record')
     rest.includes('--signed-out') ? 'signed-out' : 'signed-in',
   )
 else if (command === 'screen-rehearse')
-  await rehearse(args[0] ?? '', resolve(args[1] ?? ''))
+  await rehearse(args[0] ?? '', resolve(args[1] ?? ''), {
+    asksWho: rest.includes('--asks-who'),
+    scroll: numberOption('--scroll'),
+  })
 else if (command === 'screen-record')
   await recordScreen(
     args[0] ?? '',
@@ -1291,6 +1353,12 @@ else if (command === 'screen-record')
     resolve(args[2] ?? args[1] ?? ''),
     !rest.includes('--no-video'),
     rest.includes('--reduced-motion'),
+    {
+      kinds: rest.includes('--kinds')
+        ? (option('--kinds') ?? '').split(',')
+        : undefined,
+      pause: numberOption('--pause'),
+    },
   )
 else if (command === 'screen-analyze')
   console.log(
