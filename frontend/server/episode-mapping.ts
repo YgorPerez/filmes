@@ -212,10 +212,17 @@ export function matchesEpisode(
 // corroboration to the numbered file and the release of the same row.
 export function mappedRelease(
   mapping: Mapping,
-  { filename, release }: Pick<Stream, 'filename' | 'release'>,
+  {
+    filename,
+    release,
+    publishedAs,
+  }: Pick<Stream, 'filename' | 'release' | 'publishedAs'>,
   catalog?: Media['catalogEpisode'],
 ) {
   if (release && conflicts(mapping, words(release), catalog)) return
+  // The file's own name may say "S2 - 13", which is no code.
+  if (release && publishedAs && publishedAs === catalog?.episode)
+    return matchesEpisode(mapping, release, catalog) ? release : undefined
   if (!filename) {
     if (!release || !identifiesAlternate(mapping, words(release).proof)) return
     return matchesEpisode(mapping, release, catalog) ? release : undefined

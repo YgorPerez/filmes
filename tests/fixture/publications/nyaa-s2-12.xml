@@ -1,0 +1,23 @@
+<rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa" version="2.0">
+	<channel>
+		<title>Nyaa</title>
+		<item>
+			<title>[NanakoRaws] Black Clover S2 - 12 (TVA TV 1080p HEVC AAC)</title>
+			<pubDate>Tue, 22 Dec 2026 13:04:00 -0000</pubDate>
+			<nyaa:infoHash>9ac98396cb2c915289b4ab4f530714b5408a260d</nyaa:infoHash>
+			<nyaa:size>490.8 MiB</nyaa:size>
+		</item>
+		<item>
+			<title>[Naruto-Kun.Hu] Black Clover S2 - 12 [1080p].mkv</title>
+			<pubDate>Sun, 20 Dec 2026 23:05:04 -0000</pubDate>
+			<nyaa:infoHash>8121e1238a30673a8cbd37ef3a1b0c9fba5d9a5d</nyaa:infoHash>
+			<nyaa:size>553.7 MiB</nyaa:size>
+		</item>
+		<item>
+			<title>[KiyoshiiSubs] Black Clover S2 - 12 [1080p].mkv</title>
+			<pubDate>Sat, 19 Dec 2026 17:07:50 -0000</pubDate>
+			<nyaa:infoHash>6e7ba7ada7d67b0d70f981f67f2367d4c80ca4aa</nyaa:infoHash>
+			<nyaa:size>1.6 GiB</nyaa:size>
+		</item>
+	</channel>
+</rss>

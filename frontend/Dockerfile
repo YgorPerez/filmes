@@ -33,6 +33,7 @@ ENV NODE_ENV=production \
     FILMES_SPEED_DB=/data/speed.sqlite \
     FILMES_PLAYBACK_STAGES=/data/playback-stages.sqlite \
     FILMES_FILE_TRACKS=/data/file-tracks.sqlite \
+    FILMES_PUBLICATIONS=/data/publications.sqlite \
     FILMES_CHECK_ENTRIES=/data/check-entries.sqlite \
     FILMES_SOURCE_MAPS=/data/source-maps
 

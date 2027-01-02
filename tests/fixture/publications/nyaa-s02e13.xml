@@ -1,0 +1,29 @@
+<rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa" version="2.0">
+	<channel>
+		<title>Nyaa</title>
+		<item>
+			<title>[Judas] Black Clover - S02E13 [1080p][HEVC x265 10bit][Multi-Subs] (Weekly)</title>
+			<pubDate>Sat, 26 Dec 2026 22:27:34 -0000</pubDate>
+			<nyaa:infoHash>86807255aeaf4ec92609d8450940ccb9f5c67168</nyaa:infoHash>
+			<nyaa:size>484.6 MiB</nyaa:size>
+		</item>
+		<item>
+			<title>[Buzz-Subs] Black Clover (2017) S02E13 (1080p Web-Encode AV1) [Eng-Subs].mkv</title>
+			<pubDate>Sat, 26 Dec 2026 22:01:36 -0000</pubDate>
+			<nyaa:infoHash>8e84885acc25d96a794c43169d357128be4eab6d</nyaa:infoHash>
+			<nyaa:size>515.3 MiB</nyaa:size>
+		</item>
+		<item>
+			<title>[Buzz-Subs] Black Clover (2017) S02E13 (1080p CR WEB-DL AAC H.264) [Eng-Subs].mkv</title>
+			<pubDate>Sat, 26 Dec 2026 22:01:05 -0000</pubDate>
+			<nyaa:infoHash>3b4d6ad3f2885bc64147f2f4b50bbc7c89843895</nyaa:infoHash>
+			<nyaa:size>1.7 GiB</nyaa:size>
+		</item>
+		<item>
+			<title>[DKB] Black Clover - S02E13 [1080p][END][HEVC x265 10bit][Multi-Subs][weekly]</title>
+			<pubDate>Sat, 26 Dec 2026 18:22:57 -0000</pubDate>
+			<nyaa:infoHash>c8454f559246c0df537ea4fac12f5d0da395bcce</nyaa:infoHash>
+			<nyaa:size>803.2 MiB</nyaa:size>
+		</item>
+	</channel>
+</rss>

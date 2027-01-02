@@ -15,6 +15,7 @@ import {
   serverStages,
   timeResolver,
 } from './playback-stages'
+import { closePublications, keepReleases } from './publications/store'
 import {
   refreshAddon,
   resolveAddon,
@@ -1340,6 +1341,72 @@ test('Play respects a fixed height across numberings and never returns a dub', a
   expect(calls).toEqual([5, 2])
   expect(found).toMatchObject({ resolution: 1080, audio: ['ja'] })
 })
+
+test.each([
+  ['a play', 'play'],
+  ['a list', 'list'],
+] as const)(
+  'a date that comes in the middle of %s leaves the sent numbers (#6362)',
+  async (_, by) => {
+    vi.stubEnv('FILMES_PUBLICATIONS_OFF', 'nyaa,animetosho')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      closePublications()
+      closeFileTracks()
+    })
+    downloadedFile('Black Clover 183.mkv')
+    const SIZE = 500 * 1024 ** 2
+    const named = (letter: string, filename: string, resolution: number) =>
+      stream(letter, {
+        filename,
+        resolution,
+        index: 0,
+        audio: ['ja'],
+        size: SIZE,
+      })
+    const addon: Addon = {
+      name: 'fake',
+      streams: async ({ season }) =>
+        season === 2
+          ? [
+              named('a', '[Group] Black Clover - S02E13.mkv', 1080),
+              named('b', 'Black Clover 183.mkv', 720),
+              named('c', 'Black Clover 183.mkv', 480),
+            ]
+          : [],
+    }
+    const media = {
+      ...declaration,
+      catalogEpisode: {
+        episode: 'tt54016008',
+        airDate: '2026-12-26',
+        previousAirDate: '2026-12-19',
+      },
+    }
+    const options = { ...originalOnly, play: 'dates' }
+    const sent = async (from: number) =>
+      numbers(
+        by === 'play'
+          ? await play([addon], options, { ...media, from })
+          : await torrentSources({ ...media, from }, options, [addon]),
+      )
+    expect(await sent(0)).toEqual({ b: 1, c: 2 })
+    const release = (letter: string, episode: number, day: string) => ({
+      source: 'animetosho' as const,
+      hash: letter.repeat(40),
+      title: `[Group] Black Clover - S02E${episode}.mkv`,
+      published: Date.parse(day),
+      size: SIZE,
+      files: 1,
+    })
+    keepReleases('any', [
+      release('a', 13, '2026-12-26T18:00Z'),
+      release('d', 12, '2026-12-19T18:00Z'),
+    ])
+    // The best of them, numbered after the two a client may already ask for.
+    expect(await sent(1)).toEqual({ a: 3, b: 1, c: 2 })
+  },
+)
 
 const mappedFile = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
 test.each([
