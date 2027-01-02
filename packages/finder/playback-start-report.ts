@@ -10,6 +10,7 @@
 // - the site and the sender of a Cast, `sendWebStart`;
 // - the TV's page and the Cast receiver, `ask('desfecho', { start: report })`;
 // - the app, `requests.save("desfecho", device, JSONObject().put("start", …))`.
+import app from './app-version.json' with { type: 'json' }
 import {
   startOutcome,
   type CastHalf,
@@ -31,6 +32,7 @@ export {
   FURTHEST,
   isPlaybackCode,
   isStartBody,
+  isVersion,
 } from './playback-start-validation.ts'
 
 /** Kept for how the start ends. */
@@ -115,7 +117,10 @@ export function tellStart(
   let again: ReturnType<typeof setTimeout> | undefined
 
   function report(): StartReport {
-    const detail = timeline ? { timeline: timeline.snapshot() } : {}
+    const detail = {
+      version: app.code,
+      ...(timeline && { timeline: timeline.snapshot() }),
+    }
     if (begun.mode !== 'cast')
       return { ...begun, sample, ...detail, events: [...events] }
     const told = {

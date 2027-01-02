@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
+import app from './app-version.json' with { type: 'json' }
 import type { StartReport } from './playback-start.ts'
 import {
+  isStartBody,
   MOST_TOLD,
   startOutbox,
   sendWebStart,
@@ -359,4 +361,17 @@ void test('offline Cast halves retry separately until acknowledged', async (t) =
   t.mock.timers.tick(60000)
   await settle()
   assert.deepEqual(attempts, ['sender', 'receiver', 'sender', 'receiver'])
+})
+
+void test('every report says the version that told it, whoever began the start', () => {
+  const before = { ...phone(), version: 1 }
+  const { start, sent } = telling(before)
+  start.tell({ type: 'started', at: 0, trigger: 'reopen' })
+  assert.equal(sent[0]?.version, app.code)
+  assert.equal(isStartBody({ start: sent[0] }), true)
+  const old: StartReport = { ...sent[0]! }
+  delete (old as { version?: number }).version
+  assert.equal(isStartBody({ start: old }), true)
+  for (const version of [0, 1.5, '7', null])
+    assert.equal(isStartBody({ start: { ...old, version } }), false)
 })

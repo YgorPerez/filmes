@@ -7,6 +7,7 @@ import { expiringFile } from '../sqlite/expiring.ts'
 import {
   castDigest,
   CLOSED_DAYS,
+  COHORTS_SCHEMA,
   PENDING_SCHEMA,
   STARTS_SCHEMA,
   TIMELINE_SCHEMA,
@@ -52,6 +53,7 @@ const playbackTables = [
   'open_starts',
   'cast_markers',
   'playback_starts',
+  'playback_cohorts',
   'closed_starts',
   'playback_timelines',
 ]
@@ -147,6 +149,7 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
         'verdict','inconclusive','reason','unmeasured',
         'cancelled',0,'retries',0,'stages',json('{}')) END
     FROM pending WHERE pending.id=open_starts.id`,
+    COHORTS_SCHEMA,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,

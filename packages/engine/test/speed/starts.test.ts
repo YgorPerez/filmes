@@ -375,6 +375,8 @@ async function upgradeCast(f: Fixture, sample: string, state: string) {
     // Restore the spec's schema and migration checksums before seeding it.
     db.exec(`
       DROP TRIGGER count_expiring_start;
+      DROP TRIGGER count_expiring_cohort;
+      DROP TABLE playback_cohorts;
       DROP TABLE cast_markers;
       ALTER TABLE open_starts DROP COLUMN provisional;
       ALTER TABLE open_starts DROP COLUMN day;

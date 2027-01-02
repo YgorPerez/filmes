@@ -181,6 +181,17 @@ A meta da spec #4323 é que 95 dos últimos 100 inícios conclusivos de cada mod
 
 Um início entra na conta uns 5 minutos depois do último relatório dele. O som em sincronia não sai daqui: prova-se em testes controlados.
 
+## Comparar grupos de reproduções (#6270)
+
+`node frontend/scripts/site-login.ts cohorts lasting [--mode <modo>] [--version <código>] [--route <rota>] [--opening start|resume|reopen] [--controls]` compara versões, rotas e Aberturas de qualquer máquina com login de administrador. Os valores aceitos estão em `packages/finder/playback-start.ts`, e a versão é o `code` de `app-version.json`. Ao ler a resposta:
+
+- Os `totals` são de `applied`, e não de `asked`. Os filtros em `dropped` foram soltos porque o grupo pedido era pequeno, ou deixaria um pequeno de fora. Um grupo vazio recebe a mesma resposta.
+- Duas respostas só se comparam nas mesmas `weeks`. As semanas em `withheld` não tinham reproduções bastantes.
+- Cada contagem é arredondada para baixo, de 5 em 5, em cada parte somada. Por isso os resultados podem somar menos que `plays`.
+- `totals` nulo quer dizer que nenhuma semana pôde ser contada, e não que houve zero reproduções.
+- Uma semana entra 7 dias depois de acabar. Para uma versão recém-lançada, use a linha do tempo de uma reprodução.
+- Um player anterior ao #6270 não manda a versão nem a reabertura: ele conta como início e só aparece sem `--version`.
+
 ## Faixas do arquivo (#3314)
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.

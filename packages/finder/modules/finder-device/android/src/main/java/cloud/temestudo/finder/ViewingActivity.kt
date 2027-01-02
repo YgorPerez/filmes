@@ -5866,7 +5866,7 @@ open class ViewingActivity : Activity() {
         outcomes.search()
         stages.start()
         slowStart.start()
-        starts.again(StartTrigger.PLAY)
+        starts.again(StartTrigger.REOPEN)
         resolve(titleId, from, choice)
     }
 

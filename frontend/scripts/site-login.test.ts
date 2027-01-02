@@ -2,10 +2,12 @@
 
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { PlaybackCohort } from '@filmes/engine'
 import { expect, it, onTestFinished } from 'vite-plus/test'
 import { makeAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { personalPlayback } from '../test/finder'
-import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { App, ORIGIN } from '../test/mcp-app'
 import { deviceLogin, load } from './mcp-token.ts'
 import { siteLogin } from './site-login.ts'
@@ -216,4 +218,94 @@ it('returns only anonymous ordered evidence for the chosen sample through an aut
     body: JSON.stringify({ code }),
   })
   expect(revoked.status).toBe(401)
+})
+
+/** Made-up plays of one week that is final on the fixture's day. */
+function madeUp(fixture: Fixture, groups: [number, object?][]) {
+  const db = new DatabaseSync(join(fixture.root, 'filmes-speed.sqlite'))
+  for (const [count, more] of groups) {
+    const play = {
+      day: '2026-11-03',
+      control: 0,
+      mode: 'phone',
+      version: '1150',
+      route: 'debrid',
+      opening: 'start',
+      verdict: 'passed',
+      ...more,
+    }
+    db.prepare(
+      'INSERT INTO playback_cohorts VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(...Object.values(play), count)
+  }
+  db.close()
+}
+
+it('compares protected groups with the same authorized login, and names what it dropped', async () => {
+  const fixture = useFixture()
+  makeAdmin(fixture, 'bruno')
+  const { file, run } = terminal(new App(fixture))
+  await run('login', file)
+  const read = async (...options: string[]) => {
+    const { out, err } = await run('cohorts', file, ...options)
+    expect(err).toBe('')
+    return (JSON.parse(out) as { cohort: PlaybackCohort }).cohort
+  }
+  expect((await read()).totals).toBeNull()
+  madeUp(fixture, [
+    [40],
+    [40, { mode: 'computer' }],
+    [3, { mode: 'computer', version: '1151' }],
+    [25, { control: 1 }],
+  ])
+  const dimensions = ['--version', '1150', '--route', 'debrid']
+  expect(
+    await read('--mode', 'phone', ...dimensions, '--opening', 'start'),
+  ).toMatchObject({ dropped: [], totals: { plays: 40, passed: 40 } })
+  expect(await read('--mode', 'computer', '--version', '1151')).toMatchObject({
+    asked: { mode: 'computer', version: 1151 },
+    applied: { mode: 'computer' },
+    dropped: ['version'],
+    totals: { plays: 40 },
+  })
+  expect(await read('--controls')).toMatchObject({ totals: { plays: 25 } })
+  expect(await read()).toMatchObject({ totals: { plays: 80 } })
+})
+
+it('compares nothing for who is no investigator, nor what is not in the vocabulary', async () => {
+  const fixture = useFixture()
+  const { app, file, run } = terminal(new App(fixture))
+  const ask = (body: object, authorization?: string) =>
+    app.fetch(report, {
+      method: 'POST',
+      headers: authorization ? { authorization } : {},
+      body: JSON.stringify(body),
+    })
+  expect((await ask({ cohort: {} })).status).toBe(401)
+  await run('login', file)
+  const mine = 'Bearer ' + load(file)!.access_token
+  expect((await ask({ cohort: {} }, mine)).status).toBe(403)
+  const denied = await run('cohorts', file)
+  expect(denied.out).toBe('')
+  expect(denied.err).toContain('403')
+
+  makeAdmin(fixture, 'bruno')
+  expect((await ask({ cohort: {} }, mine)).status).toBe(200)
+  for (const body of [
+    { cohort: { mode: 'private' } },
+    { cohort: { route: 'https://private.invalid' } },
+    { cohort: { opening: 'play' } },
+    { cohort: { version: '1150' } },
+    { cohort: { version: 1.5 } },
+    { cohort: { day: '2026-11-03' } },
+    { cohort: { constructor: 'x' } },
+    { cohort: [] },
+    { cohort: null },
+    { cohort: {}, code },
+    { cohort: {}, day: '2026-11-03' },
+    { cohort: {}, controls: 'yes' },
+  ])
+    expect((await ask(body, mine)).status).toBe(400)
+  expect((await run('cohorts', file, '--version', 'x')).err).toContain('400')
+  expect((await run('cohorts', file, '--day', '1')).err).toContain('Usage')
 })

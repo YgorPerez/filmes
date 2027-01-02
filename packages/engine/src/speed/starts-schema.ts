@@ -81,3 +81,37 @@ export const PENDING_SCHEMA = `
     day TEXT NOT NULL
   ) STRICT, WITHOUT ROWID;
 `
+
+// Counts alone (`cohorts.ts`), apart from the rows: `WITHOUT ROWID`, so that
+// nothing says which play came first, nor joins one to its row. Starts from
+// before the counts are known by mode only. The second trigger does for a
+// start that expires unjudged what `closePlaybackStarts` does for the rest.
+export const COHORTS_SCHEMA = `
+  CREATE TABLE playback_cohorts (
+    day TEXT NOT NULL,
+    control INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    version TEXT NOT NULL,
+    route TEXT NOT NULL,
+    opening TEXT NOT NULL,
+    verdict TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, control, mode, version, route, opening, verdict)
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO playback_cohorts
+    SELECT day, sample <> 'real', mode, 'unknown', 'unknown', 'unknown', verdict, count(*)
+    FROM playback_starts WHERE sample <> 'own-copy'
+    GROUP BY day, sample <> 'real', mode, verdict;
+  CREATE TRIGGER count_expiring_cohort AFTER DELETE ON open_starts
+  WHEN OLD.provisional IS NOT NULL
+    AND OLD.provisional ->> 'sample' <> 'own-copy'
+    AND NOT EXISTS (SELECT 1 FROM open_starts WHERE id=OLD.id)
+    AND NOT EXISTS (SELECT 1 FROM closed_starts WHERE id=OLD.id)
+  BEGIN
+    INSERT INTO playback_cohorts VALUES (OLD.day, OLD.provisional ->> 'sample' <> 'real',
+      OLD.provisional ->> 'mode', coalesce(OLD.provisional ->> 'version', 'unknown'),
+      coalesce(OLD.provisional ->> 'route', 'unknown'), coalesce(OLD.provisional ->> 'opening', 'unknown'),
+      OLD.provisional ->> 'verdict', 1)
+    ON CONFLICT DO UPDATE SET count = count + 1;
+  END;
+`

@@ -1,10 +1,12 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   playbackStarts,
   playbackTimelineByCode,
   type Engine,
 } from '@filmes/engine'
-import type { StartEvent } from '@filmes/finder/playback-start'
+import type { StartEvent, StartTrigger } from '@filmes/finder/playback-start'
 import {
   useFixture,
   type Fixture,
@@ -607,4 +609,95 @@ test('late delivery and replay cannot keep a timeline past midnight UTC on the s
     204,
   )
   expect(await read()).toEqual([])
+})
+
+/** What the protected totals keep of the starts told. */
+async function dimensions(fixture: Fixture, told: readonly object[]) {
+  const it = telling(fixture)
+  for (const report of told) expect(await it.tell(report)).toBe(204)
+  const rows = await it.rows()
+  expect(rows).toHaveLength(new Set(told.map((r) => idOf(r))).size)
+  expect(JSON.stringify(rows)).not.toMatch(/version|route|opening/)
+  const db = new DatabaseSync(join(fixture.root, 'filmes-speed.sqlite'), {
+    readOnly: true,
+  })
+  onTestFinished(() => db.close())
+  return db
+    .prepare(
+      'SELECT mode, version, route, opening, count FROM playback_cohorts ORDER BY version, opening',
+    )
+    .all()
+    .map((row) => Object.values(row).join(' '))
+}
+const idOf = (told: object) => (told as { start: { id: string } }).start.id
+const routed = (...entries: [string, string][]) => ({
+  timeline: {
+    day: '2026-11-20',
+    entries: entries.map(([type, route], i) => ({
+      type,
+      route,
+      file: 1,
+      at: i,
+      order: i + 1,
+    })),
+  },
+})
+const opened = (trigger: StartTrigger): StartEvent => ({
+  type: 'started',
+  at: T0,
+  trigger,
+})
+
+test('a start is counted by version, by the route that first played and by how it was opened', async () => {
+  const one = (id: string, events: StartEvent[], more: object = {}) =>
+    start(events, { id: id.repeat(32), ...more })
+  expect(
+    await dimensions(useFixture(), [
+      one('a', [opened('countdown-ended')]),
+      one('b', [opened('resume')], {
+        version: 7,
+        ...routed(
+          ['requested', 'debrid'],
+          ['effective', 'relay'],
+          ['effective', 'link'],
+        ),
+      }),
+      one('c', [opened('reopen')], {
+        version: 8,
+        ...routed(['requested', 'debrid'], ['requested', 'torrent']),
+      }),
+      // What she answers to a question is not how she opened it.
+      one('d', [opened('play'), { type: 'lost', at: T0 }, opened('reopen')], {
+        version: 9,
+      }),
+    ]),
+  ).toEqual([
+    'phone 7 relay resume 1',
+    'phone 8 torrent reopen 1',
+    'phone 9 unknown start 1',
+    'phone unknown unknown start 1',
+  ])
+})
+
+test('a Cast is counted by the version and route of the TV and by what the sender asked', async () => {
+  expect(
+    await dimensions(useFixture(), [
+      half(
+        'sender',
+        { events: [opened('resume')] },
+        { version: 7, ...routed(['requested', 'debrid']) },
+      ),
+      half(
+        'receiver',
+        { events: film(900) },
+        { version: 8, ...routed(['effective', 'conversion']) },
+      ),
+    ]),
+  ).toEqual(['cast 8 conversion resume 1'])
+})
+
+test('a version is a whole number and nothing else', async () => {
+  const it = telling(useFixture())
+  for (const version of [0, -1, 1.5, '7', null, 'private'])
+    expect(await it.tell(start([STARTED], { version }))).toBe(400)
 })

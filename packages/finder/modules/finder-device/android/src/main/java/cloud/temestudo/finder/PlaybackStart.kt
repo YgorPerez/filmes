@@ -50,6 +50,7 @@ internal enum class StartTrigger(val key: String) {
     FILE_CONFIRMED("file-confirmed"),
     COUNTDOWN_ENDED("countdown-ended"),
     WAIT_SKIPPED("wait-skipped"),
+    REOPEN("reopen"),
 }
 
 /** What a start can be waiting for. They overlap. */

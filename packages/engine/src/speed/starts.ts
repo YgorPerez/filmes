@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
+import { countCohort } from './cohorts.ts'
 import { castDigest } from './starts-schema.ts'
 import { withSpeeds } from './speed.ts'
 
@@ -40,6 +41,10 @@ export interface ClosedStart {
   readonly cancelled: boolean
   readonly retries: number
   readonly stages: Readonly<Record<string, number>>
+  /** For the protected totals alone (`cohorts.ts`): no row has them. */
+  readonly version?: number | null
+  readonly route?: string | null
+  readonly opening?: string | null
 }
 
 export interface KeptStart extends ClosedStart {
@@ -205,6 +210,7 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
         row.retries,
         JSON.stringify(row.stages),
       )
+      countCohort(db, day ?? today, row)
       close.run(id, day ?? today)
       forget.run(id)
       done++
