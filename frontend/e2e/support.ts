@@ -921,7 +921,7 @@ export async function offlineEdits(
 }
 
 /** Leaves in the browser a playback start the server does not have yet. */
-export const keepStart = (page: Page, scope: 'site' | 'tv') =>
+export const keepStart = (page: Page, scope: 'site' | 'shared' | 'tv') =>
   page.evaluate((scope) => {
     const id = 'a'.repeat(32)
     const day = new Date().toISOString().slice(0, 10)

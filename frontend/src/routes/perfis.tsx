@@ -1,10 +1,14 @@
 import { homeTimeZone } from '@filmes/finder/home-sessions'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ownerQuery } from '#/content/owner'
 import { readSharedHousehold, searchText } from '#/content/shared-household'
-import { noteProfile } from '#/ui/profile-follow'
+import { useProfileOpened } from '#/ui/profile-follow'
 import { SharedHouseholdPage } from '#/ui/shared-household'
 
 export const Route = createFileRoute('/perfis')({
@@ -63,13 +67,17 @@ function useVerifiedHome() {
   return { data, stale: !!id && update.isError }
 }
 
+const forgetOwner = (client: QueryClient) =>
+  client.removeQueries({ queryKey: ownerQuery.queryKey, exact: true })
+
 /** Opening this page changed whose the others are (#3679): the next one asks
  * again, and the other tabs follow. */
 function useOpened(person: string | undefined) {
   const client = useQueryClient()
+  useProfileOpened(person, true)
+  useEffect(() => forgetOwner(client), [client])
   useEffect(() => {
-    client.removeQueries({ queryKey: ownerQuery.queryKey, exact: true })
-    if (person) noteProfile(person)
+    if (person) forgetOwner(client)
   }, [client, person])
 }
 

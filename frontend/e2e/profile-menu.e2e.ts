@@ -16,6 +16,8 @@ import {
 } from './support'
 
 const PIN = '0482'
+/** The day the site of the tests is in. */
+const SITE_DAY = new Date('2026-11-20T12:00:00Z')
 
 const face = (name: string) => new RegExp(`^${name}`)
 const whose = (page: Page) => page.locator('html')
@@ -164,6 +166,38 @@ test('Sair leaves from the picker and from another profile', async ({
   await expect.poll(() => startsKept(page)).toEqual([])
 })
 
+test('a play the server does not have waits for who played it, and leaves with hers as another opens', async ({
+  page,
+  context,
+}) => {
+  // The site refuses a play of a day that it has not reached.
+  await page.clock.setSystemTime(SITE_DAY)
+  const { bruno, teo, pin } = await ownCasa()
+  await pin(bruno.person, PIN)
+  await loginAs(page, bruno.email)
+  await page.goto('/voce')
+  await isOf(page, bruno.person)
+  await keepStart(page, 'site')
+  // The browser opened again asks for her PIN, and she is still who played.
+  await context.clearCookies({ name: /profile$/ })
+  await page.goto('/')
+  await expect(picker(page)).toBeVisible()
+  await page.getByRole('button', { name: face(bruno.name) }).click()
+  await page.getByLabel('PIN de ' + bruno.name).fill(PIN)
+  await page.getByRole('button', { name: 'Desbloquear' }).click()
+  await isOf(page, bruno.person)
+  expect(await startsKept(page)).toHaveLength(1)
+
+  const told = page.waitForResponse('**/api/tv/desfecho')
+  const menu = await openMenu(page, bruno.name)
+  await menu.getByRole('button', { name: face(teo.name) }).click()
+  const answer = await told
+  expect(answer.status()).toBe(204)
+  expect(answer.request().headers()['x-finder-profile']).toBe(bruno.person)
+  await isOf(page, teo.person)
+  expect(await startsKept(page)).toEqual([])
+})
+
 /** Enters `casa` with its password, as nobody's Conta. */
 async function enterCasa(page: Page, { household, bruno, as }: OwnCasa) {
   const password = 'uma senha da fixture'
@@ -281,4 +315,36 @@ test('the menu opens and closes as the mouse goes down, and stays so as it comes
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toBeFocused()
   }
+})
+
+test('in a Casa’s browser a face sends what the last one played, and the next player is hers', async ({
+  page,
+}) => {
+  // The site refuses a play of a day that it has not reached.
+  await page.clock.setSystemTime(SITE_DAY)
+  const casa = await ownCasa()
+  const { iara, teo } = casa
+  await enterCasa(page, casa)
+  await page.goto('/perfis?pessoa=' + teo.person)
+  await reactHydrated(page.getByRole('link', { name: 'Você', exact: true }))
+  await keepStart(page, 'shared')
+  await page.goto('/perfis')
+  const other = page.getByRole('link', { name: face(iara.name) })
+  await reactHydrated(other)
+  expect(await startsKept(page)).toHaveLength(1)
+  const told = page.waitForResponse('**/api/casa/desfecho')
+  await other.click()
+  expect((await told).status()).toBe(204)
+  await onCasaPage(page, iara.person)
+  expect(await startsKept(page)).toEqual([])
+
+  // By the address of a film, whose player opens with the page.
+  await keepStart(page, 'shared')
+  const sent = page.waitForResponse('**/api/casa/desfecho')
+  await page.goto(`/perfis?pessoa=${teo.person}&filme=tt9000104`)
+  expect((await sent).status()).toBe(204)
+  await reactHydrated(page.getByRole('link', { name: 'Você', exact: true }))
+  const login = () =>
+    page.evaluate(() => localStorage.getItem('finder.starts-login.shared'))
+  expect(await login()).toBeTruthy()
 })

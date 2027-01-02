@@ -26,7 +26,7 @@ const FORGET_MS = 1000
 const KEEPALIVE_ROOM = 60000
 
 /** For the login page, which runs no other script. */
-export const FORGET_SITE_STARTS = `try {for (const k of Object.keys(localStorage)) if (/^finder\\.(pending-starts?|starts-login)\\.site(\\.|$)/.test(k)) localStorage.removeItem(k)} catch {}`
+export const FORGET_SITE_STARTS = `try {for (const k of Object.keys(localStorage)) if (/^finder\\.((pending-starts?|starts-login)\\.site(\\.|$)|starts-of$)/.test(k)) localStorage.removeItem(k)} catch {}`
 
 /** With no write to ask for it: the TV page keeps nothing until it plays. */
 export const deviceStorage = () => measure(() => globalThis.localStorage)
@@ -87,35 +87,35 @@ export function expireStarts(storage: PendingStore | undefined, now = utcDay) {
   })
 }
 
-/** Signing out, or a login that ended: nothing of it stays, whatever the
- * network says. `post` gets one try of each, all at once, and the page waits
- * for it a second at most. */
-export async function forgetStarts(
-  scopes: readonly StartScope[],
-  storage: PendingStore | undefined,
-  post?: (scope: StartScope, start: unknown) => Promise<unknown>,
+type Left = { key: string; scope: StartScope; body: string }
+type Post = (scope: StartScope, start: unknown) => Promise<boolean>
+
+/** What waits in `scopes`, the newest first. */
+function leftIn(scopes: readonly StartScope[], storage: PendingStore) {
+  const left: Left[] = []
+  for (const key of pendingKeys(storage)) {
+    const scope = scopes.find((each) => key.split('.')[2] === each)
+    const body = scope && storage.getItem(key)
+    if (body) left.push({ key, scope, body })
+  }
+  return left.sort((a, b) => keptAt(b.body) - keptAt(a.body))
+}
+
+/** One try of each, all at once, for a second at most. */
+async function tryOnce(
+  left: readonly Left[],
+  post: Post,
+  told?: (one: Left) => void,
 ) {
-  const left: { scope: StartScope; body: string }[] = []
-  measure(() => {
-    if (!storage) return
-    for (const scope of scopes) storage.removeItem(LOGIN + scope)
-    for (const key of pendingKeys(storage)) {
-      const scope = scopes.find((each) => key.split('.')[2] === each)
-      if (!scope) continue
-      const body = storage.getItem(key)
-      storage.removeItem(key)
-      if (body) left.push({ scope, body })
-    }
-  })
-  if (!post || !left.length) return
-  left.sort((a, b) => keptAt(b.body) - keptAt(a.body))
+  if (!left.length) return
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     Promise.all(
-      left.map(async ({ scope, body }) => {
+      left.map(async (one) => {
         try {
-          const report = reportIn(body)
-          if (current(report, utcDay())) await post(scope, report)
+          const report = reportIn(one.body)
+          if (current(report, utcDay()) && (await post(one.scope, report)))
+            told?.(one)
         } catch (error) {
           notMeasured(error)
         }
@@ -131,18 +131,44 @@ export async function forgetStarts(
   clearTimeout(timer)
 }
 
-/** The same of a page of the site, whose browser has either login. `person`:
- * whose profile is open by now, when it is not the page's. */
-export function forgetSiteStarts(
+/** Signing out, or a login that ended: nothing of it stays, whatever the
+ * network says. `post` gets one try of each, and the page waits for it a
+ * second at most. */
+export async function forgetStarts(
+  scopes: readonly StartScope[],
   storage: PendingStore | undefined,
-  person = globalThis.document?.documentElement.dataset.profile,
+  post?: Post,
 ) {
+  const left = measure(() => {
+    if (!storage) return
+    for (const scope of scopes) storage.removeItem(LOGIN + scope)
+    const gone = leftIn(scopes, storage)
+    // Also the ones with nothing in them.
+    for (const key of pendingKeys(storage))
+      if (scopes.some((each) => key.split('.')[2] === each))
+        storage.removeItem(key)
+    return gone
+  })
+  if (post && left) await tryOnce(left, post)
+}
+
+/** Whose starts wait in this browser, by slug. "Quem vai assistir?" opens
+ * nobody, and leaves them to who picks: herself, or another. */
+const PERSON = 'finder.starts-of'
+const SITE: readonly StartScope[] = ['site', 'shared']
+
+/** By what a start is sent from a page of the site: the profile it was played
+ * in, which the site refuses while another is open, or the Casa this browser
+ * entered, whose access is the same in every profile. */
+function sitePost(by: { person: string | undefined } | 'casa'): Post {
+  const person = by === 'casa' ? undefined : by.person
   let room = KEEPALIVE_ROOM
-  return forgetStarts(['site', 'shared'], storage, async (scope, start) => {
+  return async (scope, start) => {
     const body = JSON.stringify({ start })
     room -= body.length
+    const casa = by === 'casa' || scope === 'shared'
     const { ok, status } = await fetch(
-      `/api/${scope === 'shared' ? 'casa' : 'tv'}/desfecho`,
+      `/api/${casa ? 'casa' : 'tv'}/desfecho`,
       {
         method: 'POST',
         headers: {
@@ -155,5 +181,48 @@ export function forgetSiteStarts(
       },
     )
     if (!ok) console.warn('playback start: not told:', status)
+    return ok
+  }
+}
+
+/** Signing out of the site, whose browser has either login. */
+export const forgetSiteStarts = (storage: PendingStore | undefined) =>
+  forgetStarts(
+    SITE,
+    storage,
+    sitePost({ person: globalThis.document?.documentElement.dataset.profile }),
+  )
+
+/** Before a change to `next`'s profile, while the one they were played in can
+ * still send them. What is not told stays: the change may be refused. */
+export async function tellStartsBefore(
+  next: string | undefined,
+  storage: PendingStore | undefined,
+) {
+  const person = measure(() => storage?.getItem(PERSON))
+  if (!storage || !person || person === next) return
+  const left = measure(() => leftIn(SITE, storage)) ?? []
+  await tryOnce(left, sitePost({ person }), ({ key, body }) =>
+    measure(() => {
+      // A player still open may have said more since.
+      if (storage.getItem(key) === body) storage.removeItem(key)
+    }),
+  )
+}
+
+/** `person`'s profile is open: nothing of another's stays. The Casa's own
+ * browser opens a profile by its address alone, with nothing before it, and
+ * may send them here. */
+export function startsOf(
+  person: string,
+  storage: PendingStore | undefined,
+  casa: boolean,
+) {
+  measure(() => {
+    const before = storage?.getItem(PERSON)
+    if (before === person) return
+    if (before)
+      void forgetStarts(SITE, storage, casa ? sitePost('casa') : undefined)
+    storage?.setItem(PERSON, person)
   })
 }

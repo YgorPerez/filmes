@@ -1,6 +1,6 @@
 import type { ProfileChange } from '@filmes/finder/profile-menu-words'
 import { forgetLinks } from '@filmes/finder/forget-links'
-import { forgetSiteStarts, forgetStarts } from '@filmes/finder/pending-starts'
+import { startsOf, tellStartsBefore } from '@filmes/finder/pending-starts'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { loginBack, signInPath } from '#/content/paths'
@@ -25,15 +25,23 @@ function tabStorage() {
 
 /** Whose profile is open, by slug; '' for nobody's, until she picks. A login
  * begins with none (`/entrar` drops it), and leaves what she came for. */
-export function noteProfile(person: string) {
+function noteProfile(person: string, casa = false) {
   const kept = openStorage()
   if (!kept) return
-  if ((kept.getItem(OPEN) ?? person) !== person) {
-    forgetProfile()
-    // Not in the tabs that only follow: by then the next profile plays here.
-    void forgetStarts(['site', 'shared'], kept)
-  }
+  if ((kept.getItem(OPEN) ?? person) !== person) forgetProfile()
   kept.setItem(OPEN, person)
+  // Here, where every way into a profile ends, and not in the tabs that only
+  // follow: by then the next one plays in this browser.
+  if (person) startsOf(person, kept, casa)
+}
+
+/** The page of `person` opens her profile, before what is in it renders: a
+ * player in it is hers. `casa`: this browser entered a Casa. */
+export function useProfileOpened(person: string | undefined, casa: boolean) {
+  const [noted, setNoted] = useState<string>()
+  if (person === undefined || person === noted) return
+  setNoted(person)
+  noteProfile(person, casa)
 }
 
 /** What a profile left on this device, for the next one not to find. */
@@ -61,13 +69,10 @@ export const leaving =
     { later = false } = {},
   ) =>
   async (face: F, pin?: string) => {
+    // On a Casa's browser the page it leads to sends them.
+    if (!later) await tellStartsBefore(face.person, openStorage() ?? undefined)
     const answer = await change(face, pin)
     if ('href' in answer) {
-      // They go while this login can still send them, by the profile open now.
-      void forgetSiteStarts(
-        openStorage() ?? undefined,
-        later ? undefined : face.person,
-      )
       if (!later) noteProfile(face.person)
       window.addEventListener('pagehide', hidePage, { once: true })
     }
@@ -84,12 +89,10 @@ function follow(person: string) {
 }
 
 /** Keeps this tab in the profile the browser has open; `person` is whose page
- * it is, '' on the picker. */
-export function useProfileFollow(person: string) {
-  // Before what is in the page renders: a player in it opens with this profile.
-  useState(() => noteProfile(person))
+ * it is, '' on the picker. `casa`: on a Casa's browser. */
+export function useProfileFollow(person: string, casa = false) {
+  useProfileOpened(person, casa)
   useEffect(() => {
-    noteProfile(person)
     const stop = new AbortController()
     const { signal } = stop
     const look = () => follow(person)
@@ -102,6 +105,15 @@ export function useProfileFollow(person: string) {
     )
     window.addEventListener('pageshow', look, { signal })
     document.addEventListener('visibilitychange', look, { signal })
+    // "Esqueci o PIN" goes to Google, and comes back in her own profile.
+    document.addEventListener(
+      'submit',
+      ({ submitter }) => {
+        if (submitter?.getAttribute('formaction') === '/auth/pin')
+          void tellStartsBefore(undefined, openStorage() ?? undefined)
+      },
+      { signal },
+    )
     return () => stop.abort()
   }, [person])
 }

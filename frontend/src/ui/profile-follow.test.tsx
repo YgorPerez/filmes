@@ -5,7 +5,7 @@ import { cleanup, render } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { startOutbox } from '@filmes/finder/playback-start-report'
-import { leaving, useProfileFollow } from './profile-follow'
+import { leaving, useProfileFollow, useProfileOpened } from './profile-follow'
 
 const OPEN = 'finder.profile'
 const PAGES = 'finder.pages.v1'
@@ -143,9 +143,9 @@ it('on a Casa’s browser the page that opens the profile is the one that tells 
 
 const posts = vi.fn<typeof fetch>()
 /** A play the server did not get, by the player of whoever is in this page. */
-function play(id: string) {
+function play(id: string, scope: 'site' | 'shared' = 'site') {
   const day = new Date().toISOString().slice(0, 10)
-  const outbox = startOutbox('site', async () => false, localStorage)
+  const outbox = startOutbox(scope, async () => false, localStorage)
   const keep = () =>
     outbox.keep({
       id,
@@ -157,6 +157,8 @@ function play(id: string) {
   keep()
   return keep
 }
+/** Of whoever is in the page: her first letter. */
+const codeOf = (person: string) => person.slice(0, 1).repeat(32)
 const plays = () =>
   Object.keys(localStorage).filter((key) => key.includes('pending-start'))
 
@@ -164,18 +166,24 @@ it.each([
   ['answers', async () => new Response(null, { status: 204 })],
   ['is not reached', () => Promise.reject(new TypeError('offline'))],
 ])(
-  'a change sends her starts once by the profile it opened, and keeps none when the server %s',
+  'a change sends her starts once before it, by her profile, and keeps none when the server %s',
   async (_, answer) => {
     vi.stubGlobal('fetch', posts.mockReset().mockImplementation(answer))
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     render(<PageOf person="vera" />)
     const again = play('a'.repeat(32))
-    await leaving(async () => ({ href: '/' }))({ person: 'iara' })
+    const opened = vi.fn<() => Promise<{ href: string }>>(async () => {
+      expect(posts).toHaveBeenCalledOnce()
+      return { href: '/' }
+    })
+    await leaving(opened)({ person: 'iara' })
     expect(plays()).toEqual([])
     expect(posts).toHaveBeenCalledOnce()
     const [url, init] = posts.mock.calls[0]!
     expect(url).toBe('/api/tv/desfecho')
-    expect(new Headers(init?.headers).get('x-finder-profile')).toBe('iara')
+    // By hers, which is still open: the server would refuse iara's.
+    expect(new Headers(init?.headers).get('x-finder-profile')).toBe('vera')
+    expect(opened).toHaveBeenCalledOnce()
     // What the page on its way out still says stays nowhere.
     again()
     expect(plays()).toEqual([])
@@ -184,7 +192,7 @@ it.each([
 
 it('the starts of a login that ended by itself are not of the next profile, whose own stay', () => {
   vi.stubGlobal('fetch', posts.mockReset())
-  localStorage.setItem(OPEN, 'vera')
+  render(<PageOf person="vera" />).unmount()
   play('a'.repeat(32))
   function Player() {
     useState(() => play('b'.repeat(32)))
@@ -206,4 +214,88 @@ it('a tab of the last profile that comes back leaves the next one’s starts', (
   hears('pageshow')
   expect(reload).toHaveBeenCalledOnce()
   expect(plays()).toHaveLength(1)
+})
+
+it('the picker of a browser opened again keeps her starts, and so does picking herself', async () => {
+  vi.stubGlobal('fetch', posts.mockReset())
+  render(<PageOf person="vera" />).unmount()
+  play('a'.repeat(32))
+  render(<PageOf person="" />).unmount()
+  await leaving(async () => ({ href: '/' }))({ person: 'vera' })
+  render(<PageOf person="vera" />)
+  expect(plays()).toHaveLength(1)
+  expect(posts).not.toHaveBeenCalled()
+})
+
+it('a PIN that does not open the next profile loses none of her starts', async () => {
+  vi.stubGlobal('fetch', posts.mockReset().mockRejectedValue(new TypeError()))
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  render(<PageOf person="vera" />)
+  play('a'.repeat(32))
+  await leaving(async () => ({ error: 'pin' as const }))({ person: 'iara' })
+  expect(plays()).toHaveLength(1)
+})
+
+it.each(['site', 'shared'] as const)(
+  'on a Casa’s browser the page that opens another profile sends the last one’s %s starts by the Casa',
+  (scope) => {
+    vi.stubGlobal(
+      'fetch',
+      posts.mockReset().mockResolvedValue(new Response(null, { status: 204 })),
+    )
+    function CasaPage({ person }: { person: string | undefined }) {
+      useProfileOpened(person, true)
+      useState(() => person && play(codeOf(person), scope))
+      return null
+    }
+    render(<CasaPage person="ana" />).unmount()
+    // "Quem vai assistir?" opens nobody.
+    render(<CasaPage person={undefined} />).unmount()
+    expect(posts).not.toHaveBeenCalled()
+    render(<CasaPage person="bia" />)
+    expect(posts).toHaveBeenCalledOnce()
+    const [url, init] = posts.mock.calls[0]!
+    expect(url).toBe('/api/casa/desfecho')
+    expect(new Headers(init?.headers).get('x-finder-profile')).toBeNull()
+    expect(init?.body).toContain(codeOf('ana'))
+    // Her own, of a player that opened with the page.
+    expect(plays()).toEqual([expect.stringContaining(codeOf('bia'))])
+  },
+)
+
+it('a page that changes profile without loading again opens its player with the next one', () => {
+  vi.stubGlobal(
+    'fetch',
+    posts.mockReset().mockResolvedValue(new Response(null, { status: 204 })),
+  )
+  function Player({ person }: { person: string }) {
+    useState(() => play(codeOf(person), 'shared'))
+    return null
+  }
+  function CasaPage({ person }: { person: string }) {
+    useProfileOpened(person, true)
+    return <Player key={person} person={person} />
+  }
+  const page = render(<CasaPage person="ana" />)
+  page.rerender(<CasaPage person="bia" />)
+  expect(plays()).toEqual([expect.stringContaining(codeOf('bia'))])
+})
+
+it('sends her starts as "Esqueci o PIN" leaves for Google, which opens another', () => {
+  vi.stubGlobal('fetch', posts.mockReset().mockRejectedValue(new TypeError()))
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const { container } = render(<PageOf person="bia" />)
+  play('a'.repeat(32))
+  const form = document.createElement('form')
+  form.innerHTML = '<button formaction="/auth/pin"></button>'
+  container.append(form)
+  form.dispatchEvent(
+    new SubmitEvent('submit', {
+      bubbles: true,
+      submitter: form.querySelector('button'),
+    }),
+  )
+  expect(posts).toHaveBeenCalledOnce()
+  render(<PageOf person="ana" />)
+  expect(plays()).toEqual([])
 })

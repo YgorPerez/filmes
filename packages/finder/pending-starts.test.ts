@@ -54,7 +54,7 @@ void test('signing out tries each start once and keeps none, whatever the answer
       asked.push(url)
       return answer()
     })
-    await forgetSiteStarts(storage, 'vera')
+    await forgetSiteStarts(storage)
     assert.deepEqual(asked.sort(), [
       '/api/casa/desfecho',
       '/api/tv/desfecho',
@@ -151,6 +151,7 @@ void test('the login page clears the Conta’s starts, and leaves the Casa’s a
     'finder.pending-starts.site.a.whole': '1',
     'finder.pending-start.site.b.whole': '1',
     'finder.starts-login.site': '1',
+    'finder.starts-of': '1',
     'finder.pending-starts.shared.c.whole': '1',
     'finder.pending-starts.tv.d.whole': '1',
     'finder.siteless': '1',
@@ -160,5 +161,5 @@ void test('the login page clears the Conta’s starts, and leaves the Casa’s a
     value: (key: string) => Reflect.deleteProperty(localStorage, key),
   })
   runInNewContext(FORGET_SITE_STARTS, { localStorage })
-  assert.deepEqual(Object.keys(localStorage), Object.keys(kept).slice(3))
+  assert.deepEqual(Object.keys(localStorage), Object.keys(kept).slice(4))
 })
