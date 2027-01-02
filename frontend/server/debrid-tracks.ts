@@ -54,6 +54,8 @@ type Listed = StatedRelease & {
   audio: string[]
   /** The ones its tracks were found to have. */
   heard?: string[]
+  /** `audio` is only a guess. */
+  assumedAudio?: true
   /** Its listing says "Multi" or "Dual". */
   saysMulti?: boolean
   /** Its listing names no language, and it is no English for that. */
@@ -261,6 +263,22 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * for. */
   leftOut(file: F) {
     return this.asked.requestedAudio !== undefined && this.#behind.has(file)
+  }
+
+  /** Leaves out again one that an earlier list, or play, read. */
+  leavesOut(file: F) {
+    observeCandidate(file, 'wrongLanguage')
+    return new ReconsiderFile<F>('other language')
+  }
+
+  /** Whether the file is known to be in none of her languages: its tracks were read,
+   * or its listing names another one. One that says nothing is not. */
+  speaksAnother(file: F) {
+    if (!this.#languages || this.#proven.has(file)) return false
+    if (this.#behind.has(file)) return true
+    const isGuess = file.assumedAudio || file.saysMulti || isUnstated(file)
+    const said = linkAudio(file) ?? file.heard ?? (isGuess ? [] : file.audio)
+    return said.length > 0 && !speaksAny(said, this.#languages)
   }
 
   /** Whether the search ended during this list, before it came to the file: the

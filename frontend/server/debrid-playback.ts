@@ -701,6 +701,8 @@ type Opening = {
   /** Told of each file that begins to open; what it answers, once it ended. Not for
    * one that the reserve opens. */
   takes?: (file: string) => 'opening' | ((isOpen: boolean) => void)
+  /** Gets each answer with a file in another language, and which one it is. */
+  others?: WeakMap<object, string>
   episodeStart?: number
   clients: readonly DebridClient[]
   waysOf: (file: Candidate) => Ways
@@ -1534,7 +1536,7 @@ function mayHoldBack(slow: Candidate, opening: Opening) {
   if (opening.spare || picks || waited || options.ahead) return []
   const rest = opening.compatible
     .slice(opening.compatible.indexOf(slow) + 1)
-    .filter((file) => !stalled.has(file))
+    .filter((file) => !stalled.has(file) && !languages.leftOut(file))
   const hers = new Set([
     slow,
     ...rest.filter((file) => languages.mayReplace(slow, file)),
@@ -1642,6 +1644,9 @@ async function openThrough(
   opening: Opening,
   open: Open,
 ): Promise<OpenedThrough> {
+  // No way to the file plays what this play leaves out, however late it is.
+  if (opening.languages.leftOut(selected))
+    throw opening.languages.leavesOut(selected)
   const ended = opening.takes?.(playbackFile(selected))
   // The reserve opens it already: what was read goes on there.
   if (ended === 'opening') throw new DebridFailure('file_stalled')
@@ -3743,7 +3748,12 @@ async function openedFirst(
     .beside(
       work,
       (slow, it) => goesBefore(slow, it, opening),
-      (it) => (!it || 'advance' in it) && opening.goesOn?.() === true,
+      // One in another language ends nothing: those in hers go on.
+      (it) =>
+        (!it ||
+          'advance' in it ||
+          opening.languages.speaksAnother(fileOf(it))) &&
+        opening.goesOn?.() === true,
     )
     .catch((error: unknown) => inPlace(opening, error))
   if ('advance' in opened && opened.advance.slow)
@@ -3838,6 +3848,7 @@ type ListOpening = Pick<Opening, 'options' | 'turn' | 'lists'> &
       | 'waits'
       | 'isEarly'
       | 'takes'
+      | 'others'
     >
   >
 
@@ -3879,6 +3890,7 @@ function openingOf(
     waits: play.waits,
     isEarly: play.isEarly,
     takes: play.takes,
+    others: play.others,
     turn,
     stalled: play.stalled ?? new Set<Candidate>(),
     covers: pressedOn(options),
@@ -3971,6 +3983,19 @@ async function resolveThrough(
         !addless.has(client) && !asked.some((way) => way.client === client),
     )
   }
+  /** The answers with a file in another language, and which one it is. */
+  const others = new WeakMap<object, string>()
+  /** The first of them, which the order put first: it plays once nothing in hers may open any more. */
+  let other: Resolved | undefined
+  /** Whether the answer waits, for its file is in another language (#2703). Whoever
+   * opened it asks here before it plays. */
+  function setsAside(answer: Resolved) {
+    const file = others.get(answer)
+    if (file === undefined) return false
+    lacking.add(file)
+    other ??= answer
+    return true
+  }
   /** Nothing is added while a service downloads, nor once no account takes it. */
   const addsNone = () =>
     isDownloading ||
@@ -4034,7 +4059,7 @@ async function resolveThrough(
     if (!fetches && isReadyIn(list, lead)) return false
     // Nothing is downloaded while what is ready may still play.
     if (fetches) {
-      if (reserve?.opened) return true
+      if (reserve?.opened || other) return true
       const tried = triedOf(list)
       const isLeft = list.compatible.some(
         (file) =>
@@ -4064,6 +4089,8 @@ async function resolveThrough(
     const tried = triedOf(list)
     for (const file of list.compatible)
       if (reserve?.isLate(list, file)) tried.delete(playbackFile(file))
+      // One in another language is enough.
+      else if (other && !isAsked(file, options)) tried.add(playbackFile(file))
     const left = withoutTried(list, tried)
     const all = left && addsNone() ? readyOf(left, options, looks) : left
     if (!all) return undefined
@@ -4194,6 +4221,7 @@ async function resolveThrough(
         // The play reads the whole list of the account before it adds there.
         ({ client }) => !addsNone() && !play.lists.reading(client.account),
         () => late.count(),
+        setsAside,
         // What the play passed over stays so: its account said nothing in time.
         (list, file) =>
           addsNone() &&
@@ -4244,6 +4272,7 @@ async function resolveThrough(
                 }
               : { readyOnly: true as const, looks }),
             lacking: unspoken,
+            others,
             late: lateFiles(1),
           },
           authorizePlay,
@@ -4267,18 +4296,28 @@ async function resolveThrough(
    * has in the latest list. */
   function won(answer: Resolved) {
     branches.won(answer)
-    const file = reserve?.fileOf(answer)
+    const file = reserve?.fileOf(answer) ?? others.get(answer)
     const list = reserve?.newest
     if (!file || !list || !('next' in answer)) return answer
     list.keepNumbers(true)
     const same = list.files.find((one) => playbackFile(one) === file)
     return { ...answer, next: same?.next ?? answer.next }
   }
+  /** What plays once nothing better is left: one below the height, else one in
+   * another language. */
+  const leftOver = async () =>
+    (await reserve?.last()) ?? (other && withRejected(other))
+  /** The answer, with what did not open in the lists before its own. */
+  function withRejected(played: Resolved) {
+    if (!rejected.size || !('rejectedFiles' in played)) return played
+    const all = new Set([...rejected, ...(played.rejectedFiles ?? [])])
+    return { ...played, rejectedFiles: [...all] }
+  }
   const answer = async (end: Unopened) =>
-    won((!end.goesOn && (await reserve?.last())) || sayOf(end))
+    won((!end.goesOn && (await leftOver())) || sayOf(end))
   /** What the play answers once nothing else may open. */
   async function finish() {
-    const low = await reserve?.last()
+    const low = await leftOver()
     if (low) return won(low)
     // The time ended before they answered: nothing says that they do not play.
     const isSilent = stalled.size > 0 && !rejected.size
@@ -4319,6 +4358,8 @@ async function resolveThrough(
       // An HD that a later list brought still goes first.
       if (reserve?.opened && isLow)
         return won((await reserve.last()) ?? reserve.opened)
+      const [lead] = candidates.leads
+      if (lead && !isAsked(lead, options)) reserve?.begins()
       opened = candidates
       const { consumed } = candidates
       const refusing = addless.size
@@ -4370,6 +4411,7 @@ async function resolveThrough(
                 unheld: reserve?.unheld,
                 takesNone,
                 takes: reserve?.takes,
+                others,
                 isEarly: (file, fetches) => {
                   const hasMore = later.resume !== undefined
                   const waits = isEarly(found, file, hasMore, fetches)
@@ -4408,31 +4450,36 @@ async function resolveThrough(
         const { result } = end
         if ('ready' in result) {
           next = result.ready
-          links = result.links
+          links = result.links.then((answer) =>
+            setsAside(answer) ? fail('no_source') : answer,
+          )
+          // Who hears it is the next round.
+          links.catch(() => undefined)
           continue
         }
-        const played = won(result)
-        if (!rejected.size || !('rejectedFiles' in played)) return played
-        const all = new Set([...rejected, ...(played.rejectedFiles ?? [])])
-        return { ...played, rejectedFiles: [...all] }
+        if (!setsAside(result)) return withRejected(won(result))
       }
       options.signal?.throwIfAborted()
-      const isDownload = end.why === 'preparing'
-      // A stepped player asks for the next file itself. What it stops on, a
-      // download or an exhausted advance, first finishes this search: another
-      // numbering, or a file that is ready.
-      const goesOn =
-        !options.manual &&
-        !options.expectedFile &&
-        (options.preparationWidth
-          ? !isDownload && (!end.advanced || !later.waiting)
-          : isDownload || addsNone()
-            ? serial
-            : !end.advanced)
-      // One that is slow may still play here.
-      if (!goesOn && !(serial && late.pending())) return await answer(end)
-      if (end.advanced) consumed.add(end.advanced)
-      if (!last || weightOf(end) >= weightOf(last)) last = end
+      if (!('result' in end)) {
+        const isDownload = end.why === 'preparing'
+        // A stepped player asks for the next file itself. What it stops on, a
+        // download or an exhausted advance, first finishes this search: another
+        // numbering, or a file that is ready.
+        const goesOn =
+          !options.manual &&
+          !options.expectedFile &&
+          (options.preparationWidth
+            ? !isDownload && (!end.advanced || !later.waiting)
+            : isDownload || addsNone()
+              ? serial
+              : !end.advanced)
+        // One that is slow may still play here. The next request would open again
+        // the one that waits for hers.
+        const isLeft = serial && (late.pending() || other !== undefined)
+        if (!goesOn && !isLeft) return await answer(end)
+        if (end.advanced) consumed.add(end.advanced)
+        if (!last || weightOf(end) >= weightOf(last)) last = end
+      }
       // Another numbering can repeat the same file. Only exclude attempts
       // that actually failed, both from opening and the player's count. One that
       // is slow still opens, and may be what plays.
@@ -4467,7 +4514,7 @@ async function resolveThrough(
     }
   } catch (error) {
     options.signal?.throwIfAborted()
-    const low = await reserve?.last()
+    const low = await leftOver()
     if (low) {
       console.warn('Finder resolver reserve plays', reason(error))
       return won(low)
@@ -4602,6 +4649,8 @@ class Reserve {
     private readonly mayAdd: (way: Way) => boolean,
     /** How many slow files of the play go on beside it. */
     private readonly late: () => number,
+    /** Whether what opened waits for one in her language. */
+    private readonly setsAside: (answer: Resolved) => boolean,
     /** Whether only an add tells if the file is ready, and one may ask so. */
     private readonly looksAt: (
       list: RankedCandidates,
@@ -4646,6 +4695,10 @@ class Reserve {
   hears(list: RankedCandidates) {
     if (!this.#lists.includes(list)) this.#lists.unshift(list)
     this.#wake()
+  }
+  /** The play opens one in another language: what is ready in hers waits no more. */
+  begins() {
+    this.#idle.resolve()
   }
   /** Whether the play only waits: what is ready opens meanwhile. */
   waits(isWaiting: boolean) {
@@ -4906,6 +4959,7 @@ class Reserve {
       .then(
         (opened) => {
           if (!('url' in opened || 'link' in opened)) return
+          if (this.setsAside(opened)) return
           if (this.#opened && !isHigh) return
           this.#opened = opened
           this.#files.set(opened, id)
@@ -5802,7 +5856,11 @@ function answerWith(
     beside?.answered(undefined)
     return fail('no_source')
   }
-  return resolvedFile(opened, opening, candidates, options)
+  const answer = resolvedFile(opened, opening, candidates, options)
+  const file = fileOf(opened)
+  if (opening.languages.speaksAnother(file))
+    opening.others?.set(answer, playbackFile(file))
+  return answer
 }
 
 /** A listed position alone can alias the first file of a season pack. */

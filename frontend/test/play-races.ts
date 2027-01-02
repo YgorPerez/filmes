@@ -67,6 +67,8 @@ export type Race = {
   lastHeight?: 720 | 1080 | 2160
   /** The file that she picked. */
   picked?: string
+  /** Her language is only what she prefers: another one may play last (#2703). */
+  prefers?: true
   /** An episode of a series, or one whose addons number it in two ways. */
   episode?: 'plain' | 'mapped'
   /** When each account says what it has, from when TorBox is asked; `shared` is a
@@ -709,7 +711,7 @@ async function raced(
       const options: SourceOptions = {
         language: 'ja',
         original: ['ja'],
-        requestedAudio: 'ja',
+        ...(!race.prefers && { requestedAudio: 'ja' }),
         ...(race.episode && { verifyOriginal: true }),
         play,
         step: race.step || undefined,
