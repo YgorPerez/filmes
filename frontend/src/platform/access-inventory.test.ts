@@ -683,6 +683,7 @@ test('what the phone does as her own Conta alone, and what a TV does with her ap
   const SIGNED_IN_THE_APP = [
     'autorizar-perfil',
     'casa',
+    'diagnostico',
     'exportar',
     'pacote',
     'relatorios',
