@@ -37,7 +37,7 @@ Gere os dois APKs com `apk:lab` (`packages/finder/README.md`): A é a base e B, 
 - `touches`: o que mais ela pode afetar. Na dúvida, inclua: o que fica fora não é julgado.
 - `control`: um tipo que nenhuma das mudanças pode afetar.
 - Os tipos são `open-` e `back-` com `shelf`, `list`, `settings` ou `playback`. Cada página a mais custa minutos.
-- **`pause`: deixe fora.** As margens só valem para a pausa de 3 s até a conferência da pausa passar.
+- **`pause`: deixe fora.** As margens só valem para a pausa de 3 s até a conferência da pausa passar. O plano recusa uma pausa cuja rota não cabe nos 180 s de um vídeo.
 
 Para conferir a pausa, use só a compilação `a` e `"pauses": [3000, 1500]` no lugar de `changes`, `control` e `pause`. Se passar, use `"pause": 1500` nos planos seguintes. Se não, confira 2000; se também não, fique em 3 s.
 
@@ -49,12 +49,23 @@ node packages/finder/phone-compare-run.ts package plano.json <pasta nova>
 
 Ele escreve `request.json`, `plan.zip` e os APKs, com hashes, commits, passos e minutos tirados do plano, e imprime o `devq validate` com os arquivos. Rode-o na pasta, com o Build Tools 36.0.0 do Android no `PATH` (o `devq` não lê o certificado pelo 37). Depois envie com `devq submit` e os mesmos arquivos (`devq help request`). Para mudar o pedido, mude o plano e gere outra pasta.
 
+## Quando uma execução para
+
+O `run` e o `finish` saem com código 4 e imprimem o motivo e o que fazer. Os motivos e as instruções estão em `phone-stops.ts`, e o pedido à fila os repete.
+
+- **Reprovam a B:** uma página do plano que não abriu, a rota que terminou em outra página ou o app que morreu no meio dela.
+- **Não reprovam ninguém:** outro app na frente, a tela que não se deixou ler, a página de erro do servidor ou uma página fora do plano que não abriu no ensaio. Conserte a causa e dê o mesmo `run`.
+- **Um vídeo que não se deixa ler** é posto de lado, e o `run` o grava de novo. Na segunda falha da mesma gravação, devolva o pedido.
+- **Ctrl-C no `run`** libera o celular antes de sair, e o próximo `run` continua dali.
+
+O texto do erro fica em `OUT/stops.json`, na máquina do guardião. Para `OUT/send` vão só o motivo e um código.
+
 ## Ler o veredito
 
 O guardião devolve `verdict.txt`, com uma resposta por mudança e o motivo de cada parte que não passou:
 
 - **`passed`**: ganhou o que devia e não piorou o que pode afetar.
-- **`failed`**: o ganho não veio, um tipo ficou mais lento ou a B abriu uma página errada. É um resultado: não meça de novo.
+- **`failed`**: o ganho não veio, um tipo ficou mais lento, ou a B abriu uma página errada ou morreu no meio da rota. É um resultado: não meça de novo.
 - **`unproven`**: o ruído não deixa decidir. Não conte como ganho nem como perda.
 
 ## Estender

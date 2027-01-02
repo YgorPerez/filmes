@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { armOf, judge, readPlan, type Trial } from './phone-compare.ts'
+import {
+  armOf,
+  judge,
+  readPlan,
+  type Arm,
+  type Trial,
+} from './phone-compare.ts'
+import type { Reason } from './phone-stops.ts'
 
 const SHA = 'a'.repeat(64)
 const build = { apk: 'a.apk', sha256: SHA, commit: '1d5b1702c' }
@@ -31,6 +38,7 @@ void test('a plan gives the kinds to record: what the changes touch, and the con
     'open-playback',
     'open-settings',
   ])
+  assert.ok(plan.type === 'comparison')
   assert.deepEqual(plan.changes['#1']?.touches, ['open-list', 'back-list'])
   assert.equal(readPlan(PAUSES).kinds.length, 8)
 })
@@ -47,9 +55,22 @@ void test('a plan that cannot be judged says everything that is wrong', () => {
   wrong({ builds: { a: build, b: build } }, /same APK/)
   wrong({ builds: { a: build, b: { ...build, sha256: 'x' } } }, /b.*sha256/)
   wrong({ pause: 200 }, /pause/)
+  // `in` would find it in any object.
+  wrong({ control: 'toString' }, /control.*toString/)
   wrong({ profile: '', server: 1 }, /profile[^]*server/)
   assert.throws(() => readPlan({ ...PAUSES, pauses: [1500, 3000] }), /pauses/)
   assert.throws(() => readPlan('text'), /plan/)
+})
+
+void test('a pause whose route outlasts a video is refused', () => {
+  const kinds = ['open-list', 'back-list', 'open-shelf', 'back-shelf']
+  const plan = (pause: number) => () => readPlan({ ...PLAN, pause })
+  assert.doesNotThrow(plan(3000))
+  assert.throws(plan(12_000), /12000 ms[^]*180 s/)
+  assert.throws(
+    () => readPlan({ ...PAUSES, kinds, pauses: [12_000, 3000] }),
+    /180 s/,
+  )
 })
 
 const PER_RECORDING = 4
@@ -129,6 +150,18 @@ void test('a kind the change can touch may not get slower: 25 ms, and the margin
   assert.deepEqual(slower(42.1), { '#1': 'failed', '#2': 'passed' })
 })
 
+void test('each measure is judged by its own medians: a page later to rest fails, whatever its response did', () => {
+  const rest = (ms: number) => (w: World) => {
+    for (const t of inB(w, 'open-list')) t.settled! += ms
+  }
+  assert.deepEqual(after(rest(500)), { '#1': 'failed', '#2': 'passed' })
+  // In one pair of rounds only.
+  const once = (w: World) => {
+    for (const t of inB(w, 'open-list')) if (t.round === 1) t.settled! += 500
+  }
+  assert.deepEqual(after(once), { '#1': 'unproven', '#2': 'passed' })
+})
+
 void test('one far sample does not change a verdict, several do', () => {
   const far = (count: number) =>
     after((w) => later(inB(w, 'open-list').slice(0, count), 2500))
@@ -155,19 +188,42 @@ void test('a control that moved leaves every time unproven', () => {
 const all = (verdict: string) => ({ '#1': verdict, '#2': verdict })
 void test('a wrong page or an unanswered command in B fails every change, and in A decides none', () => {
   const look = (recording: string, verdict: 'right' | 'wrong' | null) => ({
-    looks: [{ recording, index: 7, kind: 'open-list', distance: 9, verdict }],
+    looks: [
+      {
+        recording,
+        arm: recording.includes('b') ? ('b' as Arm) : ('a' as Arm),
+        index: 7,
+        kind: 'open-list',
+        distance: 9,
+        verdict,
+      },
+    ],
   })
   assert.deepEqual(verdicts(world(), look('1-b-1', 'wrong')), all('failed'))
   assert.deepEqual(verdicts(world(), look('1-b-1', 'right')), all('passed'))
   assert.deepEqual(verdicts(world(), look('1-b-1', null)), all('unproven'))
   assert.deepEqual(verdicts(world(), look('0-a-1', 'wrong')), all('passed'))
-  const stop = (recording: string) => ({
-    stops: [{ at: '', recording, page: true, why: 'another page', next: '' }],
+  const stop = (recording: string, reason: Reason = 'wrong-page') => ({
+    stops: [
+      {
+        at: '',
+        recording,
+        arm: recording.includes('b') ? ('b' as Arm) : ('a' as Arm),
+        reason,
+        why: 'another page',
+        next: '',
+      },
+    ],
   })
   assert.deepEqual(verdicts(world(), stop('1-b-2')), all('failed'))
   assert.deepEqual(
     verdicts({ trials: [], blocks: 0 }, stop('1-b-2')),
     all('failed'),
+  )
+  assert.deepEqual(verdicts(world(), stop('1-b-2', 'app-died')), all('failed'))
+  assert.deepEqual(
+    verdicts(world(), stop('1-b-2', 'app-behind')),
+    all('passed'),
   )
   assert.deepEqual(verdicts(world(), stop('0-a-2')), all('passed'))
   const silent = (arm: string) => (w: World) => {
@@ -209,4 +265,11 @@ void test('a shorter pause can be used when no kind moves beyond its margin', ()
       usable((w) => later(inB(w, 'back-list'), ms)),
       'failed',
     )
+  // The page at rest moved, and the response did not.
+  assert.equal(
+    usable((w) => {
+      for (const t of inB(w, 'back-list')) t.settled! += 300
+    }),
+    'failed',
+  )
 })

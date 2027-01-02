@@ -4,9 +4,17 @@
 import { createHash } from 'node:crypto'
 import { crc32 } from 'node:zlib'
 import { LAB_PACKAGE } from '../../scripts/lab-apk-check.ts'
-import { PER_ROUND, readPlan, ROUNDS, type Plan } from './phone-compare.ts'
+import {
+  PER_ROUND,
+  PLAN_FIELDS,
+  readBlocks,
+  readPlan,
+  ROUNDS,
+  routeSeconds,
+  type Plan,
+} from './phone-compare.ts'
 import { phoneRoute } from './phone-routes.ts'
-import { phoneScreenPlan, planSeconds } from './phone-screen.ts'
+import { NEXT } from './phone-stops.ts'
 
 /** What of this machine a package depends on. */
 export type Machine = {
@@ -17,18 +25,6 @@ export type Machine = {
   commit: (name: string) => string
 }
 
-/** The rest of a written plan stays here. */
-const FIELDS = [
-  'ticket',
-  'app',
-  'profile',
-  'scroll',
-  'changes',
-  'control',
-  'pause',
-  'pauses',
-  'kinds',
-]
 type Written = Record<string, unknown> & {
   builds?: Record<string, Record<string, unknown> | undefined>
 }
@@ -36,7 +32,8 @@ type Written = Record<string, unknown> & {
 /** The plan as the keeper gets it, and where each of its APKs is here. */
 function complete(written: Written, machine: Machine) {
   const plan: Record<string, unknown> = Object.fromEntries(
-    FIELDS.filter((name) => written[name] !== undefined).map((name) => [
+    // The rest of what someone wrote in it stays here.
+    PLAN_FIELDS.filter((name) => written[name] !== undefined).map((name) => [
       name,
       written[name],
     ]),
@@ -71,32 +68,29 @@ const RECORDING_S = 12
 const READS_S = 6
 
 /** The minutes of the phone that one block takes. */
-function minutesOf({ app, profile, scroll, kinds, pauses }: Plan) {
-  // Where the targets are does not change how long it takes.
-  const places = Array.from({ length: 999 }, () => ({ x: 1, y: 1 }))
-  const start = { asks: profile, scroll }
-  const seconds = (choice: object) => {
-    const { steps } = phoneRoute('pages', app, { ...start, ...choice })
-    return planSeconds(phoneScreenPlan(steps, places, app, undefined, profile))
-  }
-  const commands = phoneRoute('pages', app, start).steps.filter(
+function minutesOf(plan: Plan) {
+  const { app, kinds, pauses } = plan
+  const commands = phoneRoute('pages', app).steps.filter(
     (step) => 'kind' in step,
   ).length
   const recordings = [pauses.a, pauses.b].reduce<number>(
     (sum, pause) =>
       sum +
-      ((ROUNDS * PER_ROUND) / 2) * (seconds({ kinds, pause }) + RECORDING_S),
+      ((ROUNDS * PER_ROUND) / 2) *
+        (routeSeconds(plan, { kinds, pause }) + RECORDING_S),
     0,
   )
-  const rehearsal = seconds({}) + commands * READS_S
+  const rehearsal = routeSeconds(plan) + commands * READS_S
   return Math.ceil(
     (START_S + INSTALLS * INSTALL_S + rehearsal + recordings) / 60,
   )
 }
 
-const purposeOf = ({ builds, changes, control, pauses }: Plan) => {
-  if (!control)
+const purposeOf = (plan: Plan) => {
+  const { builds, pauses } = plan
+  if (plan.type === 'pause-check')
     return `whether the Finder lab app gives the same times with ${pauses.b} ms between commands as with ${pauses.a} ms. One build, at ${builds.a.commit}`
+  const { changes, control } = plan
   const each = Object.entries(changes).map(([name, { gain, touches }]) => {
     const others = touches.filter((kind) => !gain.includes(kind))
     return `${name} makes ${gain.join(', ')} faster${others.length ? ` without making ${others.join(', ')} slower` : ''}`
@@ -107,14 +101,14 @@ const purposeOf = ({ builds, changes, control, pauses }: Plan) => {
 function stepsOf(plan: Plan, tools: string, out: string, blocks: number) {
   const one = tools === plan.server
   const server = one ? 'CHECKOUT' : 'SERVER'
-  const tool = (command: string) =>
+  const compareCommand = (command: string) =>
     `node CHECKOUT/packages/finder/phone-compare-run.ts ${command}`
   const more = blocks > 1
   const total = blocks * ROUNDS * PER_ROUND
-  const run = tool(
+  const run = compareCommand(
     `run IN/plan.json OUT ${server} --serial SERIAL${more ? ` --blocks ${blocks}` : ''}`,
   )
-  const finish = tool('finish IN/plan.json OUT')
+  const finish = compareCommand('finish IN/plan.json OUT')
   const apks = [
     ...new Map(
       Object.values(plan.builds).map(({ apk, sha256 }) => [apk, sha256]),
@@ -132,14 +126,14 @@ function stepsOf(plan: Plan, tools: string, out: string, blocks: number) {
       more
         ? `OUT is the folder ${out}, kept on this machine with the recordings already made: if it is not there, return the request.`
         : `OUT is a new folder named ${out}.`,
-      `Run: ${tool(`check IN/plan.json OUT ${server}`)}. It checks the plan, the APKs and that the server starts. If any of this fails, return the request without opening a session`,
+      `Run: ${compareCommand(`check IN/plan.json OUT ${server}`)}. It checks the plan, the APKs and that the server starts. If any of this fails, return the request without opening a session`,
     ]
       .filter(Boolean)
       .join(' '),
     `in the session, with the screen on and unlocked and nobody touching the phone, run: ${run}. It starts the server, installs the lab app in place, rehearses once, makes the recordings that are missing of ${total} and frees the phone. Run nothing heavy on this machine meanwhile. Code 0: all recorded`,
-    'if run ends with code 4, it stopped and printed why: keep the folder OUT/stopped-…. When a page did not open or the route ended on another page, or the same cause came twice, do not run again: run the finish command of the next step and return the request with the reason printed and OUT/send. For any other cause, once it is fixed, give the same run command again: it goes on from the recording that was cut. Code 5 is an error before the recordings: return the request with its message',
-    `with the phone free, run: ${finish}. If "Recordings judged" is under ${total}, a recording has to be made again: give the run command once more, then finish`,
-    `for each line of the verdict that says "nobody looked at a page that differs", such as "1-b-2 #14 open-list", watch that command in OUT/1-b-2/screen.mp4 (14 is its "mark trial" in plan.txt there) beside the same command in OUT/0-a-1/screen.mp4. Right is the same page at the same place, even if a picture had not arrived. Record it with: ${tool('look OUT 1-b-2 14 right "what you saw"')}, or wrong in place of right`,
+    `if run ends with code 4, it stopped: keep the folder OUT/stopped-…, if there is one, and do what it printed. That is one of these. "${NEXT.failed}" "${NEXT.again}" "${NEXT.unreadable}" Here \`run\` is the command above and \`finish\` the one of the next step; a request is returned with the line that begins with STOPPED and OUT/send. Code 5 is an error before the recordings: return the request with its message`,
+    `with the phone free, run: ${finish}. If it ends with code 4, a video could not be used: do what it printed, as for run, and then finish`,
+    `for each line of the verdict that says "nobody looked at a page that differs", such as "1-b-2 #14 open-list", watch that command in OUT/1-b-2/screen.mp4 (14 is its "mark trial" in plan.txt there) beside the same command in OUT/0-a-1/screen.mp4. Right is the same page at the same place, even if a picture had not arrived. Record it with: ${compareCommand('look OUT 1-b-2 14 right "what you saw"')}, or wrong in place of right`,
     `run finish again. Code 0: passed; 1: something failed; 2: something is unproven. Each of them is a result: make no recording again because of it. Send only OUT/send. Videos, stills and logs stay on this machine. Keep OUT: more recordings may be asked for`,
   ]
 }
@@ -147,8 +141,7 @@ function stepsOf(plan: Plan, tools: string, out: string, blocks: number) {
 /** The package of a written plan. With `blocks`, the request goes on with a
  * comparison that already has all the blocks but the last. */
 export function packageOf(written: unknown, machine: Machine, blocks = 1) {
-  if (!Number.isInteger(blocks) || blocks < 1)
-    throw new Error('the blocks are how many of 12 recordings, in all')
+  readBlocks(blocks)
   if (typeof written !== 'object' || written === null)
     throw new Error('the plan is not an object')
   const { plan: completed, apks } = complete(written as Written, machine)
@@ -181,7 +174,7 @@ export function packageOf(written: unknown, machine: Machine, blocks = 1) {
       measure: [
         'the files of OUT/send: verdict.txt, verdict.json and trials.json, with the response and the time at rest of each command',
         'passed if verdict.txt says passed for each change, or for the pause; failed and unproven are results too',
-        'if run stopped: when, at which recording and the reason it printed',
+        'if run stopped: when, and the line it printed that begins with STOPPED',
       ],
     },
   }

@@ -162,6 +162,7 @@ export default defineConfig({
           'packages/engine/src/rebuild/migrations.ts',
           'packages/engine/test/global-setup.ts',
           'packages/finder/app-config.test.ts',
+          // On node:test, without Vitest's temp-folder.ts: `t.after` removes it.
           'packages/finder/phone-compare-record.test.ts',
           'packages/finder/tv-latency-run.ts',
           'packages/finder/phone-latency-run.ts',

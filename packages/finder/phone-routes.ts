@@ -143,7 +143,7 @@ export type RouteChoice = {
 }
 
 /** What each page of the `pages` route has on the screen, in a dump. */
-export const PAGE_SHOWS: Record<string, RegExp> = {
+const SHOWS = {
   'open-shelf': /resource-id="title-header"/,
   'back-shelf': /resource-id="poster\/1\//,
   'open-list': /resource-id="title-header"/,
@@ -156,6 +156,10 @@ export const PAGE_SHOWS: Record<string, RegExp> = {
   'open-playback': /content-desc="Voltar para Ajustes"/,
   'back-playback': /content-desc="Voltar para Você"/,
 }
+export type PageKind = keyof typeof SHOWS
+/** The kinds of command of the `pages` route. */
+export const PAGE_KINDS = Object.keys(SHOWS) as PageKind[]
+export const PAGE_SHOWS: Record<string, RegExp> = SHOWS
 /** The page a command of the `pages` route opens or leaves. */
 const pageOf = (kind: string) => kind.replace(/^(open|back)-/, '')
 
@@ -583,8 +587,8 @@ const placesIn = (step: PhoneStep) => {
     : 0
 }
 
-/** Less would leave a trial no time to answer. */
-const MIN_PAUSE_MS = 1000
+/** Less would leave a trial no time to answer and come to rest. */
+export const MIN_PAUSE_MS = 1000
 
 /** A route as chosen, with its share of `places`, those a rehearsal of the
  * whole route found. Only `pages` takes a choice. A page on the way to one
@@ -604,7 +608,7 @@ export function phoneRoute(
   const route = PHONE_ROUTES[flow]
   if (!route)
     throw new Error(`no route ${flow}: ${Object.keys(PHONE_ROUTES).join(', ')}`)
-  const { kinds = Object.keys(PAGE_SHOWS), pause } = choice
+  const { kinds = PAGE_KINDS, pause } = choice
   if (flow !== 'pages') {
     if (Object.values(choice).some((each) => each !== undefined))
       throw new Error(`only the pages route takes a choice, not ${flow}`)
@@ -617,7 +621,7 @@ export function phoneRoute(
   const unknown = kinds.filter((kind) => !Object.hasOwn(PAGE_SHOWS, kind))
   if (unknown.length || !kinds.length)
     throw new Error(
-      `no kind ${unknown.join(', ')} in pages: ${Object.keys(PAGE_SHOWS).join(', ')}`,
+      `no kind ${unknown.join(', ')} in pages: ${PAGE_KINDS.join(', ')}`,
     )
   if (pause !== undefined && !(pause >= MIN_PAUSE_MS && pause < Infinity))
     throw new Error(`the pause is at least ${MIN_PAUSE_MS} ms`)

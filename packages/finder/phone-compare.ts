@@ -1,10 +1,21 @@
 // A comparison of two builds on the phone (#6350), without the phone: its plan
 // and its verdict, by a rule fixed before the run. phone-compare-record.ts
 // makes the recordings and reads them; phone-compare-run.ts is the command.
+import { RECORDER_LIMIT_S } from './phone-latency.ts'
 import margins from './phone-margins.json' with { type: 'json' }
+import {
+  MIN_PAUSE_MS,
+  PAGE_KINDS,
+  phoneRoute,
+  type PageKind,
+  type RouteChoice,
+} from './phone-routes.ts'
+import { phoneScreenPlan, planSeconds } from './phone-screen.ts'
+import { againstB, stopText, type Stop } from './phone-stops.ts'
 
-const MARGINS: Record<string, Record<Measure, number>> = margins.kinds
 type Measure = 'response' | 'settled'
+const perKind: Record<PageKind, Record<Measure, number>> = margins.kinds
+const MARGINS: Record<string, Record<Measure, number>> = perKind
 export type Arm = 'a' | 'b'
 
 /** One block: each build twice, so a slow drift weighs the same on both. */
@@ -13,18 +24,22 @@ export const ROUNDS = ORDER.length
 export const PER_ROUND = 3
 export const armOf = (round: number) => ORDER[round % ROUNDS]!
 
+// The rule as published for devq 718. Two of its answers are meant: a gain of
+// at least `GAIN_MS` that is above the margin passes, however near it is to
+// either; and a kind under `SLOWER_MS` slower passes even where its margin is
+// wider than that, so what such a row cannot show does not hold a change.
 /** What a gain has to reach, and how far the control may move: a frame. */
 const GAIN_MS = 16.7
 /** How much slower a kind may get. */
 const SLOWER_MS = 25
 /** The share left out at each end of an average. */
 const TRIM = 0.1
-/** Under this a command's window ends before its page is at rest. */
-const SHORTEST_PAUSE_MS = 1000
+/** Left of the recorder's limit for a slow start and slow readings. */
+const ROOM_S = 15
 
 type Build = { apk: string; sha256: string; commit: string }
 type Change = { gain: string[]; touches: string[] }
-export type Plan = {
+type Common = {
   /** Such as `filmes#6352`: whom the queue's request is for. */
   ticket?: string | undefined
   app: string
@@ -32,14 +47,64 @@ export type Plan = {
   /** The commit whose lab server answers both builds. */
   server: string
   /** How far Início scrolls to its second shelf, when not the route's own. */
-  scroll?: number
+  scroll?: number | undefined
   builds: Record<Arm, Build>
+  kinds: string[]
+}
+/** Two builds, and what each change does. */
+export type Comparison = Common & {
+  type: 'comparison'
   /** Between commands, in ms; none is the route's own. */
   pauses: Record<Arm, number | undefined>
-  /** By name, such as `#6325`. None in a check of two pauses. */
+  /** By name, such as `#6325`. */
   changes: Record<string, Change>
-  control?: string
-  kinds: string[]
+  control: string
+}
+/** One build at the usual pause, as A, and at a shorter one, as B. */
+export type PauseCheck = Common & {
+  type: 'pause-check'
+  pauses: Record<Arm, number>
+}
+export type Plan = Comparison | PauseCheck
+
+/** Every field of a written plan. What is not here is not read, and does not
+ * go to the queue. */
+export const PLAN_FIELDS = [
+  'ticket',
+  'app',
+  'profile',
+  'server',
+  'scroll',
+  'builds',
+  'changes',
+  'control',
+  'pause',
+  'pauses',
+  'kinds',
+] as const
+type Written = Partial<Record<(typeof PLAN_FIELDS)[number], unknown>>
+
+/** How many blocks there are to be in all, or throws. */
+export function readBlocks(given: unknown = 1) {
+  const blocks = Number(given)
+  if (!Number.isInteger(blocks) || blocks < 1)
+    throw new Error('the blocks are how many of 12 recordings, in all')
+  return blocks
+}
+
+/** About how long a route of the plan takes, in seconds. */
+export function routeSeconds(
+  { app, profile, scroll }: Pick<Common, 'app' | 'profile' | 'scroll'>,
+  choice: RouteChoice = {},
+) {
+  // Where the targets are does not change how long it takes.
+  const places = Array.from({ length: 999 }, () => ({ x: 1, y: 1 }))
+  const { steps } = phoneRoute('pages', app, {
+    asks: profile,
+    scroll,
+    ...choice,
+  })
+  return planSeconds(phoneScreenPlan(steps, places, app, undefined, profile))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,10 +112,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** Reads a plan, or throws with everything that is wrong in it. With `pauses`,
  * `[the usual, the shorter]`, and one build, it checks the shorter pause. */
-export function readPlan(value: unknown): Plan {
-  if (!isRecord(value)) throw new Error('the plan is not an object')
+export function readPlan(given: unknown): Plan {
+  if (!isRecord(given)) throw new Error('the plan is not an object')
+  const value: Written = given
   const wrong: string[] = []
-  const text = (name: string) => {
+  const text = (name: keyof Written) => {
     const found = value[name]
     if (typeof found === 'string' && found) return found
     wrong.push(`${name} is missing`)
@@ -59,14 +125,14 @@ export function readPlan(value: unknown): Plan {
   const kindsOf = (found: unknown, where: string) => {
     const list: unknown[] = Array.isArray(found) ? found : []
     for (const kind of list)
-      if (!(String(kind) in MARGINS))
+      if (!Object.hasOwn(MARGINS, String(kind)))
         wrong.push(`${where}: no kind ${String(kind)} with a margin`)
     return list.map(String)
   }
   const pauseOf = (found: unknown) => {
     if (found === undefined) return undefined
-    if (typeof found === 'number' && found >= SHORTEST_PAUSE_MS) return found
-    wrong.push(`a pause is a number from ${SHORTEST_PAUSE_MS} ms`)
+    if (typeof found === 'number' && found >= MIN_PAUSE_MS) return found
+    wrong.push(`a pause is a number from ${MIN_PAUSE_MS} ms`)
     return undefined
   }
   const builds = isRecord(value.builds) ? value.builds : {}
@@ -96,17 +162,17 @@ export function readPlan(value: unknown): Plan {
   const a = buildOf('a')
   let plan: Plan
   if (value.pauses !== undefined) {
-    const given: unknown[] = Array.isArray(value.pauses) ? value.pauses : []
-    const [usual, shorter] = [pauseOf(given[0]), pauseOf(given[1])]
+    const pair: unknown[] = Array.isArray(value.pauses) ? value.pauses : []
+    const [usual = 0, shorter = 0] = [pauseOf(pair[0]), pauseOf(pair[1])]
     if (!usual || !shorter || shorter >= usual)
       wrong.push('pauses are [the usual, the shorter], in ms')
     const kinds = kindsOf(value.kinds, 'kinds')
     plan = {
+      type: 'pause-check',
       ...common,
       builds: { a, b: a },
       pauses: { a: usual, b: shorter },
-      changes: {},
-      kinds: kinds.length ? kinds : Object.keys(MARGINS),
+      kinds: kinds.length ? kinds : PAGE_KINDS,
     }
   } else {
     const b = buildOf('b')
@@ -127,6 +193,7 @@ export function readPlan(value: unknown): Plan {
     }
     if (!Object.keys(changes).length) wrong.push('there is no change to judge')
     plan = {
+      type: 'comparison',
       ...common,
       builds: { a, b },
       pauses: { a: pause, b: pause },
@@ -139,6 +206,14 @@ export function readPlan(value: unknown): Plan {
         ]),
       ],
     }
+  }
+  // A route cannot be timed for a plan that is wrong already.
+  for (const pause of wrong.length ? [] : new Set(Object.values(plan.pauses))) {
+    const seconds = routeSeconds(plan, { kinds: plan.kinds, pause })
+    if (seconds > RECORDER_LIMIT_S - ROOM_S)
+      wrong.push(
+        `with a pause of ${pause} ms the route takes about ${Math.round(seconds)} s, and a video has at most ${RECORDER_LIMIT_S} s, ${ROOM_S} of them for a slow start`,
+      )
   }
   if (wrong.length) throw new Error(`the plan is wrong:\n${wrong.join('\n')}`)
   return plan
@@ -157,24 +232,15 @@ export type Trial = {
 }
 /** A page that ended unlike the first recording's. Right is the same page at
  * the same place: a picture that had not arrived is right. */
-export type Look = {
+export type PageLook = {
   recording: string
+  arm: Arm
   index: number
   kind: string
   distance: number
   verdict: 'right' | 'wrong' | null
   why?: string
 }
-/** Why a run stopped. `page`: the app was not on the page of the route. */
-export type Stop = {
-  at: string
-  recording: string
-  page: boolean
-  why: string
-  next: string
-}
-export const armIn = (recording: string) => recording.split('-')[1]
-
 export type Verdict = 'passed' | 'failed' | 'unproven'
 type Row = {
   kind: string
@@ -183,7 +249,12 @@ type Row = {
   b: number
   margin: number
 }
-type Seen = { trials: Trial[]; blocks: number; looks: Look[]; stops: Stop[] }
+type Seen = {
+  trials: Trial[]
+  blocks: number
+  looks: PageLook[]
+  stops: Stop[]
+}
 
 const mean = (values: number[]) =>
   values.reduce((sum, each) => sum + each, 0) / values.length
@@ -195,8 +266,8 @@ function trimmed(trials: Trial[], measure: Measure) {
   const cut = Math.floor(values.length * TRIM)
   return mean(values.slice(cut, values.length - cut))
 }
-const median = (trials: Trial[]) => {
-  const values = ordered(trials, 'response')
+const median = (trials: Trial[], measure: Measure) => {
+  const values = ordered(trials, measure)
   return values[Math.ceil(values.length / 2) - 1]!
 }
 const ms = (value: number) => `${value.toFixed(1)} ms`
@@ -214,14 +285,20 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
     b: trimmed(of('b', kind), measure),
     margin: MARGINS[kind]![measure] / Math.sqrt(blocks),
   })
-  /** Whether B's median is on one side of A's in every pair of rounds. */
-  const inEveryPair = (kind: string, side: 'faster' | 'slower') =>
+  /** Whether B's median of a measure is on one side of A's in every pair of
+   * rounds. */
+  const inEveryPair = (
+    kind: string,
+    measure: Measure,
+    side: 'faster' | 'slower',
+  ) =>
     Array.from({ length: blocks * 2 }, (_, pair) => {
       const first = Math.floor(pair / 2) * ROUNDS
       const [a, b] = pair % 2 ? [first + 3, first + 2] : [first, first + 1]
       const at = (round: number) =>
         median(
           trials.filter((each) => each.round === round && each.kind === kind),
+          measure,
         )
       return side === 'faster' ? at(b) < at(a) : at(b) > at(a)
     }).every(Boolean)
@@ -245,11 +322,10 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
    * which of them did it. */
   const behaviour = (to: Answer, kinds: string[]) => {
     for (const each of stops)
-      if (each.page && armIn(each.recording) === 'b')
-        to.add('failed', `${each.recording}: ${each.why}`)
+      if (againstB(each, plan.kinds)) to.add('failed', stopText(each))
     for (const each of looks) {
       const name = `${each.recording} #${each.index} ${each.kind}`
-      if (each.verdict === 'wrong' && armIn(each.recording) === 'b')
+      if (each.verdict === 'wrong' && each.arm === 'b')
         to.add('failed', `${name}: wrong page or place`)
       else if (each.verdict === null)
         to.add('unproven', `${name}: nobody looked at a page that differs`)
@@ -270,7 +346,7 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
     const why = `${kind}: ${ms(gain)} faster, of ${ms(GAIN_MS)}, with a margin of ${ms(margin)}`
     if (gain < GAIN_MS - margin) to.add('failed', why)
     else if (!(gain >= Math.max(GAIN_MS, margin))) to.add('unproven', why)
-    else if (!inEveryPair(kind, 'faster'))
+    else if (!inEveryPair(kind, 'response', 'faster'))
       to.add('unproven', `${kind}: not faster in every pair of rounds`)
   }
   const notSlower = (to: Answer, kind: string, measure: Measure) => {
@@ -278,7 +354,7 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
     const slower = b - a
     if (slower <= SLOWER_MS) return
     to.add(
-      slower > SLOWER_MS + margin && inEveryPair(kind, 'slower')
+      slower > SLOWER_MS + margin && inEveryPair(kind, measure, 'slower')
         ? 'failed'
         : 'unproven',
       `${kind}, ${measure}: ${ms(slower)} slower, of at most ${ms(SLOWER_MS)}, with a margin of ${ms(margin)}`,
@@ -287,24 +363,25 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
 
   const measures = ['response', 'settled'] as const
   const answers: Record<string, { verdict: Verdict; why: string[] }> = {}
-  for (const [name, { gain, touches }] of Object.entries(plan.changes)) {
-    const to = answer()
-    behaviour(to, [...touches, plan.control!])
-    if (blocks) {
-      const control = row(plan.control!, 'response')
-      const moved = control.b - control.a
-      // The phone changed between the builds: no time of this run counts.
-      if (Math.abs(moved) > Math.max(GAIN_MS, control.margin))
-        to.add('unproven', `the control, ${control.kind}, moved ${ms(moved)}`)
-      else {
-        for (const kind of gain) gained(to, kind)
-        for (const kind of touches)
-          for (const measure of measures) notSlower(to, kind, measure)
+  if (plan.type === 'comparison')
+    for (const [name, { gain, touches }] of Object.entries(plan.changes)) {
+      const to = answer()
+      behaviour(to, [...touches, plan.control])
+      if (blocks) {
+        const control = row(plan.control, 'response')
+        const moved = control.b - control.a
+        // The phone changed between the builds: no time of this run counts.
+        if (Math.abs(moved) > Math.max(GAIN_MS, control.margin))
+          to.add('unproven', `the control, ${control.kind}, moved ${ms(moved)}`)
+        else {
+          for (const kind of gain) gained(to, kind)
+          for (const kind of touches)
+            for (const measure of measures) notSlower(to, kind, measure)
+        }
       }
+      answers[name] = to.end()
     }
-    answers[name] = to.end()
-  }
-  if (!plan.control) {
+  else {
     const to = answer()
     behaviour(to, plan.kinds)
     for (const kind of blocks ? plan.kinds : [])
@@ -312,7 +389,7 @@ export function judge(plan: Plan, { trials, blocks, looks, stops }: Seen) {
         const { a, b, margin } = row(kind, measure)
         if (Math.abs(b - a) > margin)
           to.add(
-            inEveryPair(kind, b > a ? 'slower' : 'faster')
+            inEveryPair(kind, measure, b > a ? 'slower' : 'faster')
               ? 'failed'
               : 'unproven',
             `${kind}, ${measure}: ${ms(b - a)} apart, with a margin of ${ms(margin)}`,
