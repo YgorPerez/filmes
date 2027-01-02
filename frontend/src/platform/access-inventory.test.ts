@@ -84,6 +84,7 @@ const WAYS = {
     'readAddonStatuses',
     'readFailures',
     'readPageSpeeds',
+    'askPlaybackReport',
     'readFailure',
     'readFailureReport',
     'readPlatformKeys',

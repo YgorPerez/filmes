@@ -276,7 +276,7 @@ export default defineConfig({
                 // and repeats their preload lists in the entry (#5533).
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons|diagnostic))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

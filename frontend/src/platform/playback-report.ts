@@ -13,7 +13,9 @@ import { isVersion } from '@filmes/finder/playback-start-report'
 import { isPlaybackCode } from '../../server/playback-starts'
 import { invalid, reply, unavailable } from './app-reply'
 import { valueOrCode } from './engine-log'
+import { appEngine } from './engine'
 import type { Owner } from './owners'
+import type { PlaybackAnswer } from '#/content/operations-page'
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -42,7 +44,7 @@ const isCohort = (value: unknown): value is CohortFilters =>
 // which groups are large enough to tell.
 export async function playbackReport(
   engine: Engine,
-  owner: Owner | null,
+  owner: Pick<Owner, 'admin'> | null,
   body: unknown,
 ) {
   if (!owner?.admin) return reply({ error: 'forbidden' }, 403)
@@ -64,4 +66,16 @@ export async function playbackReport(
     await engine.run(playbackTimelineByCode(code, controls)),
   )
   return parts === null ? unavailable() : reply({ parts })
+}
+
+/** `playbackReport` for Operações (#6271): the command's own answer and its
+ * status, with nothing added, so the two never tell different things. */
+export async function playbackAnswer(
+  owner: Pick<Owner, 'admin'> | null,
+  question: unknown,
+  engine = appEngine(),
+): Promise<PlaybackAnswer> {
+  const response = await playbackReport(engine, owner, question)
+  const told = (await response.json()) as Omit<PlaybackAnswer, 'status'>
+  return { status: response.status, ...told }
 }
