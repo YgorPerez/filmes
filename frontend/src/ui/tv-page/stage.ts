@@ -57,6 +57,7 @@ type Given = {
   play?: string
   /** What measures its starts (#4326); without it, nothing does. */
   starts?: PlaybackStarts
+  openedProfile?: (person: string) => void
   changed: () => void
 }
 
@@ -206,6 +207,7 @@ export class Stage implements Taker {
     this._intent = undefined
     this._session = session
     this._profile = profile
+    this._given.openedProfile?.(person)
     session.start()
     this.report()
   }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // A whole start on a Chromecast (#4328): the page that sends the title and the
 // receiver that plays it, each with its own clock and messages that take time
 // between them, joined as the server joins what the two told.
@@ -9,6 +10,7 @@ import {
   type StartReport,
 } from '@filmes/finder/playback-start'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { latestCode } from '@filmes/finder/playback-code'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import type { BrowserLink } from '../browser-link'
 import { castLink } from '../cast-link'
@@ -30,7 +32,7 @@ type Body = Record<string, unknown>
 type Told = Extract<StartReport, { mode: 'cast' }>
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   Object.defineProperty(navigator, 'webdriver', {
     value: false,
@@ -137,11 +139,10 @@ function casts({
     dress: () => undefined,
     request: request as typeof fetch,
   })
-  const toTv = cast.device.hears!
   cast.device.hears = (message) => {
     // Cast serializes at send time, dropping undefined fields on the wire.
     const sent = JSON.stringify(message)
-    setTimeout(() => toTv(JSON.parse(sent) as object), LAG)
+    setTimeout(() => on.hears(JSON.parse(sent) as object, 'sender'), LAG)
   }
   const accepted: BrowserLink[] = []
   const hand = sending(
@@ -350,7 +351,7 @@ test.each(['ended', 'left'])(
 )
 
 test('the next episode begins on the TV, which tells both halves exactly', async () => {
-  const { send, run, starts, on, last } = casts({
+  const { send, run, starts, on, last, told } = casts({
     resolver: ({ from, episode }) => ({
       status: 200,
       body: {
@@ -374,6 +375,7 @@ test('the next episode begins on the TV, which tells both halves exactly', async
   expect(first).toMatchObject({ trigger: 'tv-selected', verdict: 'passed' })
   expect(second).toMatchObject({ trigger: 'play', verdict: 'passed' })
   expect(second!.startByMs).toBe(second!.startMs)
+  expect((await latestCode('bruno'))?.code).toBe(told.at(-1)!.id)
 })
 
 test('with only cinema recordings left there is no source, and the one she picks is a start of the TV', async () => {

@@ -298,9 +298,10 @@ function Settings({
         <HouseholdSettings name={data.name} household={data.household} />
       ) : (
         <DeviceSettings
-          signOut={() => {
+          person={chooser?.person}
+          signOut={async () => {
             forgetLastViewers()
-            forgetFiles(browserStorage())
+            await forgetFiles(browserStorage())
             client.clear()
           }}
         />

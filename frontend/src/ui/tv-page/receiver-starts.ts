@@ -18,7 +18,11 @@ export type Got = { id: string; message: StartMessage }
 /** What measures the starts of one title, from when it opens to its end.
  * Without `got`, from a page of before, nobody knows when she asked for the
  * first film: its half goes alone, which is never judged. */
-export function receiverStarts(got: Got | undefined, send: SendStart) {
+export function receiverStarts(
+  got: Got | undefined,
+  send: SendStart,
+  advanced?: (code: string) => void,
+) {
   let first = true
   /** The starts that began here. */
   const own = new Set<string>()
@@ -41,7 +45,10 @@ export function receiverStarts(got: Got | undefined, send: SendStart) {
       // A browser a test drives is no real start.
       const sample = navigator.webdriver ? 'controlled' : asked
       const id = (first && got?.id) || startId()
-      if (!first) own.add(id)
+      if (!first) {
+        own.add(id)
+        advanced?.(id)
+      }
       const messages = first && got ? { got: [got.message] } : {}
       first = false
       const mine = { events: [], ...messages }

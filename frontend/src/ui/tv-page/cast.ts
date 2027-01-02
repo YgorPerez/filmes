@@ -283,6 +283,8 @@ export function castTv({
     got: Got | undefined,
     named?: Named,
   ) {
+    const sender = holder?.sender
+    let previous = got?.id
     return new Stage({
       play: first,
       openings,
@@ -315,8 +317,17 @@ export function castTv({
       readMessages,
       words: WORDS,
       named,
-      starts: receiverStarts(got, async (start) =>
-        isTold((await grant('desfecho', { body: { start } }))?.status),
+      starts: receiverStarts(
+        got,
+        async (start) =>
+          isTold((await grant('desfecho', { body: { start } }))?.status),
+        (code) => {
+          if (previous && sender)
+            measure(() =>
+              tell({ type: 'playback-code', previous, code }, sender),
+            )
+          previous = code
+        },
       ),
       changed: draw,
     })

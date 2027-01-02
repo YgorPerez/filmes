@@ -5,6 +5,15 @@ import org.json.JSONObject
 
 /** One Cast title. Player and panel counters start over on every Activity, so give each its own wire samples. */
 internal class CastChannel(private val send: (JSONObject) -> Unit) {
+    var previousCode: String? = null
+
+    /** The sender owns the profile. This guest never writes into the TV's Casa. */
+    fun started(code: String) {
+        val previous = previousCode ?: return
+        previousCode = code
+        send(JSONObject().put("type", "playback-code").put("previous", previous).put("code", code))
+    }
+
     var receive: (JSONObject) -> Unit = {}
     private var offset = kotlin.random.Random.nextLong(1L shl 40, 1L shl 50)
     private var latest: JSONObject? = null

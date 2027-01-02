@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // What the page of a TV draws, hears from its keys and asks of the browser's
 // player (#4025).
 import {
@@ -14,7 +15,13 @@ import { followKeys } from './keys'
 import { pairing, screenAwake } from './pairing'
 import { VideoPlayer } from './player'
 import { dressLine, screens } from './screens'
-import { tvSite } from './site'
+import { tvSite, type Casa } from './site'
+import { diagnostics, tvProfile } from './diagnostics'
+import {
+  forgetTvCodes,
+  latestCode,
+  playbackCodes,
+} from '@filmes/finder/playback-code'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -647,4 +654,49 @@ test('a tall and large subtitle keeps its three lines in the picture, as in the 
       expect(at(scale, position) + (3 * line * scale) / 100).toBeLessThan(100)
   expect(at(50, '80%')).toBe(80)
   expect(at(200, '40%')).toBe(40)
+})
+
+test('the waiting TV checks the selected profile before showing a recovered code', async () => {
+  playbackClock()
+  const code = 'a'.repeat(32)
+  const casa = {
+    household: 'home',
+    name: 'Casa',
+    playback: true,
+    profiles: [
+      { person: 'one', name: 'A', locked: true },
+      { person: 'two', name: 'B' },
+    ],
+  } as Casa
+  playbackCodes(true).rememberCode(code, tvProfile('home', 'one'))
+  const lock = vi.fn<() => Promise<null>>(async () => null)
+  const { button } = diagnostics(casa, {
+    casa: async () => casa,
+    unlock: async (_, pin) => (pin === '1234' ? 'opened' : null),
+    lock,
+  })
+  document.body.append(button)
+  button.click()
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
+  expect(button.textContent).not.toContain(code)
+  await vi.advanceTimersByTimeAsync(5000)
+  button.click()
+  document.querySelector('input')!.value = '1234'
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
+  expect(lock).toHaveBeenCalledOnce()
+  expect(button.textContent).toContain(code)
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(button.textContent).not.toContain(code)
+  button.click()
+  button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
+  expect(button.textContent).toBe('Sem código recente')
+  await forgetTvCodes()
+  expect(await latestCode(tvProfile('home', 'one'))).toBeUndefined()
 })

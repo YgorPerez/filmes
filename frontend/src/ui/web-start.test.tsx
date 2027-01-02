@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../test/playback-clock'
 // A start in the site's own player, from her tap to ten steady seconds of film
 // (#4326), as the server gets it.
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { forgetFiles } from '@filmes/finder/forget-links'
+import { latestCode } from '@filmes/finder/playback-code'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
   useCountdown,
@@ -31,7 +34,7 @@ let place: number
 let resolver: (body: Body) => Response
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   localStorage.clear()
   sessionStorage.clear()
   told = new Map()
@@ -982,8 +985,18 @@ it.each([false, true])(
     await run(11000)
     await leave()
     expect([...told.keys()]).toEqual([id])
+    expect((await latestCode(film.person))?.code).toBe(id)
     expect(starts()).toMatchObject([
       { sample: controlled ? 'controlled' : 'own-copy', verdict: 'passed' },
     ])
   },
 )
+
+it('a player already open at sign-out cannot store a later play', async () => {
+  const old = open()
+  await forgetFiles(localStorage)
+  await old.play()
+  expect(told.size).toBe(1)
+  expect(await latestCode(film.person)).toBeUndefined()
+  await old.leave()
+})

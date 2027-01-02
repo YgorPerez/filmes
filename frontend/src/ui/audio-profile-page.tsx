@@ -13,7 +13,11 @@ import {
 import { FoldRow } from './ds/fold-row'
 import { Halves } from './ds/halves'
 import { Panel } from './ds/panel'
-import { BrowserQuality, BrowserStorage } from './finder-settings'
+import {
+  BrowserQuality,
+  BrowserStorage,
+  PlaybackDiagnostic,
+} from './finder-settings'
 import { PreferenceSelect, PreferencesForm } from './preferences-form'
 import { SettingsScreen } from './settings-head'
 import { Checkbox } from './shadcn/checkbox'
@@ -81,6 +85,7 @@ export function PlaybackSettings({
               />
             )}
           </PreferencesForm>
+          {!other && <PlaybackDiagnostic key={person} person={person} />}
           {!other && (
             <FoldRow id="cache" summary="Cache deste navegador">
               <BrowserStorage />

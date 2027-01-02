@@ -309,6 +309,9 @@ test('only who may play tells it: a paired device and a browser of the Casa', as
   expect((await api('desfecho', unknown, start(PASSED))).status).toBe(401)
   expect(await rows(engine)).toEqual([])
   expect((await api('desfecho', deviceToken, start(PASSED))).status).toBe(204)
+  // Even a code already on file cannot authorize a read or another report.
+  expect((await api('perfis', ID)).status).toBe(401)
+  expect((await api('desfecho', ID, { id: ID })).status).toBe(401)
   expect(await rows(engine)).toHaveLength(1)
 
   const shared = personalPlayback(useFixture()).engine

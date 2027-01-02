@@ -3124,12 +3124,12 @@ function onlyLanguage(audio: readonly string[] = []) {
 }
 
 function measuredStarts(
-  shared: boolean,
+  { shared, person }: FilmPlayerProps,
   trace: ReturnType<typeof playbackTrace>,
 ) {
   let proxyPath: string | undefined
   let attempts = 0
-  const start = webStarts(shared, (event, result) => {
+  const start = webStarts(Boolean(shared), person, (event, result) => {
     trace.observe(event, result, proxyPath)
     if (event.type === 'started' || event.type === 'retry') {
       attempts++
@@ -3472,7 +3472,7 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() => measuredStarts(Boolean(props.shared), trace))
+  const [starts] = useState(() => measuredStarts(props, trace))
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)
@@ -4605,7 +4605,7 @@ function useSource(
     stopSeeking()
     revision.current++
     forgetLink(browserStorage(), key)
-    forgetFiles(browserStorage())
+    void forgetFiles(browserStorage())
     setPending(false)
     setRecovering('')
     setSource(undefined)
