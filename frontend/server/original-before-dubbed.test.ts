@@ -154,6 +154,23 @@ const DRAWN: [string, Race, string][] = [
   // Its player asks for one file at a time, and the dubbed one is kept meanwhile.
   ['298', { ...drawLong(298, both), prefers: true }, 'd'],
 ]
+// A 1080p that names no language opens before a 4K original, and is dubbed.
+const guessed: Draw = {
+  untold: true,
+  watched: true,
+  links: true,
+  slowAccounts: true,
+  prefers: true,
+  episodes: true,
+}
+DRAWN.push(
+  ['87 of a list', drawListed(87, { services: ['torbox'], ...guessed }), '0'],
+  [
+    '280 of a list',
+    drawListed(280, { services: ['torbox', 'real-debrid'], ...guessed }),
+    '4',
+  ],
+)
 test.each(DRAWN)('the original of draw %s plays', async (_, race, plays) => {
   expect((await runRace(race, 'serial')).file?.id).toBe(plays)
 })

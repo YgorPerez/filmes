@@ -704,6 +704,8 @@ type Opening = {
   /** Gets each answer with a file in another language, and which one it is. */
   others?: WeakMap<object, string>
   episodeStart?: number
+  /** The height that a play starts at. */
+  opensAt: number
   clients: readonly DebridClient[]
   waysOf: (file: Candidate) => Ways
   signal: AbortSignal
@@ -3807,12 +3809,14 @@ function goesBefore(
 function goesBeforeOpened(
   slow: Candidate,
   file: Candidate,
-  { languages, episodeStart }: Opening,
+  { languages, episodeStart, opensAt }: Opening,
 ) {
   // Nobody knows that a file which names no language is in hers.
   if (!isUnstated(slow) && !languages.mayReplace(slow, file)) return true
   const isSharper = slow.resolution === 2160 && file.resolution !== 2160
-  return episodeStart !== undefined && isSharper
+  // One in her language, of the height that a play starts at, waits for no 4K (#6240).
+  const isEnough = isHighIn({ opensAt }, file) && languages.speaksHers(file)
+  return episodeStart !== undefined && isSharper && !isEnough
     ? episodeStart + SLOW_START_MS
     : false
 }
@@ -3875,6 +3879,7 @@ function openingOf(
     end ? AbortSignal.any([end, late.over]) : late.over
   const alone: Opening = {
     late,
+    opensAt: candidates.opensAt,
     compatible,
     clients,
     waysOf,
