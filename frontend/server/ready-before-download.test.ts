@@ -3,6 +3,7 @@
 // whether it is ready; TorBox says what it has cached, and downloads the rest.
 import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 import {
+  drawLong,
   drawPlay,
   filesOf,
   isGood,
@@ -141,6 +142,45 @@ WAITED.push([
   },
 ])
 
+/** The ready HD comes last of a long list: what a play looks at goes to no 720p
+ * before it. */
+const long = [
+  uhd,
+  ...['b', 'c'].map((id) => named(id, { heldBy: [] })),
+  ...['d', 'e'].map((id) => named(id, { height: 720, heldBy: [] })),
+  named('f', { heldBy: [], added: 'ready' }),
+]
+for (const at of [3000, 8000, undefined])
+  for (const episode of [undefined, 'plain', 'mapped'] as const)
+    WAITED.push([
+      `a ready HD after two HDs and two 720p to download plays (${episode ?? 'film'}), and an addon answers at ${String(at)}`,
+      {
+        ...(episode && { episode }),
+        accounts: [realDebrid],
+        addons: [
+          { at: 500, files: long },
+          { at, files: [] },
+        ],
+        plays: 'f',
+        by: [4300, 4300, 4300, 4300],
+        leaves: ['a'],
+      },
+    ])
+/** TorBox says nothing of its cache in time, and is asked for each file. */
+for (const at of [2000, undefined])
+  for (const episode of ['plain', 'mapped'] as const)
+    WAITED.push([
+      `a cached HD of a ${episode} episode plays when the cache check takes ${String(at)}`,
+      {
+        episode,
+        accounts: [{ ...torbox, at }],
+        addons: [{ at: 300, files: [uhd, named('b', {})] }],
+        plays: 'b',
+        by: [3300, 3300, 3300, 3300],
+        leaves: [],
+      },
+    ])
+
 test.each(WAITED)('%s', async (_, waited) => {
   const { plays, by, leaves, accounts = [torbox], ...scene } = waited
   for (const step of [false, true])
@@ -212,5 +252,70 @@ test.each([0.4, 0.7])(
       }
     }
     expect(lost).toEqual([])
+  },
+)
+
+/** As many HDs as a play looks at, or fewer, one of them ready: the others, and when
+ * the addons answer, keep it from nothing. */
+function hasHighToLook(race: Race) {
+  const high = filesOf(race).filter(({ height }) => height >= 1080)
+  return (
+    high.length <= 5 &&
+    race.addons.some(
+      // One that answers later leaves no time to read a language and answer.
+      ({ at, files }) =>
+        at !== undefined &&
+        at <= 5000 &&
+        files.some(
+          (one) => one.height >= 1080 && isGood(one) && one.added === 'ready',
+        ),
+    )
+  )
+}
+test.each([
+  ['a film', {}],
+  ['an episode', { episodes: true as const }],
+])(
+  'a ready HD of a long list plays, whenever the addons answer (%s)',
+  async (_, more) => {
+    const lost: string[] = []
+    for (let seed = 1; seed <= 500; seed++) {
+      const race = drawLong(seed, { services: ['real-debrid'], ...more })
+      if (!hasHighToLook(race)) continue
+      const { file } = await runRace(race, 'serial')
+      if (!file) lost.push(`seed ${String(seed)}`)
+    }
+    expect(lost).toEqual([])
+  },
+)
+
+/** Plays of long lists that a slow cache check once ended with an error: some have a
+ * file cached, and the others one to download. */
+const TOLD_LATE: [string, Draw, number[]][] = [
+  ['has one cached', { services: ['torbox'], episodes: true }, [466]],
+  [
+    'downloads one',
+    { services: ['torbox'], episodes: true },
+    [60, 66, 195, 211, 212, 294, 343, 349, 367, 402, 443],
+  ],
+  // None of those was read: they take nothing from the six whose language is.
+  [
+    'has one cached after six that are not',
+    { services: ['torbox'], episodes: true },
+    [167, 575, 688, 962, 1221, 1228],
+  ],
+  [
+    'has one cached after six that are not, of a Finder key',
+    { shared: true, episodes: true },
+    [52, 254, 592, 992, 1047, 1165, 1195],
+  ],
+]
+test.each(TOLD_LATE)(
+  'an episode whose cache check is slow %s',
+  async (_, more, seeds) => {
+    const ends: (string | undefined)[] = []
+    for (const seed of seeds)
+      ends.push((await runRace(drawLong(seed, more), 'serial')).error)
+    expect(ends).toEqual(seeds.map(() => undefined))
   },
 )

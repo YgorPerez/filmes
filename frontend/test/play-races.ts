@@ -69,7 +69,8 @@ export type Race = {
   picked?: string
   /** An episode of a series, or one whose addons number it in two ways. */
   episode?: 'plain' | 'mapped'
-  /** When each account says what it has; `shared` is a key of the Finder. */
+  /** When each account says what it has, from when TorBox is asked; `shared` is a
+   * key of the Finder. */
   accounts: readonly {
     service: DebridClient['service']
     at?: number
@@ -252,6 +253,62 @@ export function drawPlay(seed: number, more: Draw = {}): Race {
   }
 }
 
+/** A play with up to twelve files, most of them to download, from addons that take
+ * their time, and with accounts that may be slow to say what they have. */
+export function drawLong(seed: number, more: Draw = {}): Race {
+  const draw = draws(seed + 0x1242_0000)
+  const one = <A>(...of: readonly A[]) => of[Math.floor(draw() * of.length)]!
+  const { services = [one('torbox' as const, 'real-debrid' as const)] } = more
+  const accounts = services.map((service) => ({
+    service,
+    at: one(0, 0, 300, 900, 1400, 2000, 4000),
+    ...(more.shared && draw() < 0.6 && { shared: true as const }),
+  }))
+  const episode = more.episodes && (draw() < 0.3 ? 'plain' : 'mapped')
+  const letters = 'abcdef0123456789'.split('')
+  const ready = more.ready ?? 0.2
+  const file = (): RaceFile => {
+    const usenet = more.usenet && draw() < 0.3
+    const isOdd = draw() < 0.2
+    return {
+      id: letters.shift()!,
+      height: one(720, 720, 1080, 1080, 1080, 2160),
+      speaks: draw() < 0.9 ? 'ja' : 'en',
+      heldBy: services.flatMap((service, account) =>
+        draw() < (service === 'torbox' ? ready : ready / 4) &&
+        !(usenet && service !== 'torbox')
+          ? [account]
+          : [],
+      ),
+      outcome: isOdd ? one('refused', 'missing', 'silent open') : 'plays',
+      takes: one(0, 100, 400, 1000),
+      adds: one(ADD_MS, ADD_MS, 600, 1000),
+      added: draw() < ready ? 'ready' : 'downloads',
+      ...(usenet && { usenet }),
+      ...(episode === 'mapped' && draw() < 0.5 && { season: 2 }),
+    }
+  }
+  const many = one(2, 4, 6, 8, 10, 12)
+  const first = one(1, 0.8, 0.5)
+  const files = Array.from({ length: many }, file)
+  const split = Math.ceil(many * first)
+  return {
+    seed,
+    step: draw() < 0.5,
+    ...(episode && { episode }),
+    accounts,
+    addons: [
+      { at: one(0, 300, 500, 1500), files: files.slice(0, split) },
+      {
+        at: one<number | undefined>(0, 600, 3000, 5000, 8000, undefined),
+        files: files.slice(split),
+      },
+    ],
+  }
+}
+
+/** How long TorBox has to say what is cached; then nobody knows. */
+export const CACHE_MS = 1500
 /** What an add takes. */
 export const ADD_MS = 200
 /** How long Real-Debrid is asked about a file that it downloads, and how long when
@@ -407,6 +464,12 @@ function fakeClient(
   { play, race, files, working, downloads }: Around,
 ): DebridClient {
   const said = after(at)
+  /** Whether TorBox answers a cache check in the time that one has. */
+  const isCacheTold = async () =>
+    Promise.race([
+      after(at).then(() => true),
+      after(CACHE_MS).then(() => false),
+    ])
   const isTorBox = service === 'torbox'
   const mine = (signal: AbortSignal) => ({ service, account, signal })
   /** No two plays have an entry of one name. */
@@ -471,7 +534,11 @@ function fakeClient(
         // TorBox is asked about the files, and names no entry of them.
         const asked =
           isTorBox && new Set((await listed()).map(({ hash }) => hash[0]!))
-        await said
+        if (asked && !(await isCacheTold()))
+          return Object.assign(new Map<string, string>(), {
+            unknown: new Set([...asked].map((id) => id.repeat(40))),
+          })
+        if (!asked) await said
         return new Map(
           held()
             .filter(({ id }) => !asked || asked.has(id))

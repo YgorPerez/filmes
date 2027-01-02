@@ -1205,7 +1205,13 @@ function orLeftUnread(
   limit: AbortSignal | undefined,
 ) {
   if (error instanceof ReconsiderFile) return error
-  opening.languages.unopened(selected)
+  // One that is in no cache took none of the time to read, where a service says so
+  // (#4864): Real-Debrid adds each to the account to know.
+  const isUncached =
+    notReady(error) &&
+    !isPreparing(error) &&
+    opening.waysOf(selected).now.every(({ client }) => client.checksCache)
+  if (!isUncached) opening.languages.unopened(selected)
   if (limit?.aborted && !opening.signal.aborted)
     return opening.languages.leave(selected, whyUnopened(error))
   const peers = forPeers(error, selected, opening.options)
@@ -3868,6 +3874,7 @@ function openingOf(
       options,
       search,
       videoChecks(options, ranking, waysOf),
+      (file) => viaDebrid(file) && mustFetch(waysOf(file)),
     ),
   }
   if (options.preparationWidth) return alone
@@ -4125,6 +4132,9 @@ async function resolveThrough(
       if (newest && newest !== before && opensHigh(newest))
         return { list: newest }
       if (openable(before)) return { list: before }
+      // What waited in an earlier one may open now, while the next is heard.
+      const earlier = waiting.find((one) => openable(one))
+      if (earlier) return { list: { ...earlier, resume: before.resume } }
       const account = awaited(before)
       const slow = late.next()
       const isComing = !isReleased && (list || account)
@@ -4271,6 +4281,9 @@ async function resolveThrough(
       if (!turn) return await finish()
       if ('plays' in turn) return won(turn.plays)
       const found = turn.list
+      // One of another numbering has none of what is left of the one before.
+      if (heard && heard !== found && !waiting.includes(heard))
+        waiting.unshift(heard)
       heard = found
       reserve?.hears(found)
       const later = hearLater(found, ranked, leave)
@@ -4280,10 +4293,7 @@ async function resolveThrough(
         ? (next ?? latest(found) ?? openable(found))
         : found
       next = undefined
-      if (!candidates) {
-        if (serial && !waiting.includes(found)) waiting.unshift(found)
-        continue
-      }
+      if (!candidates) continue
       // Nothing better is left to open: no file opens twice.
       const mayBring = more !== undefined && !time.release.aborted
       const isLow = !candidates.leads.some(
@@ -4843,7 +4853,22 @@ class Reserve {
         !this.#lists.some(({ consumed }) => consumed.has(id))) &&
       (isReadyIn(list, file) ||
         // The play looks itself, one at a time, while what it opens has its share.
-        (this.#hadShare && this.looksAt(list, file)))
+        (this.#hadShare &&
+          this.looksAt(list, file) &&
+          (isHigh || !this.#hasHighToLook)))
+    )
+  }
+  /** Whether a better one may turn out to be ready: a play looks at a few only, and
+   * none of those is spent on a lower one before it. */
+  get #hasHighToLook() {
+    return this.#lists.some((list) =>
+      list.compatible.some(
+        (file) =>
+          isHighIn(list, file) &&
+          this.isAsked(file) &&
+          !this.#tried.has(playbackFile(file)) &&
+          this.looksAt(list, file),
+      ),
     )
   }
   #begin({ list, file, adds = false }: ToOpen) {
@@ -5744,7 +5769,10 @@ function answerWith(
   tellStalled(opening, options, advanced)
   if ('advance' in opened) {
     beside?.answered(undefined)
-    return { advance: advancing(opened.advance, waiting), choices: allowed }
+    // Another list still comes, though every addon answered.
+    const isComing = passesDownloads(options) && candidates.resume !== undefined
+    const lists = waiting || (isComing ? 1 : 0)
+    return { advance: advancing(opened.advance, lists), choices: allowed }
   }
   if (options.expectedFile && wrongEpisode(media, opened)) {
     beside?.answered(undefined)

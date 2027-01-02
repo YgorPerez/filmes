@@ -146,6 +146,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       routes: (file: F) => readonly DebridClient[]
       held: (file: F) => boolean
     },
+    /** One that the service has to download is not read in this request: no time
+     * of the search is over for it. */
+    private readonly fetches: (file: F) => boolean = () => false,
   ) {
     this.#files = ranked
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
@@ -232,6 +235,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     return (
       this.asked.preparationWidth === undefined &&
       this.#toRead(file) &&
+      !this.fetches(file) &&
       (this.#reads >= MOST_READ ||
         this.search.enough.aborted ||
         this.search.over())
@@ -248,6 +252,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       !this.#behind.has(file) &&
       !this.#proven.has(file) &&
       !this.search.unread.has(playbackFile(file)) &&
+      !this.fetches(file) &&
       this.search.over()
     )
   }

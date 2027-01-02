@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 import {
   ADD_MS,
+  CACHE_MS,
   drawRace,
   filesOf,
   isGood,
@@ -58,7 +59,14 @@ const isRefused = (outcome: RaceFile['outcome']) =>
 const heldAt = ({ accounts }: Race, { heldBy, listed }: Found) =>
   Math.max(
     listed,
-    Math.min(...heldBy.map((account) => accounts[account]!.at ?? Infinity)),
+    Math.min(
+      ...heldBy.map((account) => {
+        const { service, at = Infinity } = accounts[account]!
+        // TorBox is asked of every list, and only for so long.
+        if (service !== 'torbox') return at
+        return at > CACHE_MS ? Infinity : listed + at
+      }),
+    ),
   )
 
 /** The latest that a file which is ready at `from` may start: the others that are
