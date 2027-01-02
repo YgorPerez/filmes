@@ -52,6 +52,7 @@ const MEASURES = ['content', 'answer'] as const
 const playbackTables = [
   'open_starts',
   'cast_markers',
+  'cast_links',
   'playback_starts',
   'playback_cohorts',
   'cohort_weeks',
@@ -155,10 +156,11 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
-  // Cast clocks can straddle midnight, so the last detail of a play may be of the day after. Only its digest, the control
-  // flag and where it was counted live until then.
+  // Cast clocks can straddle midnight, so the last detail of a play may be of the day after. Only its digest and the
+  // control flag live until then; what joins the digest to a row goes with the row's own detail.
   sooner: {
     cast_markers: 8,
+    cast_links: 7,
     open_starts: 7,
     closed_starts: CLOSED_DAYS,
     playback_timelines: 7,

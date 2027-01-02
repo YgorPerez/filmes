@@ -76,21 +76,23 @@ function prepareForExpiry(
 }
 
 /** A Cast already counted turns out to be a test: it moves to the controls. Only
- * once, since where it was counted is forgotten with it. */
-function becameControl(
-  db: DatabaseSync,
-  digest: string,
-  counted: Readonly<Record<string, unknown>>,
-  said = 'real',
-) {
-  const { place, version, route, opening } = counted as {
-    place: number | null
-    version: string | null
-    route: string | null
-    opening: string | null
-  }
-  if (place === null) return
-  db.prepare('UPDATE cast_markers SET place=NULL WHERE digest=?').run(digest)
+ * once, since where it was counted is forgotten with it, and only while its
+ * detail lives. */
+function becameControl(db: DatabaseSync, digest: string, said = 'real') {
+  const link = db
+    .prepare(
+      'DELETE FROM cast_links WHERE digest=? RETURNING place, version, route, opening',
+    )
+    .get(digest) as
+    | {
+        place: number
+        version: string | null
+        route: string | null
+        opening: string | null
+      }
+    | undefined
+  if (!link) return
+  const { place, version, route, opening } = link
   const row = db
     .prepare(
       'SELECT day, mode, sample, verdict FROM playback_starts WHERE place=?',
@@ -158,7 +160,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       VALUES (?, ?, ?)
       ON CONFLICT(digest) DO UPDATE SET
         day=min(day,excluded.day), control=max(control,excluded.control)
-      RETURNING control, place, version, route, opening`)
+      RETURNING control`)
             .get(digest, occurrence, Number(timeline?.control ?? false))
     if (timeline) {
       const { mode, sample, control, ordinal, entries } = timeline
@@ -189,7 +191,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
     }
     if (closed || (known && !waits)) {
       if (digest !== null && marker?.['control'] === 1)
-        becameControl(db, digest, marker, timeline?.sample)
+        becameControl(db, digest, timeline?.sample)
       return true
     }
     db.prepare(
@@ -231,8 +233,10 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     const close = db.prepare('INSERT INTO closed_starts VALUES (?, ?)')
-    const mark = db.prepare(
-      'UPDATE cast_markers SET place=?, version=?, route=?, opening=? WHERE digest=?',
+    // No row but a Cast's has a marker.
+    const link = db.prepare(
+      `INSERT OR REPLACE INTO cast_links
+       SELECT digest, ?, ?, ?, ?, ? FROM cast_markers WHERE digest=?`,
     )
     const forget = db.prepare('DELETE FROM open_starts WHERE id = ?')
     let done = 0
@@ -255,8 +259,8 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
         JSON.stringify(row.stages),
       )
       countCohort(db, day ?? today, row)
-      // No row but a Cast's has a marker.
-      mark.run(
+      link.run(
+        day ?? today,
         lastInsertRowid,
         row.version?.toString() ?? null,
         row.route ?? null,

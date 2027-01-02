@@ -19,9 +19,9 @@ const MINIMUM = 20
 /** Counts are told in multiples of it, rounded down. */
 const STEP = 5
 const DAY_MS = 86_400_000
-/** For how long a start can change after its day, a day more than its detail
- * lives (`cast_markers`), and how long a count is kept. */
-const SETTLING_DAYS = 8
+/** For how long a start can change after its day, which is for as long as its
+ * detail lives (`cast_links`), and how long a count is kept. */
+const SETTLING_DAYS = 7
 const KEPT_DAYS = 30
 
 /** In the order a week is split by, and the last is the first dropped. Few
@@ -255,7 +255,7 @@ function totalsOf(parts: readonly Part[]): CohortTotals {
     of('missed'),
     of('inconclusive'),
   ]
-  // Of the rounded ones, so that it says nothing of what they leave out.
+  // Of the rounded ones, so that it adds nothing to what they tell.
   return { plays: passed + missed + inconclusive, passed, missed, inconclusive }
 }
 

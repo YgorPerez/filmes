@@ -189,7 +189,7 @@ test('a verdict is told in fives, rounded down, so no single failure stands out'
   })
 })
 
-test('the plays are those the verdicts tell, so their sum hides nothing', async () => {
+test('the plays are those the verdicts tell, and adds nothing to them', async () => {
   const f = useFixture()
   await plays(f, [
     [24],
@@ -229,9 +229,9 @@ test('a week enters once nothing can reach it, and leaves whole when its first d
   ])
   const on = async (today: string) =>
     (await ask(f, {}, { today })).totals?.plays ?? null
-  // What a device kept offline, and then the other half of a Cast, may still come.
-  expect(await on('2026-11-15')).toBeNull()
-  expect(await on('2026-11-16')).toBe(40)
+  // What a device kept offline may still come.
+  expect(await on('2026-11-14')).toBeNull()
+  expect(await on('2026-11-15')).toBe(40)
   expect(await on('2026-12-01')).toBe(40)
   // Never the half that is left: 40 less 20 would be one day alone.
   expect(await on('2026-12-02')).toBeNull()
@@ -241,7 +241,7 @@ test('a start nobody closed is counted as its detail expires', async () => {
   const f = useFixture()
   await plays(f, [[20]])
   for (let i = 0; i < 5; i++) await tell(f, { day: '2026-11-08' })
-  expect((await ask(f, {}, { today: '2026-11-16' })).totals?.plays).toBe(25)
+  expect((await ask(f, {}, { today: '2026-11-15' })).totals?.plays).toBe(25)
 })
 
 test('the same question repeated while new plays arrive has one answer', async () => {
@@ -327,7 +327,7 @@ async function worlds(f: Fixture) {
   const db = speeds(f)
   return async (
     groups: readonly Group[],
-    days = ['2026-11-16', '2026-12-01'],
+    days = ['2026-11-15', '2026-12-01'],
   ) => {
     for (const table of ['playback_cohorts', 'cohort_weeks', 'cohort_parts'])
       db.exec(`DELETE FROM ${table}`)
@@ -356,7 +356,7 @@ test('one rare play is in no answer, whatever it was, even for who has its timel
       [25, { mode: 'cast', version, route: 'torrent', opening: 'resume' }],
     ]),
   ]
-  const days = ['2026-11-16', '2026-11-23', '2026-12-01', '2026-12-02']
+  const days = ['2026-11-15', '2026-11-22', '2026-12-01', '2026-12-02']
   const without = await world(crowd, days)
   const rare = every.filter(
     ({ mode, version, route, opening }) =>

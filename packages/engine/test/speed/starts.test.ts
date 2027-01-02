@@ -375,6 +375,8 @@ async function upgradeCast(f: Fixture, sample: string, state: string) {
     // Restore the spec's schema and migration checksums before seeding it.
     db.exec(`
       DROP TRIGGER count_expiring_start;
+      DROP TRIGGER count_expiring_cohort;
+      DROP TABLE cast_links;
       DROP TABLE playback_cohorts;
       DROP TABLE cohort_weeks;
       DROP TABLE cohort_parts;
@@ -615,40 +617,41 @@ const halfOf = (
   },
 })
 
-test.each([
-  ['sender', 'receiver', 'real', 'closed'],
-  ['receiver', 'sender', 'real', 'closed'],
-  ['sender', 'receiver', 'own-copy', 'closed'],
-  // The sweep counted it, with nobody to close it.
-  ['sender', 'receiver', 'real', 'expired'],
-] as const)(
-  'a %s counted alone moves once to the controls when the %s says it was a test (%s, %s)',
-  async (first, second, sample, state) => {
-    const f = useFixture()
-    const say = (half: ReturnType<typeof halfOf>, today: string) =>
-      f.ok(keepPlaybackStart(told(half), T, 4, sampled), { FILMES_HOJE: today })
-    const shut = (today: string) =>
-      f.ok(closePlaybackStarts(sampled, T), { FILMES_HOJE: today })
-    const samples = async (today: string) =>
-      (await f.ok(playbackStarts, { FILMES_HOJE: today })).map(
-        (row) => row.sample,
-      )
-    const counted = () => {
-      const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
-      const rows = db
-        .prepare(
-          'SELECT day, control, version, opening, count FROM playback_cohorts',
-        )
-        .all()
-        .map((row) => Object.values(row).join(' '))
-      db.close()
-      return rows
-    }
+/** A Cast told half by half, and what the database has of it. */
+function halves(f: Fixture) {
+  const on = (today: string) => ({ FILMES_HOJE: today })
+  const all = (sql: string) => {
+    const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+    const rows = db.prepare(sql).all()
+    db.close()
+    return rows
+  }
+  return {
+    all,
+    say: (half: ReturnType<typeof halfOf>, today: string) =>
+      f.ok(keepPlaybackStart(told(half), T, 4, sampled), on(today)),
+    shut: (today: string) => f.ok(closePlaybackStarts(sampled, T), on(today)),
+    samples: async (today: string) =>
+      (await f.ok(playbackStarts, on(today))).map((row) => row.sample),
+    counted: () =>
+      all(
+        'SELECT day, control, version, opening, count FROM playback_cohorts',
+      ).map((row) => Object.values(row).join(' ')),
+  }
+}
 
+test.each([
+  ['sender', 'receiver', 'real'],
+  ['receiver', 'sender', 'real'],
+  ['sender', 'receiver', 'own-copy'],
+] as const)(
+  'a %s counted alone moves once to the controls when the %s says it was a test (%s)',
+  async (first, second, sample) => {
+    const { say, shut, samples, counted } = halves(useFixture())
     await say(halfOf(first, sample), '2026-11-08')
-    if (state === 'closed') await shut('2026-11-08')
-    // The TV's midnight had passed: the last day anything of it is taken.
-    const late = '2026-11-15'
+    await shut('2026-11-08')
+    // The last day its detail is there.
+    const late = '2026-11-14'
     expect(await samples(late)).toEqual([sample])
     expect(counted()).toEqual(
       sample === 'real' ? ['2026-11-08 0 1150 resume 1'] : [],
@@ -660,12 +663,38 @@ test.each([
     }
     expect(await samples(late)).toEqual(['cold'])
     expect(counted()).toEqual(['2026-11-08 1 1150 resume 1'])
+  },
+)
 
-    // Nothing joins the code to its row once the detail is gone.
+test.each(['closed', 'expired'])(
+  'nothing joins the code of a Cast to its row once its detail is gone (%s)',
+  async (state) => {
+    const { all, say, shut, samples, counted } = halves(useFixture())
+    await say(halfOf('sender', 'real'), '2026-11-08')
+    if (state === 'closed') await shut('2026-11-08')
+    await samples('2026-11-14')
+    expect(all('SELECT day, place FROM cast_links')).toEqual(
+      state === 'closed' ? [{ day: '2026-11-08', place: 1 }] : [],
+    )
+
+    const late = '2026-11-15'
+    expect(await samples(late)).toEqual(['real'])
+    expect(all('SELECT * FROM playback_timelines')).toEqual([])
+    expect(all('SELECT * FROM cast_links')).toEqual([])
+    // What is left tells a late half that the play was counted, and no more.
+    const markers = all('SELECT * FROM cast_markers')
+    expect(markers.map((marker) => Object.keys(marker))).toEqual([
+      ['digest', 'day', 'control'],
+    ])
+
+    // So a TV whose midnight had passed comes too late to move it.
+    await say(halfOf('receiver', 'cold', '2026-11-09'), late)
+    await shut(late)
+    expect(await samples(late)).toEqual(['real'])
+    expect(counted()).toEqual(['2026-11-08 0 1150 resume 1'])
+    expect(all('SELECT * FROM cast_links')).toEqual([])
     await samples('2026-11-16')
-    const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
-    expect(db.prepare('SELECT * FROM cast_markers').all()).toEqual([])
-    db.close()
+    expect(all('SELECT * FROM cast_markers')).toEqual([])
   },
 )
 

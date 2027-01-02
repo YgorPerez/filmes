@@ -89,10 +89,10 @@ export const PENDING_SCHEMA = `
 // - `cohort_weeks` and `cohort_parts`: the weeks already split, by their
 //   Monday, and the parts as they are told. A part has no value where its plays
 //   have several. Once written they stay, whatever the rules become.
-// - `cast_markers`: where a Cast was counted, for a TV that says later that it
-//   was a test. It goes with the marker.
-// The trigger takes the place of `count_expiring_start`: the three things it
-// does for a start that expires unjudged are in one order.
+// - `cast_links`: the row a Cast's code became, and what else it was counted by,
+//   for a device that says later that it was a test. It is the only thing that
+//   joins a code to its row, so it goes with the detail, by the same day. A
+//   start that expires unjudged has no detail left, and gets none.
 export const COHORTS_SCHEMA = `
   CREATE TABLE playback_cohorts (
     day TEXT NOT NULL,
@@ -123,31 +123,25 @@ export const COHORTS_SCHEMA = `
     inconclusive INTEGER NOT NULL,
     PRIMARY KEY (day, control, part)
   ) STRICT, WITHOUT ROWID;
-  ALTER TABLE cast_markers ADD COLUMN place INTEGER;
-  ALTER TABLE cast_markers ADD COLUMN version TEXT;
-  ALTER TABLE cast_markers ADD COLUMN route TEXT;
-  ALTER TABLE cast_markers ADD COLUMN opening TEXT;
-  DROP TRIGGER count_expiring_start;
-  CREATE TRIGGER count_expiring_start AFTER DELETE ON open_starts
+  CREATE TABLE cast_links (
+    digest TEXT PRIMARY KEY,
+    day TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    version TEXT,
+    route TEXT,
+    opening TEXT
+  ) STRICT, WITHOUT ROWID;
+  CREATE TRIGGER count_expiring_cohort AFTER DELETE ON open_starts
   WHEN OLD.provisional IS NOT NULL
+    AND OLD.provisional ->> 'sample' <> 'own-copy'
     AND NOT EXISTS (SELECT 1 FROM open_starts WHERE id=OLD.id)
     AND NOT EXISTS (SELECT 1 FROM closed_starts WHERE id=OLD.id)
   BEGIN
-    INSERT INTO playback_starts
-      (day, mode, sample, verdict, reason, start_ms, start_by_ms, cancelled, retries, stages)
-    VALUES (OLD.day, OLD.provisional ->> 'mode', OLD.provisional ->> 'sample',
-      OLD.provisional ->> 'verdict', OLD.provisional ->> 'reason',
-      OLD.provisional ->> 'startMs', OLD.provisional ->> 'startByMs',
-      OLD.provisional ->> 'cancelled', OLD.provisional ->> 'retries', OLD.provisional ->> 'stages');
-    UPDATE cast_markers SET place=(SELECT max(place) FROM playback_starts),
-      version=OLD.provisional ->> 'version', route=OLD.provisional ->> 'route', opening=OLD.provisional ->> 'opening'
-    WHERE OLD.part <> 'whole' AND digest=cast_digest(OLD.id);
     INSERT INTO playback_cohorts
-    SELECT OLD.day, OLD.provisional ->> 'sample' <> 'real',
+    VALUES (OLD.day, OLD.provisional ->> 'sample' <> 'real',
       OLD.provisional ->> 'mode', coalesce(OLD.provisional ->> 'version', 'unknown'),
       coalesce(OLD.provisional ->> 'route', 'unknown'), coalesce(OLD.provisional ->> 'opening', 'unknown'),
-      OLD.provisional ->> 'verdict', 1
-    WHERE OLD.provisional ->> 'sample' <> 'own-copy'
+      OLD.provisional ->> 'verdict', 1)
     ON CONFLICT DO UPDATE SET count = count + 1;
   END;
 `
