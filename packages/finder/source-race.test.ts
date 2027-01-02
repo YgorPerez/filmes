@@ -126,12 +126,22 @@ void test('a ready 720p still gives a better one its five seconds', async () => 
   assert.equal(play.result().winner, 'url:SD')
 })
 
+void test('a ready 720p of a film does not wait for a 1080p ranked below it', async () => {
+  const clock = fakeClock()
+  const sources = preparing(['SD', 'HD'].map(de))
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('SD')
+  assert.equal(play.result().winner, 'url:SD')
+  assert.equal(play.result().at, 0)
+})
+
 void test('a ready 1080p in another language still waits for a better one in hers', async () => {
   for (const episode of [undefined, true]) {
     const clock = fakeClock()
     const sources = preparing([de('UHD'), { name: 'HD', language: 'en' }])
     const play = race(sources, clock, {
-      episode: episode && { elapsed: clock.now },
+      episode: episode ? { elapsed: clock.now } : undefined,
     })
     await settle()
     await sources.ready('HD')
