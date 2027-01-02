@@ -439,7 +439,8 @@ class PickRecoveryTest {
         var onSearch: (() -> Unit)? = null
         fun repick() {
             // A tap on what plays already is no change.
-            val file = files.filter { it !in refused && it !in gone && it.height <= 1080 && rates[it] != 0.0 && it != play.film }.let { it[lot.nextInt(it.size)] }
+            val file = files.filter { it !in refused && it !in gone && it.height <= 1080 && rates[it] != 0.0 && it != play.film }
+                .let { if (it.isEmpty()) return else it[lot.nextInt(it.size)] }
             late = play.now
             if (lot.nextBoolean()) {
                 wantsFile = file
