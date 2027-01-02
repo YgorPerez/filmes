@@ -487,7 +487,7 @@ void test('a player that holds all it may shows a file that keeps up', () => {
     for (let ms = 0; ms <= 20000; ms += 500)
       said = watch.headroom(
         ms,
-        { at: ms, held: held(ms), left, speed: 1, counts: true },
+        { at: ms, held: held(ms), left, speed: 1 },
         'wifi',
         true,
       )
