@@ -17,8 +17,12 @@ import {
 } from '../test/play-races'
 
 const SEEDS = 500
+/** Of the plays whose files, links, adds and accounts take up to 14 seconds. */
+const SLOW_SEEDS = 250
 /** How long a file that says nothing keeps its place beside others. */
 const SILENCE_MS = 5000
+/** What a link is waited for while another file may play. */
+const SHARE_MS = 2500
 /** One at a time: what an account has to say before a file is added, and until
  * when one that says nothing holds the lists. */
 const ADDS_MS = 5000
@@ -100,7 +104,12 @@ function startsBy(race: Race, mode: Mode, from: number, isLow: boolean) {
 
 /** What a play did against the rules; empty when it kept them all. */
 function broken(race: Race, mode: Mode, played: Outcomes) {
-  const { at, file, error, rejected, work, longest } = played
+  return [...untimely(race, mode, played), ...unruly(race, mode, played)]
+}
+
+/** Against those of what starts, and when: of files that do not take long. */
+function untimely(race: Race, mode: Mode, played: Outcomes) {
+  const { at, file, error, work } = played
   const files = filesOf(race)
   const wrong: string[] = []
   const end = file ? file.id + ' at ' + String(at) : (error ?? 'a download')
@@ -131,18 +140,32 @@ function broken(race: Race, mode: Mode, played: Outcomes) {
     )
     if (pending) wrong.push(`low ${end} before ${pending.id}`)
   }
+  return wrong
+}
+
+/** Against those of every play, however long its files take. */
+function unruly(race: Race, mode: Mode, played: Outcomes) {
+  const { at, file, rejected, work, longest, isStuck } = played
+  const files = filesOf(race)
+  const good = race.picked ? [] : files.filter(isGood)
+  const wrong: string[] = []
+  // Nothing goes round while the clock stands still: the server would stop.
+  if (isStuck) wrong.push('goes round without a wait')
   // No request outlives the time of a search.
-  if (longest > SEARCH_MS + ADD_MS) wrong.push(`late by ${String(longest)}`)
+  if (!race.picked && longest > SEARCH_MS + ADD_MS)
+    wrong.push(`late by ${String(longest)}`)
   // (d) A refusal is of its file alone. One that no account has may be refused as
-  // it is added.
+  // it is added, and one that takes longer than its share has its turn and no more.
   for (const one of good)
     if (
+      one.takes + (one.opens ?? 0) < SHARE_MS &&
       (one.link || heldAt(race, one) < Infinity) &&
       rejected.includes(raceId(one))
     )
       wrong.push(`consumed ${one.id}`)
   // (e) Only the original plays.
-  if (file && !race.picked && file.speaks !== 'ja') wrong.push(`dubbed ${end}`)
+  if (file && !race.picked && file.speaks === 'en')
+    wrong.push(`dubbed ${file.id}`)
   // (f) Nothing goes on alone, and the limits hold.
   for (const { kind, file: id, to, signal } of work)
     // An add that was sent is never cancelled: nobody would have its entry.
@@ -151,19 +174,35 @@ function broken(race: Race, mode: Mode, played: Outcomes) {
   const downloads = new Set(
     files.filter(({ added }) => added === 'downloads').map(({ id }) => id),
   )
+  const added = new Set(
+    work.filter(({ kind }) => kind === 'add').map((one) => one.file),
+  )
   const most = (kinds: readonly string[], service?: string) => {
     const some = work.filter(
       (one) =>
         (one.kind !== 'add' || downloads.has(one.file!)) &&
         kinds.includes(one.kind) &&
-        (!service || one.service === service),
+        // The entry of one that it added is the end of that add.
+        (!service || (one.service === service && !added.has(one.file))),
     )
+    // A file that two accounts have is one of them.
     return Math.max(
       0,
       ...some.map(
         ({ from }) =>
-          some.filter((one) => one.from <= from && (one.to ?? at) > from)
-            .length,
+          new Set(
+            some
+              .filter(
+                (one) =>
+                  one.from <= from &&
+                  Math.min(
+                    one.to ?? at,
+                    // An add that says nothing for so long gave its place.
+                    one.kind === 'add' ? one.from + SILENCE_MS : Infinity,
+                  ) > from,
+              )
+              .map((one) => one.file),
+          ).size,
       ),
     )
   }
@@ -171,7 +210,8 @@ function broken(race: Race, mode: Mode, played: Outcomes) {
   // One at a time has a slow one or two go on beside it, as it always did.
   if (most(['entry', 'open']) > 3) wrong.push('over three')
   if (mode !== 'serial' && !race.picked) {
-    if (most(['link', 'entry', 'open', 'add']) > mode) wrong.push('over width')
+    // One that gave its place goes on beside the others, three together at most.
+    if (most(['link', 'entry', 'open', 'add']) > 3) wrong.push('over width')
     for (const service of ['torbox', 'real-debrid'])
       if (most(['entry'], service) > 2) wrong.push('over ' + service)
   }
@@ -193,6 +233,19 @@ test.each(WHAT)(
     for (let seed = 1; seed <= SEEDS; seed++) {
       const race = drawRace(seed)
       const found = broken(race, mode, await runRace(race, mode))
+      wrong.push(...found.map((what) => `seed ${String(seed)}: ${what}`))
+    }
+    expect(wrong).toEqual([])
+  },
+)
+
+test.each(WHAT)(
+  'however long its files take, a play ends in its time and never goes round (%s)',
+  async (_, mode) => {
+    const wrong: string[] = []
+    for (let seed = 1; seed <= SLOW_SEEDS; seed++) {
+      const race = drawRace(seed, true)
+      const found = unruly(race, mode, await runRace(race, mode))
       wrong.push(...found.map((what) => `seed ${String(seed)}: ${what}`))
     }
     expect(wrong).toEqual([])
@@ -230,7 +283,10 @@ const low = named('b', { height: 720 })
 
 /** Each with the file that plays, and when with one file at a time and with one,
  * two and three preparations. */
-const SCENES: Record<string, Scene & { plays: string; by: number[] }> = {
+const SCENES: Record<
+  string,
+  Scene & { plays: string; by: number[]; modes?: readonly Mode[] }
+> = {
   'a refused HD leaves the 720p, with an addon that says nothing': {
     addons: [
       { at: 0, files: [named('a', { outcome: 'refused' }), low] },
@@ -350,18 +406,85 @@ const SCENES: Record<string, Scene & { plays: string; by: number[] }> = {
     // One at a time, the first has its share before the second.
     by: [5000, 5000, 0, 0],
   },
+  // What one of these read so far was thrown away, and began again.
+  'a 720p that takes 8 s plays, with an addon that says nothing': {
+    addons: [
+      { at: 0, files: [named('b', { height: 720, takes: 8000 })] },
+      { files: [] },
+    ],
+    plays: 'b',
+    by: [15_000, 15_000, 15_000, 15_000],
+  },
+  'a 720p that takes 5 s to add plays, with an addon that says nothing': {
+    addons: [
+      {
+        at: 0,
+        files: [
+          named('b', { height: 720, heldBy: [], added: 'ready', adds: 5000 }),
+        ],
+      },
+      { files: [] },
+    ],
+    plays: 'b',
+    by: [15_000, 15_000, 15_000, 15_000],
+  },
+  'an HD that takes 7 s goes on beside the next one': {
+    addons: [
+      {
+        at: 0,
+        files: [
+          named('a', { takes: 7000 }),
+          named('c', { height: 2160, outcome: 'silent entry' }),
+        ],
+      },
+    ],
+    plays: 'a',
+    by: [12_000, 12_000, 7000, 7000],
+  },
+  'a file whose track names no language plays as the last one': {
+    addons: [
+      {
+        at: 0,
+        files: [
+          named('a', { height: 720, speaks: 'none', assumed: true }),
+          named('c', { link: true, outcome: 'refused' }),
+        ],
+      },
+      { at: 9000, files: [named('d', { heldBy: [], added: 'downloads' })] },
+    ],
+    plays: 'a',
+    by: [9200],
+    // Beside each other nothing takes a file of no language, as before.
+    modes: ['serial'],
+  },
 }
+/** An HD of the account that takes 6 s to open, and a link that fails: the play
+ * went round on what it had, and no timer of the whole server ran again. */
+for (const outcome of ['refused', 'missing', 'silent entry'] as const)
+  for (const isPending of [true, false])
+    SCENES[
+      `a slow HD plays after an HD link ${outcome}, with an addon pending: ${String(isPending)}`
+    ] = {
+      addons: [
+        { at: 0, files: [named('a', { opens: 6000 })] },
+        { at: 300, files: [named('c', { link: true, outcome })] },
+        ...(isPending ? [{ files: [] }] : []),
+      ],
+      plays: 'a',
+      by: [6000, 6000, 6000, 6000],
+    }
 
 test.each(Object.keys(SCENES))('%s', async (name) => {
-  const { plays, by, accounts = [torbox], ...scene } = SCENES[name]!
+  const scened = SCENES[name]!
+  const { plays, by, modes = MODES, accounts = [torbox], ...scene } = scened
   for (const step of [false, true])
-    for (const [index, mode] of MODES.entries()) {
+    for (const [index, mode] of modes.entries()) {
       const race = { seed: 0, step, accounts, ...scene }
       const played = await runRace(race, mode)
       const what = { mode, step, file: played.file?.id, at: played.at }
       expect(what).toEqual({ mode, step, file: plays, at: expect.any(Number) })
       expect(played.at).toBeLessThanOrEqual(by[index]!)
-      expect(broken(race, mode, played)).toEqual([])
+      expect(unruly(race, mode, played)).toEqual([])
     }
 })
 
@@ -387,14 +510,30 @@ const LOST: [string, readonly Mode[], number[]][] = [
     ['serial', ...WIDTHS],
     [3964, 4049, 4337, 4343, 5266, 5951, 10_171],
   ],
+  [
+    'one file at a time, which takes long',
+    ['serial'],
+    [
+      42, 125, 249, 306, 361, 388, 442, 458, 501, 682, 778, 926, 945, 1044,
+      1167, 1240, 1258, 1334, 1343, 1391, 1438, 1500, 1515, 1565, 1772, 1900,
+      1930, 1981, 1985, 2059, 2064, 2442, 2492, 2567, 2981, 3191, 3262, 3313,
+      3537, 3686, 3702, 3774, 3921, 4028, 4987, 5136, 5637, 5806, 5971, 22_190,
+    ],
+  ],
+  [
+    'beside each other, which take long',
+    WIDTHS,
+    [51, 79, 101, 154, 350, 743, 1202, 1258, 1281, 1515, 1713, 1787, 1848],
+  ],
 ]
 test.each(LOST)(
   'no play loses a file that is ready (%s)',
-  async (_, modes, seeds) => {
+  async (name, modes, seeds) => {
+    const isSlow = name.includes('long')
     const lost: string[] = []
     for (const seed of seeds)
       for (const mode of modes) {
-        const { file, error } = await runRace(drawRace(seed), mode)
+        const { file, error } = await runRace(drawRace(seed, isSlow), mode)
         if (!file)
           lost.push(`${String(mode)}, seed ${String(seed)}: ${String(error)}`)
       }

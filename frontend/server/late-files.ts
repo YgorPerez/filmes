@@ -6,13 +6,13 @@
 /** One of them: what opens it, and what lets go of it. */
 type Late<F, A> = { file: F; opens: Promise<A>; stop: () => void }
 
-/** `most` is how many go on at once: the oldest lets go for a new one, which
- * `keeps` hears of. */
-export function lateFiles<F, A>(most = Infinity, keeps?: () => void) {
+/** `most` is how many go on at once: the oldest lets go for a new one. */
+export function lateFiles<F, A>(most = Infinity) {
   const going = new Set<Late<F, A>>()
   const over = new AbortController()
   const opened = Promise.withResolvers<A>()
   let first: A | undefined
+  let winner: F | undefined
   /** A language preference waits for completion. A quality preference
    * supplies an absolute deadline, unchanged by another file settling. */
   async function rest(matter: (file: F) => boolean | number) {
@@ -53,11 +53,23 @@ export function lateFiles<F, A>(most = Infinity, keeps?: () => void) {
     over: over.signal,
     pending: () => going.size > 0,
     count: () => going.size,
-    /** Resolves with the first that opens, whichever list it came from. */
-    came: opened.promise,
+    has: (matter: (file: F) => boolean) =>
+      [...going].some(({ file }) => matter(file)),
+    /** The first that opened, whichever list it came from. */
+    first: () => winner,
+    /** Resolves once another of them opened or did not, or none when none goes on. */
+    next: () =>
+      going.size
+        ? Promise.race(
+            [...going].map(({ opens }) =>
+              opens.then(
+                () => undefined,
+                () => undefined,
+              ),
+            ),
+          )
+        : undefined,
     isHere: () => first !== undefined,
-    /** Resolves once each of them opened or did not. */
-    settled: () => Promise.allSettled([...going].map(({ opens }) => opens)),
     stop,
     /** `opens` goes on. One that fails says no more than that it was slow. */
     keep(late: Late<F, A>) {
@@ -67,10 +79,10 @@ export function lateFiles<F, A>(most = Infinity, keeps?: () => void) {
         going.delete(oldest)
         oldest.stop()
       }
-      keeps?.()
       late.opens
         .then(
           (it) => {
+            winner ??= late.file
             first ??= it
             opened.resolve(first)
           },

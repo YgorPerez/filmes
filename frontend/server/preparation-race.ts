@@ -11,6 +11,11 @@ const MOST_READS = 2
 /** How long a lower file has before it gives its place: it opens between the high
  * ones, for when none of those does. */
 const LOW_MS = 2500
+/** How many go on at once, with those that gave their place and still open. */
+const MOST_TOGETHER = 3
+/** How long a file that gave its place goes on before another may end it. One that
+ * takes longer than its share would never open if each new one ended it. */
+const KEEPS_MS = 10_000
 
 /** One way to get a file, as things are now. */
 export type Offer<C> = {
@@ -35,6 +40,8 @@ type Attempt<C, T> = {
   offer: Offer<C>
   since: number
   reads: boolean
+  /** It gave its place, and still opens beside the others. */
+  isBeside?: true
   stop: AbortController
   done: Promise<{ attempt: Attempt<C, T>; result: T | null }>
 }
@@ -132,28 +139,18 @@ class Preparations<C, T> {
       .sort((a, b) => rank(a) - rank(b))
   }
 
-  #reads(route: string) {
-    return [...this.#active.values()].filter(
-      ({ offer, reads }) => reads && offer.routes.includes(route),
-    )
-  }
-
-  /** Whether its service takes one more read. */
-  #hasRoute = ({ kind, routes }: Offer<C>) =>
-    kind !== 'ready' ||
-    routes.every((route) => this.#reads(route).length < MOST_READS)
+  /** Whether a read of `attempt` holds the service that `offer` asks. */
+  #holds = ({ offer, reads }: Attempt<C, T>, { routes }: Offer<C>) =>
+    reads && routes.some((route) => offer.routes.includes(route))
 
   /** The attempt that gives its place to `offer`. One that is ready takes it
    * from any that is pending, and everything from one that had its time. */
   #givesWay(offer: Offer<C>) {
-    const room = this.#hasRoute(offer)
+    const isFree = this.#places < this.race.width
     return [...this.#active.values()].reverse().find((attempt) => {
-      const { offer: other, reads } = attempt
-      if (
-        !room &&
-        !(reads && offer.routes.some((r) => other.routes.includes(r)))
-      )
-        return false
+      const { offer: other, isBeside } = attempt
+      // It has no place to give.
+      if (isBeside || isFree || !this.#fits(offer, attempt)) return false
       if (this.#isStalled(attempt)) return !this.#later.has(offer.key)
       if (this.#later.has(offer.key)) return false
       if (offer.high !== other.high) return offer.high && !this.#isQuiet
@@ -163,16 +160,66 @@ class Preparations<C, T> {
     })
   }
 
-  #leave(attempt: Attempt<C, T>) {
-    const { key, id, high } = attempt.offer
-    this.#active.delete(key)
-    if (this.#isStalled(attempt)) {
-      this.#later.add(key)
+  /** Gives the place of `attempt` to `offer`. What it read so far is not lost while
+   * there is room for it beside the others. */
+  #leave(attempt: Attempt<C, T>, offer: Offer<C>) {
+    const { id, high } = attempt.offer
+    const isStalled = this.#isStalled(attempt)
+    if (isStalled) {
       this.#silent.add(id)
       // The high ones have their time again.
       if (!high) this.#quiet = Date.now()
     }
+    if (isStalled || !high) attempt.isBeside = true
+    else this.#drop(attempt)
+    this.#makeRoom(offer)
+  }
+
+  /** What ends for `offer` to begin, once `gives` left its place to it; undefined
+   * when it has to wait for one of those that go on. */
+  #endsFor(offer: Offer<C>, gives?: Attempt<C, T>) {
+    const ends: Attempt<C, T>[] = []
+    const goesOn = (one: Attempt<C, T>) =>
+      one !== gives || this.#isStalled(one) || !one.offer.high
+    for (;;) {
+      const active = [...this.#active.values()].filter(
+        (one) => goesOn(one) && !ends.includes(one),
+      )
+      const reading = active.filter((one) => this.#holds(one, offer))
+      const isBusy = offer.kind === 'ready' && reading.length >= MOST_READS
+      if (!isBusy && active.length < MOST_TOGETHER) return ends
+      const beside = (isBusy ? reading : active).filter(
+        (one) => one.isBeside || one === gives,
+      )
+      const lows = active.filter((one) => !one.offer.high)
+      const ended =
+        beside.find(({ since }) => Date.now() - since >= KEEPS_MS) ??
+        // A high one ends a lower one, but never the last of them.
+        (offer.high && lows.length > 1
+          ? beside.findLast((one) => !one.offer.high)
+          : undefined)
+      if (!ended) return undefined
+      ends.push(ended)
+    }
+  }
+
+  #fits = (offer: Offer<C>, gives?: Attempt<C, T>) =>
+    this.#endsFor(offer, gives) !== undefined
+
+  #makeRoom(offer: Offer<C>) {
+    for (const one of this.#endsFor(offer) ?? []) this.#drop(one)
+  }
+
+  #drop(attempt: Attempt<C, T>) {
+    const { key } = attempt.offer
+    if (this.#isStalled(attempt)) this.#later.add(key)
+    this.#active.delete(key)
     attempt.stop.abort(new DOMException('Gave its place', 'AbortError'))
+  }
+
+  /** How many have a place. */
+  get #places() {
+    return [...this.#active.values()].filter((one) => !one.isBeside).length
   }
 
   #begin(offer: Offer<C>) {
@@ -195,7 +242,7 @@ class Preparations<C, T> {
     // One that gave its place has nobody left to hear how it ended.
     attempt.done.catch(() => undefined)
     this.started++
-    this.peak = Math.max(this.peak, this.#active.size)
+    this.peak = Math.max(this.peak, this.#places)
   }
 
   /** Whether a high file is being prepared, or may begin. */
@@ -238,10 +285,23 @@ class Preparations<C, T> {
       const waiting = this.#waiting()
       const next = waiting.find((offer) => {
         if (!this.#mayBegin(offer, waiting)) return false
-        if (this.#active.size < this.race.width && this.#hasRoute(offer))
+        // The last of the places is for a better one that had no turn yet.
+        if (
+          !offer.high &&
+          this.#active.size === MOST_TOGETHER - 1 &&
+          waiting.some(
+            ({ high, kind, key }) =>
+              high && kind !== 'add' && !this.#later.has(key),
+          )
+        )
+          return false
+        const isFree = this.#places < this.race.width
+        if (isFree && this.#fits(offer)) {
+          this.#makeRoom(offer)
           return true
+        }
         const other = this.#givesWay(offer)
-        if (other) this.#leave(other)
+        if (other) this.#leave(other, offer)
         return other !== undefined
       })
       if (!next) return waiting
@@ -276,9 +336,10 @@ class Preparations<C, T> {
    * moment for a better file did. */
   #wakes() {
     const ends = [this.#quiet + LOW_MS, this.#quiet + SILENCE_MS].concat(
-      [...this.#active.values()].map(
-        ({ offer, since }) => since + shareOf(offer),
-      ),
+      [...this.#active.values()].flatMap(({ offer, since }) => [
+        since + shareOf(offer),
+        since + KEEPS_MS,
+      ]),
     )
     const now = Date.now()
     const next = ends.map((at) => at - now).filter((ms) => ms > 0)

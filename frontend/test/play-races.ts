@@ -22,20 +22,32 @@ export const MODES: readonly Mode[] = ['serial', 1, 2, 3]
 type Outcome = 'plays' | 'refused' | 'missing' | 'silent entry' | 'silent open'
 /** What a service says when it is asked to add the file: that it downloads it, that
  * it has none, that the account has no free slot, asks for fewer requests or is
- * refused, or nothing. */
-type Added = 'downloads' | 'missing' | 'full' | 'limited' | 'denied' | 'silent'
+ * refused, or nothing. One that is `ready` opens as soon as it is added. */
+type Added =
+  | 'downloads'
+  | 'ready'
+  | 'missing'
+  | 'full'
+  | 'limited'
+  | 'denied'
+  | 'silent'
 export type RaceFile = {
   id: string
   height: 480 | 720 | 1080 | 2160
   /** What its tracks say. */
-  speaks: 'ja' | 'en'
+  speaks: 'ja' | 'en' | 'none'
   /** The listing names its language, or the ranking assumed it. */
   assumed?: true
   link?: true
   /** The accounts that have it. */
   heldBy: readonly number[]
   outcome: Outcome
+  /** What the link, or the entry in the account, takes to answer or to refuse. */
   takes: number
+  /** What the file takes to open after that. */
+  opens?: number
+  /** What an add takes to answer. */
+  adds?: number
   /** A download when nothing else is said. */
   added?: Added
 }
@@ -62,12 +74,23 @@ function draws(seed: number) {
   }
 }
 
-export function drawRace(seed: number): Race {
-  const draw = draws(seed)
+/** What a service, a link, an account or an addon takes: most of them little, and
+ * some of them nearly all the time of a search, or more than a file's share. */
+const SLOW = [
+  0, 0, 0, 300, 1000, 2000, 3000, 4500, 5200, 6000, 7000, 8500, 10_000, 12_000,
+  14_000,
+] as const
+
+/** With `isSlow`, everything that answers takes up to 14 seconds. */
+export function drawRace(seed: number, isSlow = false): Race {
+  const draw = draws(isSlow ? seed + 0x5105 : seed)
   const one = <A>(...of: readonly A[]) => of[Math.floor(draw() * of.length)]!
+  const slow = (ms: number) => (isSlow ? one(...SLOW) : ms)
   const accounts = Array.from({ length: one(1, 1, 2) }, () => ({
     service: one('torbox' as const, 'real-debrid' as const),
-    at: one<number | undefined>(0, 0, 0, 200, 900, 4000, undefined),
+    at: isSlow
+      ? one<number | undefined>(0, 0, 0, one(...SLOW), undefined)
+      : one<number | undefined>(0, 0, 0, 200, 900, 4000, undefined),
   }))
   // An account nobody hears from leaves nothing to check beside itself.
   if (accounts.length === 1) accounts[0]!.at ??= 0
@@ -92,8 +115,10 @@ export function drawRace(seed: number): Race {
       ...(link && { link: true as const }),
       heldBy: link ? [] : [...accounts.keys()].filter(() => draw() < 0.6),
       outcome,
-      takes: one(0, 0, 100, 400, 1000),
+      takes: slow(one(0, 0, 100, 400, 1000)),
+      ...(isSlow && { opens: one(0, 0, 0, ...SLOW), adds: one(...SLOW) }),
       added: one<Added>(
+        ...(isSlow ? (['ready', 'ready', 'ready', 'ready'] as const) : []),
         'downloads',
         'downloads',
         'downloads',
@@ -118,6 +143,8 @@ export function drawRace(seed: number): Race {
             1500,
             4000,
             9000,
+            ...(isSlow ? SLOW : []),
+            ...(isSlow ? [undefined, undefined, undefined] : []),
             undefined,
             undefined,
           ),
@@ -138,6 +165,7 @@ export function drawRace(seed: number): Race {
 /** What an add takes. */
 export const ADD_MS = 200
 const ADDED = {
+  ready: undefined,
   downloads: 'file_not_ready',
   missing: 'file_not_found',
   full: 'account_full',
@@ -162,6 +190,9 @@ const streamOf = (file: RaceFile): Stream => ({
   }),
 })
 export const raceId = (file: RaceFile) => playbackFile(streamOf(file))
+
+/** What the track of a file says of its language. */
+const TAGS = { ja: 'jpn', en: 'eng', none: 'und' }
 
 const headerOf = (language: string) =>
   matroska([
@@ -191,6 +222,8 @@ export type Outcomes = {
   work: Work[]
   /** What the longest of its requests took. */
   longest: number
+  /** It went round without waiting for anything. */
+  isStuck: boolean
 }
 
 /** Until `ms` of the clock of the test, or never. */
@@ -220,8 +253,46 @@ export function raceClock() {
   }
 }
 
+/** How many waits a play begins while its clock stands still, at most. One that
+ * goes round on what is settled already never lets a timer run: the whole server
+ * would stop with it. */
+const MOST_WAITS = 20_000
+function waitsCounted() {
+  const race = Promise.race.bind(Promise)
+  let waits = 0
+  let at = 0
+  let isStuck = false
+  const counted = vi.spyOn(Promise, 'race').mockImplementation((some) => {
+    const now = Date.now()
+    if (now !== at) waits = 0
+    at = now
+    if (++waits > MOST_WAITS) {
+      isStuck = true
+      throw new Error('goes round without a wait')
+    }
+    return race(some)
+  })
+  return {
+    isStuck: () => isStuck,
+    restore: () => counted.mockRestore(),
+  }
+}
+
 let plays = 0
 export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
+  const waits = waitsCounted()
+  try {
+    const played = await raced(race, mode)
+    return { ...played, isStuck: waits.isStuck() }
+  } finally {
+    waits.restore()
+  }
+}
+
+async function raced(
+  race: Race,
+  mode: Mode,
+): Promise<Omit<Outcomes, 'isStuck'>> {
   forgetKeptLists()
   forgetDirectLinks()
   forgetAddonAnswers()
@@ -252,9 +323,7 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
     const file = files.get(url.slice(-5, -4))!
     const reply = () =>
       new Response(
-        init.method === 'HEAD'
-          ? null
-          : headerOf(file.speaks === 'ja' ? 'jpn' : 'eng'),
+        init.method === 'HEAD' ? null : headerOf(TAGS[file.speaks]),
         { headers: { 'content-type': 'video/x-matroska' } },
       )
     if (!url.startsWith(ADDRESS)) return reply()
@@ -296,9 +365,13 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
       working(
         { kind: 'add', file: source.hash[0]!, account, signal },
         async () => {
-          const { added = 'downloads' } = files.get(source.hash[0]!)!
-          await after(added === 'silent' ? undefined : ADD_MS)
-          throw new DebridFailure(ADDED[added])
+          const { added = 'downloads', adds = ADD_MS } = files.get(
+            source.hash[0]!,
+          )!
+          await after(added === 'silent' ? undefined : adds)
+          const refused = ADDED[added]
+          if (refused) throw new DebridFailure(refused)
+          return source.hash[0]!
         },
       )
     const client: DebridClient = {
@@ -316,7 +389,7 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
           )
         }),
       contents: async () => undefined,
-      add: fetched,
+      add: async (source, signal) => ({ id: await fetched(source, signal) }),
       ...(service === 'torbox' && { fetch: fetched }),
       state: async (id, signal) => {
         const entry = await read(id, signal)
@@ -328,9 +401,8 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
         return working(
           { kind: 'open', file: id, service, account, signal },
           async () => {
-            await after(
-              files.get(id)!.outcome === 'silent open' ? undefined : 0,
-            )
+            const { outcome, opens = 0 } = files.get(id)!
+            await after(outcome === 'silent open' ? undefined : opens)
             return { url: opened.link!, position: 0 }
           },
         )
@@ -398,7 +470,9 @@ export async function runRace(race: Race, mode: Mode): Promise<Outcomes> {
       next = advance.next
     }
   }
-  let over: Omit<Outcomes, 'rejected' | 'work' | 'longest'> | undefined
+  let over:
+    | Omit<Outcomes, 'rejected' | 'work' | 'longest' | 'isStuck'>
+    | undefined
   const end = playing().then(
     (answer) => (over = { ...answer, at: now() }),
     (error: unknown) => (over = { error: 'threw ' + String(error), at: now() }),

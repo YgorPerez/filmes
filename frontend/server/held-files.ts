@@ -36,8 +36,8 @@ export const asRanked = (client: DebridClient): PlayKey => ({
 export const GRACE_MS = 1500
 
 /** The file that leads and the key it opens through, when that one holds
- * it. A link needs none. One that `isLow` is below the height a play starts at. */
-export type Lead = { file: string; client?: DebridClient; isLow?: boolean }
+ * it. A link needs none. */
+export type Lead = { file: string; client?: DebridClient }
 
 /** A key that failed after the play went on without it rests all the same. */
 function restLate(
@@ -50,7 +50,7 @@ function restLate(
 }
 
 /** Resolves once the lead is known not to change, or `GRACE_MS` after there
- * is one. A low one waits for as long as a silent key may hold a better (#6240). `watch` takes what to run after each answer. */
+ * is one. `watch` takes what to run after each answer. */
 function settledLead(
   keys: readonly PlayKey[],
   files: readonly DebridSource[],
@@ -68,7 +68,7 @@ function settledLead(
       keys.map((key) => (key.held ? key : { ...key, cached: all })),
     )
     if (best?.file === lead.file && best.client === lead.client) resolve()
-    else if (!lead.isLow || best?.isLow) grace ??= setTimeout(resolve, GRACE_MS)
+    else grace ??= setTimeout(resolve, GRACE_MS)
   }
   watch(look)
   look()
