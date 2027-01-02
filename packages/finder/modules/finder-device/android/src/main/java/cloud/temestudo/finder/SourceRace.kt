@@ -516,13 +516,13 @@ internal class SourceRace<C, T>(
     /**
      * The next of an opening: those in her language first, then those high enough, each in the ranking. Beside one still on
      * its way goes a lighter one that is high enough too: another as heavy would be held by the same network. A [metered]
-     * network opens nothing higher beside it, or higher than [needed] when nobody knows its height.
+     * network opens beside it nothing higher, or of unknown height; beside one of unknown height, nothing higher than [needed].
      */
     private fun nextToOpen(): Int? {
         if (openingTap == null) return states.indices.firstOrNull { states[it] == State.Idle }
         val open = states.indices.filter { stopOf(states[it]) != null }.maxOfOrNull { height(candidates[it]) }
-        val most = if (metered && open != null) open.takeIf { it > 0 } ?: needed else Int.MAX_VALUE
-        val idle = states.indices.filter { states[it] == State.Idle && height(candidates[it]) <= most }
+        val allowed = if (metered && open != null) 1..(open.takeIf { it > 0 } ?: needed) else 0..Int.MAX_VALUE
+        val idle = states.indices.filter { states[it] == State.Idle && height(candidates[it]) in allowed }
             .let { all -> all.filter { wanted(candidates[it]) }.ifEmpty { all } }
         val enough = idle.filter { height(candidates[it]) >= needed && !heavy(candidates[it]) }
         return enough.firstOrNull { open != null && height(candidates[it]) < open } ?: enough.firstOrNull() ?: idle.firstOrNull()

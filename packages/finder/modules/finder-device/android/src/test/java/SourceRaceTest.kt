@@ -139,18 +139,18 @@ class SourceRaceTest {
 
     /** #6247: on a network that counts, nothing higher opens beside a silent file, nor a 4K beside one of unknown height. */
     @Test fun aMeteredNetworkOpensNothingHigherBesideTheFirst() {
-        for (first in listOf(0, 1080)) {
+        for ((first, second) in listOf(0 to 2160, 1080 to 2160, 1080 to 0)) {
             val clock = Clock()
-            val sources = Preparing(listOf(de("first"), de("UHD")))
+            val sources = Preparing(listOf(de("first"), de("other")))
             val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = Play(clock).finished,
-                clock = { clock.now }, openingTap = 0L, height = { if (it.name == "first") first else 2160 }, needed = 1080,
+                clock = { clock.now }, openingTap = 0L, height = { if (it.name == "first") first else second }, needed = 1080,
                 wanted = { true }, metered = true)
             race.start(sources.candidates.first())
             clock.advance(20_000)
             assertEquals(listOf("first"), sources.started)
             // With nothing else on its way it is the one that is left.
             sources.fail("first")
-            assertEquals(listOf("first", "UHD"), sources.started.take(2))
+            assertEquals(listOf("first", "other"), sources.started)
         }
     }
 
