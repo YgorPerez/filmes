@@ -1930,9 +1930,6 @@ open class ViewingActivity : Activity() {
     private val startTap get() = starts.tap?.takeIf { picking == null && exact?.anyAudio != true && exact?.now != true }
     private val automaticTap get() = startTap?.takeIf { prepared == null }
 
-    /** The height that played last, which she comes back to. Nobody picked it. */
-    private var lastHeight: Int? = null
-
     private fun automaticDirect(body: JSONObject) = !body.optBoolean("manual") && !body.optBoolean("pickedQuality") &&
         !body.optBoolean("pickedFile") && !body.optBoolean("handPicked")
 
@@ -4584,8 +4581,10 @@ open class ViewingActivity : Activity() {
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val carries = source.torrent != null && torrentPace.carries
         val stood = stallWatch.still(now)
+        // Bytes that come before the player counts any film are data too.
+        val silent = minOf(stood, now - (media?.arrivals?.at ?: 0))
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived, carries)
-        val openingReady = opening && race?.mayReplaceOpening(stallWatch.still(now)) == true
+        val openingReady = opening && race?.mayReplaceOpening(silent) == true
         val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
@@ -4686,7 +4685,8 @@ open class ViewingActivity : Activity() {
             load(titleId, next, null)
             return
         }
-        if (goOnWithOthers(source, hadPicture)) return
+        val received = player.bufferedPosition > player.currentPosition || (media?.arrivals?.at ?: 0) > 0
+        if (goOnWithOthers(source, hadPicture, mayReturn = openingReady && received)) return
         if (losesSlow()) handSlow()
         if (picking != null && stalls > 0) {
             outcomes.failed(lastMedia)
@@ -5969,8 +5969,9 @@ open class ViewingActivity : Activity() {
         observeInPlay(source) { if (it.throughput >= ARRIVING) arrivedAt = now }
     }
 
-    /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
-    private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
+    /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). One that opens and
+     * [mayReturn] only gives its place: it did not fail. */
+    private fun goOnWithOthers(source: Source, hadPicture: Boolean, mayReturn: Boolean = false): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
         originalVoice?.let { original ->
             going.drop { !speaksLanguage(it.optJSONArray("audio"), original) && silentTurn(it, original) != VoiceTurn.NOW }
@@ -5985,7 +5986,7 @@ open class ViewingActivity : Activity() {
         outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
-        if (!played) rememberFailure(source.data)
+        if (!played && !mayReturn) rememberFailure(source.data)
         settledFile = null
         nextEpisode.clear()
         showTransport()
@@ -5997,7 +5998,7 @@ open class ViewingActivity : Activity() {
         raceRequest = ++resolution
         loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
         waitActions()
-        return going.lost(TorrentUnavailable("stopped"), played)
+        return going.lost(TorrentUnavailable("stopped"), played, mayReturn)
     }
 
     /** The files left before their picture, for another language than they were said to have or for not being the film. */
@@ -6137,6 +6138,7 @@ open class ViewingActivity : Activity() {
                 if (languageSearch?.automatic == true) stopLanguageSearch()
                 stopComparisons()
             }
+            race?.networkChanged()
         }
     }
 
@@ -6363,7 +6365,6 @@ open class ViewingActivity : Activity() {
         replayKey = keyOfPlay(id)
         // Continuar asks for the height that played, unless she keeps another for the title.
         val wanted = if (exact != null) 0 else session.optInt("resolution")
-        lastHeight = wanted.takeIf { it > 0 }
         if (!startReplay(id, wanted)) {
             keepEngine()
             resolve(id, 0, wanted.takeIf { it > 0 })
@@ -7855,6 +7856,7 @@ open class ViewingActivity : Activity() {
         val tiersTap = tap?.takeIf { episode != null }
         // A film opens like an episode once its first file has a link. Its torrents are many, and have a race of their own.
         val linksOnly = episode == null && direct != null
+        val openingTap = tap.takeIf { episode != null || linksOnly }
         val files = firstTier(every, tiersTap).filterNot { it.optBoolean(TO_FETCH) || linksOnly && it.has("torrent") }
         if (controls.prepared != null && pickBeside(id, files, step)) return
         val candidates = if (data.optBoolean(READY_DEBRID)) withDebrid(files, DEBRID_ASKED) else files
@@ -7888,6 +7890,8 @@ open class ViewingActivity : Activity() {
         val ranked = requestedAudio ?: wantedAudio
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
+        /** The leader had its turn: if it comes back, it comes as any other. */
+        var opened = false
         /** The debrid downloads one of them: the server's own step waits for it. */
         var waits = false
         /** How long the slow film was, by the files that came from beside it. */
@@ -7942,7 +7946,10 @@ open class ViewingActivity : Activity() {
                     result.fold({ (d, ready) ->
                         val file = d.getString("fileId")
                         if (file in besideSlow) afterSlow = file to besideSlow[file]
-                        if (d === leader && direct is DirectOpening.Fresh) direct.accept(ready.first, ready.second)
+                        if (d === leader && direct is DirectOpening.Fresh && !opened) {
+                            opened = true
+                            direct.accept(ready.first, ready.second)
+                        }
                         else startAlternative(id, ready.first, ready.second, step)
                     }, { error ->
                         if (!waits && error is RaceExhausted && (linksOnly || exact != null && left().size < every.size)) raceFiles(id, data, failed, step, first = first)
@@ -7955,13 +7962,13 @@ open class ViewingActivity : Activity() {
                 own?.taken(cancel)
                 if (own == null) checkTorrent(d, cancel, ::current, done) else own.check(done) { checkTorrent(d, own.stop, ::current, it) }
             },
-            openingTap = tap.takeIf { episode != null || linksOnly },
+            openingTap = openingTap,
             tap = tap,
             height = { it.optInt("resolution") },
-            needed = neededHeight(exact?.height, ceiling, lastHeight),
+            needed = neededHeight(exact?.height, ceiling),
             // Off Wi-Fi and cable a film asks for a second file only once the first is in trouble, or late.
-            challengesAfter = if (episode != null || onWifi()) StallWatch.TROUBLE_MS else SlowStartWatch.SLOW_START_MS,
-            metered = !onWifi(),
+            challengesAfter = { if (episode != null || onWifi()) StallWatch.TROUBLE_MS else SlowStartWatch.SLOW_START_MS },
+            metered = { !onWifi() },
             afterFailure = if (linksOnly) SourceRace.PREPARED_AT_ONCE else 1,
             checkOpening = ::checkStall,
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
@@ -7969,7 +7976,8 @@ open class ViewingActivity : Activity() {
             keepsOthers = true,
             later = { it is TorrentQuiet },
             // The language she stopped waiting for (#2703) goes behind the others.
-            wanted = { language.avoided == null && speaks(it) },
+            // With no language known to look for, a play with no picture yet waits for none.
+            wanted = { language.avoided == null && (speaks(it) || ranked == null && tap != null) },
             heavy = { exact == null && isHeavyTorrent(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },

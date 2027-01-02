@@ -342,7 +342,7 @@ class OnlyFileTest {
             val tries = viewing.paced.again.size
             while (viewing.url != null && viewing.paced.again.size == tries) pass(250)
             if (viewing.url == null) return@repeat
-            viewing.paced.held = PacedPlayer.START_MS.toDouble()
+            viewing.paced.held = PacedPlayer.startMs.toDouble()
             pass(1_500)
         }
         assertNull(viewing.url)

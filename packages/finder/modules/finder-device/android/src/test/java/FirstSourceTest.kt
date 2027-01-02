@@ -31,8 +31,10 @@ class FirstSourceTest : PickScenes() {
     /** One play from its tap. The server answers its first request with [leads], or says that one did not open. */
     private inner class Start(mode: Mode, tv: Boolean, val leads: File, val refusal: Boolean = false, val server: Long = 500,
                               /** The addons that answer later, and when. None: an older server, or all of them answered. */
-                              val late: List<File> = emptyList(), val lateAt: Long = 0, audio: String = "de") {
-        val viewing = plays(two = false, tv = tv, episode = mode.session.replace("EPISODE", show), audio = audio).viewing
+                              val late: List<File> = emptyList(), val lateAt: Long = 0, audio: String = "de",
+                              last: Int = 2160, profile: String = "") {
+        val viewing = plays(two = false, tv = tv, episode = mode.session.replace("EPISODE", show).replace("2160", "$last"), audio = audio,
+            profile = profile).viewing
         var now = 0L
         private var heard = 0
         private val due = mutableListOf<Pair<Long, () -> Unit>>()
@@ -109,9 +111,12 @@ class FirstSourceTest : PickScenes() {
     }
 
     private fun scene(vararg listed: File) {
+        // The screens of the scenes before only slow this one.
+        screens.closeAll()
         reset()
         links.clear()
         refused.clear()
+        originals = listOf("de")
         files = listed.toList()
         title = "tt90508${10 + scenes++}"
         files.forEach { rate(it, 4.0) }
@@ -120,6 +125,8 @@ class FirstSourceTest : PickScenes() {
     /** No scene finds the file that another one kept. */
     private val show get() = title.replace("tt", "tt7")
     private fun File.silent() = rate(this, null)
+    /** Each way to play on one of the two screens, for a scene whose rule asks nothing of the screen. */
+    private fun eachMode(first: Boolean = false, run: (Mode, Boolean) -> Unit) { for (mode in Mode.entries) run(mode, first xor (mode.ordinal % 2 == 0)) }
     private fun each(run: (Mode, Boolean) -> Unit) { for (mode in Mode.entries) for (tv in listOf(false, true)) run(mode, tv) }
 
     /** The first file the server tried did not open, and the app goes on by the list: the 4K takes long, the 1080p does not. */
@@ -183,6 +190,95 @@ class FirstSourceTest : PickScenes() {
         val play = Start(mode, tv, leads = other, refusal = true).starts(10_000)
         assertEquals("$mode $play", sd, play.started)
         assertEquals("$mode $play", listOf(sd), play.loaded)
+    }
+
+    /** Every file comes as slowly: the first keeps the decoder, by what the app wants before the picture and by more. */
+    @Test fun aFileWhoseDataComesKeepsItsPlace() = listOf(4_000L, PacedPlayer.APP_START_MS).forEach { wants -> eachMode(wants > 1_000) { mode, tv ->
+        val all = List(6) { File(it + 1, 1080) }
+        for (rate in listOf(1.2, .6)) {
+            scene(*all.toTypedArray())
+            PacedPlayer.startMs = wants
+            all.forEach { rate(it, rate) }
+            val play = Start(mode, tv, leads = all[0]).starts(10_000)
+            assertEquals("$mode $rate $play", listOf(all[0]), play.loaded)
+            assertTrue("$mode $rate $play", play.startedAt!! <= 1_500 + wants / rate)
+        }
+        // The other has a link and sends nothing.
+        scene(hd, other)
+        PacedPlayer.startMs = wants
+        rate(hd, 1.2)
+        other.silent()
+        val play = Start(mode, tv, leads = hd).starts(5_000)
+        assertEquals("$mode $play", listOf(hd), play.loaded)
+    } }
+
+    /** A trickle gives its place after eight seconds, and comes back when the other one sends nothing. */
+    @Test fun aTrickleDoesNotKeepThePlaceAndMayReturn() = eachMode { mode, tv ->
+        scene(hd, other)
+        rate(hd, .3)
+        val good = Start(mode, tv, leads = hd).starts(11_000)
+        assertEquals("$mode $good", listOf(hd, other), good.loaded)
+        scene(hd, other)
+        rate(hd, .3)
+        other.silent()
+        val back = Start(mode, tv, leads = hd).starts(28_000)
+        assertEquals("$mode $back", listOf(hd, other, hd), back.loaded)
+        // By the link that it had.
+        assertEquals("$mode $back", setOf(other), back.asked.keys)
+        assertEquals("$mode $back", 1, back.viewing.asked.size)
+    }
+
+    /** Nobody knows the original language that she asks for: a silent first file gives its place after its three seconds. */
+    @Test fun anUnknownLanguageDoesNotHoldASilentFile() = eachMode { mode, tv ->
+        scene(hd, other)
+        originals = emptyList()
+        hd.silent()
+        val play = Start(mode, tv, leads = hd, audio = "original").starts(5_500)
+        assertEquals("$mode $play", listOf(hd, other), play.loaded)
+        // The first did not open, and the one ahead takes long to get its link.
+        scene(other, uhd, hd)
+        originals = emptyList()
+        refused += other
+        links[uhd] = 20_000
+        val behind = Start(mode, tv, leads = other, refusal = true, audio = "original").starts(5_500)
+        assertEquals("$mode $behind", listOf(hd), behind.loaded)
+    }
+
+    /** With only the original, a dub that is ready takes no place, whether or not the original is known. */
+    @Test fun aDubNeverPlaysForAProfileOfTheOriginalOnly() = eachMode { mode, tv ->
+        val dub = File(3, 1080, "en")
+        for (known in listOf(listOf("de"), emptyList())) {
+            scene(hd, dub)
+            originals = known
+            hd.silent()
+            val play = Start(mode, tv, leads = hd, audio = "original", profile = """"audioLanguages":["original"],"onlyAudioLanguages":true,""")
+            play.goesOn(20_000)
+            assertFalse("$mode $known $play", dub in play.loaded)
+        }
+    }
+
+    /** The network begins to count as the first file stands: no 4K is asked for, and one on its way closes. */
+    @Test fun aNetworkThatBeginsToCountOpensNothingHigher() = eachMode { mode, tv ->
+        for (at in listOf(1_500L, 3_500L)) {
+            scene(uhd, hd)
+            hd.silent()
+            links[uhd] = 1_500
+            val play = Start(mode, tv, leads = hd)
+            play.goesOn(at)
+            transport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            play.goesOn(9_500 - at)
+            assertEquals("$mode $at $play", listOf(hd), play.loaded)
+            assertEquals("$mode $at $play", at > 3_000, uhd in play.asked)
+        }
+    }
+
+    /** What played last in 720p waits for a 1080p as any other play. */
+    @Test fun aLastPlayIn720pStillWaitsForA1080p() = listOf(false, true).forEach { tv ->
+        scene(other, hd, sd)
+        refused += other
+        links[hd] = 3_000
+        val play = Start(Mode.RESUME, tv, leads = other, refusal = true, last = 720).starts(8_000)
+        assertEquals("$play", listOf(hd), play.loaded)
     }
 
     /** An older server says nothing of more files to come, and the play is the same. */
@@ -261,7 +357,8 @@ class FirstSourceTest : PickScenes() {
     }
 
     /**
-     * Drawn plays: what each start takes, by mode. `FIRST_SOURCE_OUT` names a file for the numbers, which the same draws on
+     * Drawn plays: what each start takes, by mode. With a file that opens there is always a picture, and never later than the file
+     * that leads would bring by itself and one wait of three seconds. `FIRST_SOURCE_OUT` names a file for the numbers, which the same draws on
      * another commit are compared with.
      */
     @Test fun drawnPlaysStart() {
@@ -271,8 +368,13 @@ class FirstSourceTest : PickScenes() {
         for (mode in Mode.entries) for (seed in 1..seeds) {
             val random = java.util.Random(seed * 7919L + mode.ordinal)
             fun <T> one(vararg of: T) = of[random.nextInt(of.size)]
-            val all = List(2 + random.nextInt(4)) { one(2160, 1080, 1080, 720) }.sortedDescending().mapIndexed { i, height -> File(i + 1, height) }
+            val all = List(2 + random.nextInt(4)) { one(2160, 1080, 1080, 720, 0) }.sortedDescending().mapIndexed { i, height -> File(i + 1, height) }
             scene(*all.toTypedArray())
+            // Media3 wants one second of film before the picture.
+            val wants = one(4_000L, PacedPlayer.APP_START_MS)
+            PacedPlayer.startMs = wants
+            val unknown = random.nextInt(4) == 0
+            if (unknown) originals = emptyList()
             val cellular = random.nextInt(3) == 0
             if (cellular) transport(NetworkCapabilities.TRANSPORT_CELLULAR)
             for (file in all) {
@@ -280,7 +382,7 @@ class FirstSourceTest : PickScenes() {
                 when (random.nextInt(10)) {
                     in 0..1 -> file.silent()
                     2 -> refused += file
-                    else -> rate(file, one(4.0, 2.0, 1.3))
+                    else -> rate(file, one(4.0, 2.0, 1.3, 1.2, 1.0, .6))
                 }
             }
             val later = if (all.size > 2 && random.nextInt(3) == 0) listOf(all[random.nextInt(all.size)]) else emptyList()
@@ -291,13 +393,31 @@ class FirstSourceTest : PickScenes() {
                 else (files - refused).let { left -> left.filter { it.height >= 1080 }.ifEmpty { left }.randomOrNull(kotlin.random.Random(seed)) }
             if (leads == null) continue
             val server = one(500L, 1_500L, 3_000L)
-            val play = Start(mode, random.nextBoolean(), leads, refusal, server, later, one(2_000L, 5_000L))
+            val tv = random.nextBoolean()
+            val lateAt = one(2_000L, 5_000L)
+            val audio = if (unknown) "original" else "de"
+            // The file that leads with nothing beside it.
+            val alone = if (refusal || PacedPlayer.rates[leads.url] == null) null else {
+                val listed = files
+                files = listOf(leads)
+                Start(mode, tv, leads, server = server, audio = audio).starts(20_000).startedAt.also {
+                    screens.closeAll()
+                    PacedPlayer.players.clear()
+                    files = listed
+                    // No scene finds what that one kept.
+                    title += "9"
+                }
+            }
+            val play = Start(mode, tv, leads, refusal, server, later, lateAt, audio)
             val opens = all.any { it !in refused && PacedPlayer.rates[it.url] != null }
-            play.goesOn(60_000)
+            while (play.startedAt == null && play.now < 60_000) play.goesOn(250)
+            play.goesOn(5_000)
             if (out != null) java.io.File(out).appendText(JSONObject().put("mode", "$mode").put("seed", seed).put("cellular", cellular)
+                .put("wants", wants).put("unknown", unknown).put("alone", alone ?: JSONObject.NULL)
                 .put("start", play.startedAt ?: JSONObject.NULL).put("height", play.started?.height ?: 0).put("waited", play.waited)
                 .put("asked", play.asked.size).put("most", play.most).toString() + "\n")
-            if (play.most > 1 || opens && play.startedAt == null) wrong += "$mode $seed: $play, ${play.most} at once"
+            if (play.most > 1 || opens && play.startedAt == null ||
+                alone != null && (play.startedAt ?: Long.MAX_VALUE) > alone + StallWatch.TROUBLE_MS) wrong += "$mode $seed: alone $alone, $play, ${play.most} at once"
             screens.closeAll()
         }
         assertEquals(emptyList<String>(), wrong)

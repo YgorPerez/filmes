@@ -54,6 +54,9 @@ abstract class PickScenes {
     /** The address of these answers that they are gone. */
     protected val gone = mutableSetOf<File>()
 
+    /** The original languages that the server says; none when nobody knows them. */
+    protected var originals = listOf("de")
+
     private val network get() = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
     protected fun transport(type: Int) {
         val now = ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(type) }
@@ -72,7 +75,7 @@ abstract class PickScenes {
     }
 
     protected fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
-        .put("originalAudio", JSONArray().put("de")).put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
+        .put("originalAudio", JSONArray(originals)).put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
         }))
@@ -188,7 +191,9 @@ abstract class PickScenes {
         if (rate == null) PacedPlayer.rates -= file.url else PacedPlayer.rates[file.url] = rate
     }
 
-    protected fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned", episode: String = "", audio: String = "de"): Play {
+    protected fun plays(two: Boolean, tv: Boolean = true, scene: String? = "aligned", episode: String = "", audio: String = "de",
+                        /** More of the Perfil de reprodução. */
+                        profile: String = ""): Play {
         if (two) {
             decoders.have(true, 3840, 2160, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
             PacedPlayer.pictured = true
@@ -196,7 +201,7 @@ abstract class PickScenes {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(SlowFileOverTheFilmTest.Compared::class.java, Intent().putExtra("viewing", """{"film":"$title",$episode
-            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$audio","fallbackAudioLanguage":"en",
+            "household":"home","attendees":["bruno"],"playbackProfile":{$profile"preferredAudioLanguage":"$audio","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         viewing.scene = scene

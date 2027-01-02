@@ -80,7 +80,9 @@ class PacedPlayer {
         /** Every file says that it has a picture too, as a device with a second decoder needs to open one beside. */
         var pictured = false
         const val FILM_MS = 7_200_000L
-        const val START_MS = 4_000L
+        /** The seconds of film that a player wants before its picture. Media3 wants one ([APP_START_MS]); most scenes were written for four. */
+        var startMs = 4_000L
+        const val APP_START_MS = 1_000L
         private val ASKING = PlayerId("asking")
         fun of(player: Player) = players.last { it.real === player }
         fun reset() {
@@ -101,6 +103,7 @@ class PacedPlayer {
             shared = 1.0
             others = { false }
             pictured = false
+            startMs = 4_000
             silenceUs = 60_000_000
         }
     }
@@ -217,7 +220,7 @@ class PacedPlayer {
             concurrent = maxOf(concurrent, players.count { !it.gone && it.plays && !it.halted })
             shows(moved.toLong())
         }
-        val next = if (held >= START_MS || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
+        val next = if (held >= startMs || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
         if (next == state) return
         state = next
         listeners.toList().forEach { it.onPlaybackStateChanged(next) }
@@ -963,7 +966,7 @@ class SlowFileOverTheFilmTest {
         good(lower)
         val viewing = compared(two = false, held = 12_000)
         viewing.untilItStands()
-        viewing.film().held = PacedPlayer.START_MS.toDouble()
+        viewing.film().held = PacedPlayer.startMs.toDouble()
         good(playing)
         viewing.goesOn(10_000)
         assertEquals(playing.url, viewing.player().url)
