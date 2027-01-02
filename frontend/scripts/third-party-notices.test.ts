@@ -114,6 +114,29 @@ describe('auditChunks', () => {
     ])
   })
 
+  it('passes a library that media readers share, unless direct play loads one', () => {
+    const shared = {
+      ...lazy,
+      fileName: 'assets/src.js',
+      facadeModuleId: null,
+      moduleIds: [nm('mediabunny/dist/bundles/mediabunny.mjs')],
+    }
+    const reader = {
+      ...lazy,
+      fileName: 'assets/decode-alignment.js',
+      facadeModuleId: '/repo/frontend/src/ui/decode-alignment.ts',
+      imports: [shared.fileName],
+      moduleIds: ['/repo/frontend/src/ui/decode-alignment.ts'],
+    }
+    expect(auditChunks([entry, route, player, shared, reader])).toEqual([])
+    const pulled = { ...player, imports: [reader.fileName] }
+    expect(auditChunks([entry, route, pulled, shared, reader])).toEqual([
+      expect.stringMatching(
+        /^decode-alignment .*assets\/finder-player\.js imports statically/,
+      ),
+    ])
+  })
+
   it('refuses a chunk that mixes optional media with other libraries', () => {
     const mixed = {
       ...audio,
